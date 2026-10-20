@@ -1,0 +1,1 @@
+export const endpoints = { auth: '/auth', members: '/members', performances: '/performances', schedules: '/schedules', seats: '/seats', bookings: '/bookings', payments: '/payments', tickets: '/tickets', admin: '/admin' };
