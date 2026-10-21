@@ -1,0 +1,81 @@
+/* Header CSS */
+.site-header {
+  background-color: #ffffff;
+  border-bottom: 1px solid #e5e5e5;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.header-inner {
+  max-width: 1200px;
+  height: 72px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+}
+
+.header-logo {
+  font-size: 24px;
+  font-weight: 800;
+  color: #111111;
+  text-decoration: none;
+}
+
+.header-logo span {
+  color: #fb0929;
+}
+
+.header-search-form {
+  display: flex;
+  width: 400px;
+  border: 2px solid #fb0929;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.header-search-form input {
+  flex: 1;
+  padding: 8px 12px;
+  border: none;
+  outline: none;
+  font-size: 14px;
+}
+
+.header-search-form button {
+  background-color: #fb0929;
+  color: #ffffff;
+  border: none;
+  padding: 0 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.header-nav-menu {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.header-nav-menu a {
+  text-decoration: none;
+  color: #333333;
+}
+
+.header-nav-menu .signup-link {
+  color: #fb0929;
+}
+
+.btn-text {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: #333333;
+  padding: 0;
+}

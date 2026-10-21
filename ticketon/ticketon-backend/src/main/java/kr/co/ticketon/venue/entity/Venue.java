@@ -1,7 +1,9 @@
 package kr.co.ticketon.venue.entity;
 
-import jakarta.persistence.*;
-import kr.co.ticketon.global.entity.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -11,30 +13,18 @@ import lombok.NoArgsConstructor;
 @Table(name = "venue")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Venue extends BaseTimeEntity {
+public class Venue {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "venue_id")
-    private Long venueId;
+    @Column(name = "mt10id", length = 20)
+    private String venueId; // String 타입의 PK
 
-    @Column(name = "name", nullable = false, length = 200)
+    @Column(name = "fcltynm", nullable = false, length = 100)
     private String name;
 
-    @Column(name = "address", length = 300)
-    private String address;
-
-    @Column(name = "total_seats")
-    private Integer totalSeats;
-
-    @Column(name = "status", nullable = false, length = 20)
-    private String status;
-
     @Builder
-    public Venue(String name, String address, Integer totalSeats, String status) {
+    public Venue(String venueId, String name) {
+        this.venueId = venueId;
         this.name = name;
-        this.address = address;
-        this.totalSeats = totalSeats;
-        this.status = status != null ? status : "ACTIVE";
     }
 }
