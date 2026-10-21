@@ -1,7 +1,11 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { refresh } from "./api/api";
+import './styles/reset.css';
+import './styles/common.css';
 
 // 화면을 그리기 전에 쿠키로 로그인 상태를 복원한다. (로그인 전이면 401 → 비로그인 상태로 시작)
 try {

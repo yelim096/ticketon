@@ -8,12 +8,19 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] })
   ],
+
   server: {
+
+    host: 'localhost',
+    port: 80,
+    strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: "http://localhost:8080",
         changeOrigin: true,
-      },
+      }
     },
   },
+
 })
+

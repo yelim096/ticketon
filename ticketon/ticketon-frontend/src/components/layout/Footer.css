@@ -1,0 +1,32 @@
+/* Footer CSS */
+.site-footer {
+  background-color: #111111;
+  color: #888888;
+  padding: 40px 24px;
+  font-size: 13px;
+}
+
+.footer-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.footer-logo {
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.footer-info {
+  line-height: 1.6;
+  margin: 0;
+}
+
+.footer-copy {
+  color: #555555;
+  margin-top: 8px;
+}
