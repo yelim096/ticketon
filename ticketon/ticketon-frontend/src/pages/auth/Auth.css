@@ -1,1 +1,58 @@
-.auth-page { max-width: 32rem; margin: 0 auto; }
+/* ===== 로그인 · 회원가입 · 비밀번호 찾기 ===== */
+
+.auth h1 {
+    margin-bottom: 8px;
+}
+
+.auth .row input {
+    margin-top: 8px;
+}
+
+.auth-links {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    margin: 22px 0 0;
+    font-size: 14px;
+    color: #64748b;
+}
+
+/* 보안문자 */
+.captcha {
+    background: #f7f9fc;
+    border: 1px solid #e1e7f0;
+    border-radius: 10px;
+    padding: 16px;
+    margin: 18px 0;
+}
+
+.captcha p {
+    margin: 0 0 10px;
+}
+
+.captcha label {
+    margin-bottom: 0;
+}
+
+.captcha-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.captcha-row img {
+    border: 1px solid #e1e7f0;
+    border-radius: 6px;
+    background: white;
+}
+
+@media (max-width: 650px) {
+    .row {
+        flex-wrap: wrap;
+    }
+
+    .row button {
+        width: 100%;
+    }
+}
