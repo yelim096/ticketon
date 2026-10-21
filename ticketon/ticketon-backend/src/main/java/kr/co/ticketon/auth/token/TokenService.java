@@ -1,0 +1,206 @@
+package kr.co.ticketon.auth.token;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.servlet.http.HttpServletResponse;
+import kr.co.ticketon.auth.dto.RefreshTokenDto;
+import kr.co.ticketon.auth.token.JwtTokenProvider.TokenClaims;
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.global.security.MemberPrincipal;
+import kr.co.ticketon.global.util.CookieUtil;
+import kr.co.ticketon.global.util.HashUtil;
+import kr.co.ticketon.member.entity.Member;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 로그인 기록(refresh_token 행) 기반 토큰 관리 + 인증 쿠키.
+ *
+ * access 토큰 : 서비스를 이용할 때 보여주는 인증토큰. 사용기한이 짧음 (30분)
+ * refresh 토큰: access 토큰 만료 후 새 access 토큰을 받을 때 보여주는 토큰. 사용기한이 김 (14일)
+ *
+ * 두 토큰 모두 sid(로그인 기록 번호)를 품고 있고, 서버는 요청마다 그 기록이 DB 에 살아 있는지 확인한다.
+ * → 로그아웃·비밀번호 변경·관리자 정지로 기록을 지우면 아직 만료 전인 access 토큰도 즉시 거절된다.
+ *
+ * 쿠키 (HttpOnly: 자바스크립트로 읽을 수 없음)
+ *   access_token : Path=/api       API 요청에만 실림
+ *   refresh_token: Path=/api/auth  재발급·로그아웃 요청에만 실림
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class TokenService {
+
+    public static final String ACCESS_TOKEN_COOKIE = "access_token";
+    public static final String REFRESH_TOKEN_COOKIE = "refresh_token";
+    private static final String ACCESS_TOKEN_PATH = "/api";
+    private static final String REFRESH_TOKEN_PATH = "/api/auth";
+
+    private final JwtTokenProvider jwtTokenProvider;
+    private final RefreshTokenRepository refreshTokenRepository;
+
+    /** HTTPS 에서만 쿠키 전송 (로컬 http 개발 시 false) */
+    @Value("${app.cookie.secure}")
+    private boolean cookieSecure;
+
+    /** Lax: 다른 사이트에서 보내는 POST 요청에는 쿠키를 싣지 않는다 */
+    @Value("${app.cookie.same-site}")
+    private String cookieSameSite;
+
+    /**
+     * 로그인 성공 시: 로그인 기록을 새로 만들고 access·refresh 토큰을 발급해 쿠키로 내려준다.
+     */
+    @Transactional
+    public void login(Member member, HttpServletResponse response) {
+        LocalDateTime refreshExpiresAt = LocalDateTime.now().plus(jwtTokenProvider.getRefreshTokenValidity());
+        // 저장해야 refresh_token_id(sid)가 생긴다
+        RefreshToken record = refreshTokenRepository.save(new RefreshToken(member, refreshExpiresAt));
+        issue(record, response);
+    }
+
+    /**
+     * 요청에 붙은 access 토큰을 확인하고 인증 정보를 돌려준다. (JwtAuthenticationFilter 에서 호출)
+     * 서명·만료·용도 + DB 의 로그인 기록 존재 여부 + 회원 상태를 모두 확인한다.
+     * 권한(role)은 토큰이 아니라 DB 값을 쓰므로, 관리자가 권한을 바꾸면 바로 반영된다.
+     *
+     * @throws BusinessException TOKEN_EXPIRED / INVALID_TOKEN
+     */
+    @Transactional(readOnly = true)
+    public MemberPrincipal authenticate(String accessToken) {
+        TokenClaims claims = jwtTokenProvider.parse(accessToken, JwtTokenProvider.TYPE_ACCESS);
+
+        RefreshToken record = refreshTokenRepository.findWithMember(claims.sid())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN)); // 로그아웃·강제 로그아웃된 기록
+        Member member = record.getMember();
+
+        if (!member.getId().equals(claims.memberId()) || record.isExpired(LocalDateTime.now()) || !member.isActive()) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
+        }
+        return new MemberPrincipal(member.getId(), member.getRole());
+    }
+
+    /**
+     * refresh 토큰이 유효하면 새 access·refresh 토큰으로 교체한다. (Refresh Token Rotation)
+     * 잠금 안에서 같은 행의 해시를 바꾸므로, 같은 refresh 토큰으로 두 번 재발급할 수 없다.
+     * 실패하면 쿠키를 지우고 REFRESH_TOKEN_INVALID → 프런트는 로그아웃 상태로 전환.
+     *
+     * 프런트 주의: 여러 요청이 동시에 401 을 받아도 refresh 는 한 번만 호출하고 나머지는 기다리게 한다.
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public void refresh(String refreshToken, HttpServletResponse response) {
+        try {
+            RefreshToken record = lockValidRecord(refreshToken);
+            if (!record.getMember().isActive()) {
+                refreshTokenRepository.delete(record);
+                throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
+            }
+            issue(record, response);
+        } catch (BusinessException e) {
+            clearCookies(response);
+            throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
+        }
+    }
+
+    /**
+     * 로그아웃: refresh 토큰을 확인해 해당 로그인 기록을 지우고 쿠키 삭제.
+     * 토큰이 없거나 이미 무효여도 쿠키는 지운다.
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public void logout(String refreshToken, HttpServletResponse response) {
+        try {
+            refreshTokenRepository.delete(lockValidRecord(refreshToken));
+        } catch (BusinessException ignored) {
+            // 이미 로그아웃됐거나 만료된 토큰 — 쿠키만 지운다
+        }
+        clearCookies(response);
+    }
+
+    /** 비밀번호 변경·탈퇴·정지·권한 변경: 모든 기기 강제 로그아웃 */
+    @Transactional
+    public void revokeAll(Long memberId) {
+        refreshTokenRepository.deleteAllByMemberId(memberId);
+    }
+
+    /** 회원의 로그인 기기(유효한 로그인 기록) 목록. 관리자 회원 상세에서 사용 */
+    @Transactional(readOnly = true)
+    public List<RefreshTokenDto> getActiveTokens(Long memberId) {
+        return refreshTokenRepository.findActiveByMemberId(memberId, LocalDateTime.now()).stream()
+                .map(RefreshTokenDto::from)
+                .toList();
+    }
+
+    public void clearCookies(HttpServletResponse response) {
+        CookieUtil.deleteCookie(response, ACCESS_TOKEN_COOKIE, ACCESS_TOKEN_PATH, cookieSecure, cookieSameSite);
+        CookieUtil.deleteCookie(response, REFRESH_TOKEN_COOKIE, REFRESH_TOKEN_PATH, cookieSecure, cookieSameSite);
+    }
+
+    /** 매일 04:30 만료된 로그인 기록 정리 */
+    @Scheduled(cron = "0 30 4 * * *")
+    @Transactional
+    public void deleteExpiredTokens() {
+        int deleted = refreshTokenRepository.deleteExpired(LocalDateTime.now());
+        log.info("만료된 로그인 기록 {}건 삭제", deleted);
+    }
+
+    /**
+     * 로그인 기록으로 access·refresh 토큰을 만들고, refresh 해시를 기록에 저장하고, 쿠키로 내려준다.
+     * refresh 토큰의 최종 만료 시각은 로그인 때 정한 값을 그대로 쓴다.
+     */
+    private void issue(RefreshToken record, HttpServletResponse response) {
+        Long memberId = record.getMember().getId();
+        Instant accessExpiresAt = Instant.now().plus(jwtTokenProvider.getAccessTokenValidity());
+        Instant refreshExpiresAt = record.getExpiresAt().atZone(ZoneId.systemDefault()).toInstant();
+
+        String accessToken = jwtTokenProvider.issue(memberId, record.getId(), JwtTokenProvider.TYPE_ACCESS, accessExpiresAt);
+        String refreshToken = jwtTokenProvider.issue(memberId, record.getId(), JwtTokenProvider.TYPE_REFRESH, refreshExpiresAt);
+
+        // 토큰 원문 대신 해시를 저장 → 이전 refresh 토큰은 이 시점부터 사용 불가
+        record.changeTokenValue(HashUtil.sha256Hex(refreshToken));
+
+        CookieUtil.addHttpOnlyCookie(response, ACCESS_TOKEN_COOKIE, accessToken, ACCESS_TOKEN_PATH,
+                untilNow(accessExpiresAt), cookieSecure, cookieSameSite);
+        CookieUtil.addHttpOnlyCookie(response, REFRESH_TOKEN_COOKIE, refreshToken, REFRESH_TOKEN_PATH,
+                untilNow(refreshExpiresAt), cookieSecure, cookieSameSite);
+    }
+
+    /**
+     * refresh 토큰 검증 → 로그인 기록에 잠금 → 회원·만료·현재 해시 확인.
+     * 하나라도 맞지 않으면 REFRESH_TOKEN_INVALID.
+     */
+    private RefreshToken lockValidRecord(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
+        }
+        TokenClaims claims;
+        try {
+            claims = jwtTokenProvider.parse(refreshToken, JwtTokenProvider.TYPE_REFRESH);
+        } catch (BusinessException e) {
+            throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
+        }
+
+        RefreshToken record = refreshTokenRepository.lock(claims.sid())
+                .orElseThrow(() -> new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID));
+
+        if (!record.getMember().getId().equals(claims.memberId())
+                || record.isExpired(LocalDateTime.now())
+                || !record.matches(HashUtil.sha256Hex(refreshToken))) {
+            throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
+        }
+        return record;
+    }
+
+    private Duration untilNow(Instant expiresAt) {
+        Duration duration = Duration.between(Instant.now(), expiresAt);
+        return duration.isNegative() ? Duration.ZERO : duration;
+    }
+}

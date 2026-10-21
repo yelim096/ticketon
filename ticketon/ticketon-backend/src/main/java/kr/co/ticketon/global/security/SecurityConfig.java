@@ -1,0 +1,98 @@
+package kr.co.ticketon.global.security;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+
+import kr.co.ticketon.auth.token.TokenService;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * Spring Security 7 설정 (JWT + HttpOnly 쿠키, 세션 사용 안 함).
+ *
+ * 다른 팀원 API 경로 규칙은 아래 authorizeHttpRequests 에 추가한다.
+ * 세밀한 권한은 컨트롤러 메서드에 @PreAuthorize("hasRole('ADMIN')") 처럼 써도 된다.
+ */
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+    /** 로그인 없이 조회 가능한 GET API (공연 목록·상세 등). 팀원 경로에 맞게 수정 */
+    private static final String[] PUBLIC_GET_PATTERNS = {
+            "/api/performances/**",
+            "/api/venues/**",
+            "/api/notices/**"
+    };
+
+    private final TokenService tokenService;
+    private final SecurityExceptionHandler securityExceptionHandler;
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+                // CORS 설정(WebConfig.addCorsMappings)을 확인하고 그 규칙에 따라 요청을 처리
+                .cors(Customizer.withDefaults())
+                /*
+                 * CSRF(Cross-Site Request Forgery, 사이트 간 요청 위조) 방어.
+                 * 쿠키 인증을 쓰므로 변경 요청(POST·PUT·PATCH·DELETE)은 CSRF 토큰 헤더를 검사한다.
+                 *
+                 * CookieCsrfTokenRepository.withHttpOnlyFalse():
+                 *   CSRF 토큰을 브라우저 쿠키(XSRF-TOKEN)에 저장. 자바스크립트가 읽을 수 있어야 하므로 HttpOnly 를 끈다.
+                 *   (JWT 쿠키는 HttpOnly 그대로)
+                 * CsrfTokenRequestAttributeHandler:
+                 *   요청 헤더(X-XSRF-TOKEN) 값이 쿠키 값과 같은지 그대로 비교한다.
+                 *
+                 * 흐름: 앱 시작 시 GET /api/auth/csrf → XSRF-TOKEN 쿠키 발급
+                 *       → axios 가 변경 요청마다 쿠키 값을 X-XSRF-TOKEN 헤더로 자동 전송 → 서버가 일치 확인
+                 * 외부 서버가 호출하는 API(결제 웹훅 등)는 .ignoringRequestMatchers("/api/payments/webhook") 로 제외한다.
+                 */
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(exception -> exception
+                        // 인증 없이 보호된 URL 호출 → 401
+                        .authenticationEntryPoint(securityExceptionHandler)
+                        // 인증은 되었지만 권한 없음, 또는 CSRF 토큰 불일치 → 403
+                        .accessDeniedHandler(securityExceptionHandler))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/error").permitAll()
+                        // 회원가입·로그인·토큰 재발급·인증번호·보안문자·CSRF 토큰
+                        .requestMatchers("/api/auth/**").permitAll()
+                        // 관리자 (회원 관리 등)
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // 공개 조회
+                        .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATTERNS).permitAll()
+                        // 그 밖의 API 는 로그인 필요 (회원정보, 예매, 결제 등)
+                        .requestMatchers("/api/**").authenticated()
+                        // API 가 아닌 경로 (정적 파일 등)
+                        .anyRequest().permitAll())
+                // 아이디·비밀번호 필터보다 먼저 JWT 쿠키를 확인해 인증 정보를 넣는다
+                .addFilterBefore(new JwtAuthenticationFilter(tokenService), UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+}

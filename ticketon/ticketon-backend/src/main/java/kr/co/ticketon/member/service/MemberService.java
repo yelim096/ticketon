@@ -1,0 +1,192 @@
+package kr.co.ticketon.member.service;
+
+import java.time.LocalDateTime;
+import java.util.Objects;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.servlet.http.HttpServletResponse;
+import kr.co.ticketon.auth.service.VerificationService;
+import kr.co.ticketon.auth.token.TokenService;
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.global.util.NormalizeUtil;
+import kr.co.ticketon.member.dto.MemberDto;
+import kr.co.ticketon.member.dto.PasswordChangeRequest;
+import kr.co.ticketon.member.entity.Member;
+import kr.co.ticketon.member.entity.MemberStatus;
+import kr.co.ticketon.member.entity.Role;
+import kr.co.ticketon.member.entity.VerificationType;
+import kr.co.ticketon.member.preference.MemberPreferenceService;
+import kr.co.ticketon.member.repository.MemberRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 로그인한 회원의 정보 조회·수정·비밀번호 변경·탈퇴 + 관리자 회원 관리(목록·상세·권한/상태 변경).
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class MemberService {
+
+    private static final int MAX_PAGE_SIZE = 50;
+
+    private final MemberRepository memberRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final VerificationService verificationService;
+    private final TokenService tokenService;
+    private final MemberPreferenceService preferenceService;
+
+    private static final String ADMIN_NICKNAME = "관리자";
+
+    /**
+     * 최초 관리자 생성 (WebConfig 의 firstManager 가 서버 시작 시 호출).
+     * 관리자는 회원가입으로 만들 수 없으므로, 해당 이메일 계정이 없을 때만 만든다.
+     * 이메일 또는 비밀번호가 비어 있으면 만들지 않는다. (운영에서는 ADMIN_PASSWORD 환경변수로 반드시 바꾼다)
+     */
+    @Transactional
+    public void superManagerCreate(String email, String password) {
+        String adminEmail = NormalizeUtil.email(email);
+        if (adminEmail == null || adminEmail.isBlank() || password == null || password.isBlank()
+                || memberRepository.existsByEmail(adminEmail)) {
+            return;
+        }
+        Member admin = Member.create(adminEmail, passwordEncoder.encode(password), ADMIN_NICKNAME, null);
+        admin.changeByAdmin(ADMIN_NICKNAME, Role.ADMIN, MemberStatus.ACTIVE);
+        memberRepository.save(admin);
+        log.info("초기 관리자 계정을 만들었습니다: {}", adminEmail);
+    }
+
+    public MemberDto getMyInfo(Long memberId) {
+        return MemberDto.from(getActiveMember(memberId));
+    }
+
+    /**
+     * 닉네임·전화번호 수정. 전화번호를 새로 등록하거나 바꾸면 문자 인증(phone-change) 필요.
+     *
+     * @param request nickname, phone (비우면 전화번호 삭제)
+     */
+    @Transactional
+    public MemberDto updateMyInfo(Long memberId, MemberDto request) {
+        Member member = getActiveMember(memberId);
+        String newPhone = NormalizeUtil.phone(request.getPhone());
+
+        if (newPhone != null && !Objects.equals(newPhone, member.getPhone())) {
+            verificationService.consumeVerified(VerificationType.SMS, newPhone);
+        }
+        member.changeProfile(request.getNickname().trim(), newPhone);
+        return MemberDto.from(member);
+    }
+
+    /**
+     * 비밀번호 변경. 다른 기기는 모두 로그아웃시키고, 지금 기기에는 새 토큰 쿠키를 발급해 로그인을 유지한다.
+     */
+    @Transactional
+    public void changePassword(Long memberId, PasswordChangeRequest request, HttpServletResponse response) {
+        Member member = getActiveMember(memberId);
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), member.getPassword())) {
+            throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
+        }
+        if (passwordEncoder.matches(request.getNewPassword(), member.getPassword())) {
+            throw new BusinessException(ErrorCode.SAME_PASSWORD);
+        }
+
+        member.changePassword(passwordEncoder.encode(request.getNewPassword()));
+        tokenService.revokeAll(memberId);
+        tokenService.login(member, response);
+    }
+
+    /**
+     * 탈퇴: 비밀번호 확인 → 선호 장르·토큰 삭제 → 회원 익명화(소프트 삭제) → 쿠키 삭제.
+     *
+     * @param request password(현재 비밀번호)
+     */
+    @Transactional
+    public void withdraw(Long memberId, MemberDto request, HttpServletResponse response) {
+        Member member = getActiveMember(memberId);
+        if (!passwordEncoder.matches(request.getPassword(), member.getPassword())) {
+            throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
+        }
+
+        preferenceService.deleteAll(memberId);
+        tokenService.revokeAll(memberId);
+        member.withdraw(LocalDateTime.now());
+        tokenService.clearCookies(response);
+    }
+
+    // ===================== 관리자 회원 관리 =====================
+
+    /**
+     * 회원 목록 (검색·상태 필터·페이징). 최근 가입 순.
+     *
+     * @param q      이메일·닉네임 검색어 (없으면 전체)
+     * @param status 상태 필터 (없으면 전체)
+     * @param page   0부터 시작
+     */
+    public Page<MemberDto> search(String q, MemberStatus status, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE),
+                Sort.by(Sort.Direction.DESC, "id"));
+        return memberRepository.search(q == null ? "" : q.trim(), status, pageable).map(MemberDto::from);
+    }
+
+    /** 회원 상세 (탈퇴·정지 회원 포함) */
+    public MemberDto getMember(Long memberId) {
+        return MemberDto.from(findMember(memberId));
+    }
+
+    /**
+     * 관리자 수정: 닉네임·권한·상태.
+     * - 로그인한 관리자 본인의 권한을 내리거나 정지할 수 없다.
+     * - 탈퇴 처리는 회원 본인만 할 수 있어 WITHDRAWN 으로는 바꿀 수 없다.
+     * - 권한이나 상태가 바뀌면 그 회원의 모든 로그인 기록을 지워 강제 로그아웃시킨다.
+     *
+     * @param actorId 요청한 관리자 ID
+     * @param request nickname, role, status
+     */
+    @Transactional
+    public MemberDto changeByAdmin(Long actorId, Long memberId, MemberDto request) {
+        if (request.getStatus() == MemberStatus.WITHDRAWN) {
+            throw new BusinessException(ErrorCode.INVALID_MEMBER_STATUS);
+        }
+        if (actorId.equals(memberId)
+                && (request.getRole() != Role.ADMIN || request.getStatus() != MemberStatus.ACTIVE)) {
+            throw new BusinessException(ErrorCode.ADMIN_SELF_CHANGE);
+        }
+
+        Member member = findMember(memberId);
+        if (member.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.INVALID_MEMBER_STATUS);
+        }
+
+        boolean authorityChanged = member.getRole() != request.getRole() || member.getStatus() != request.getStatus();
+        member.changeByAdmin(request.getNickname().trim(), request.getRole(), request.getStatus());
+        if (authorityChanged) {
+            tokenService.revokeAll(memberId);
+        }
+        return MemberDto.from(member);
+    }
+
+    private Member findMember(Long memberId) {
+        return memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+    }
+
+    private Member getActiveMember(Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .filter(found -> !found.isWithdrawn())
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+        if (member.isSuspended()) {
+            throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
+        }
+        return member;
+    }
+}
