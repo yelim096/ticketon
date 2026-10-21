@@ -8,7 +8,9 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] })
   ],
+
   server: {
+
     host: 'localhost',
     port: 80,
     strictPort: true,
@@ -19,4 +21,6 @@ export default defineConfig({
       }
     },
   },
+
 })
+
