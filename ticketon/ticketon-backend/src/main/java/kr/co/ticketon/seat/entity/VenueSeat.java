@@ -1,0 +1,123 @@
+package kr.co.ticketon.seat.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+
+@Entity
+@Table(
+        name = "venue_seat",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_venue_seat_location",
+                        columnNames = {
+                                "venue_id",
+                                "section",
+                                "row_label",
+                                "seat_number"
+                        }
+                )
+        }
+)
+public class VenueSeat {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "venue_seat_id")
+    private Long venueSeatId;
+
+    // 공연장 ID
+    @Column(name = "venue_id", nullable = false)
+    private Long venueId;
+
+    // 구역 (예: A구역, B구역)
+    @Column(name = "section", nullable = false, length = 50)
+    private String section = "";
+
+    // 열 (예: 1열, 2열)
+    @Column(name = "row_label", nullable = false, length = 20)
+    private String rowLabel = "";
+
+    // 좌석 번호
+    @Column(name = "seat_number", nullable = false, length = 20)
+    private String seatNumber;
+
+    // 좌석 등급 (예: VIP, R, S, A)
+    @Column(name = "seat_grade", nullable = false, length = 20)
+    private String seatGrade;
+
+    // 좌석 배치도상의 X 좌표
+    @Column(name = "pos_x")
+    private Integer posX;
+
+    // 좌석 배치도상의 Y 좌표
+    @Column(name = "pos_y")
+    private Integer posY;
+
+    // 좌석 사용 여부
+    @Column(name = "is_active", nullable = false)
+    private boolean active = true;
+
+    protected VenueSeat() {
+        // JPA 기본 생성자
+    }
+
+    public VenueSeat(
+            Long venueId,
+            String section,
+            String rowLabel,
+            String seatNumber,
+            String seatGrade,
+            Integer posX,
+            Integer posY
+    ) {
+        this.venueId = venueId;
+        this.section = section == null ? "" : section;
+        this.rowLabel = rowLabel == null ? "" : rowLabel;
+        this.seatNumber = seatNumber;
+        this.seatGrade = seatGrade;
+        this.posX = posX;
+        this.posY = posY;
+        this.active = true;
+    }
+
+    public Long getVenueSeatId() {
+        return venueSeatId;
+    }
+
+    public Long getVenueId() {
+        return venueId;
+    }
+
+    public String getSection() {
+        return section;
+    }
+
+    public String getRowLabel() {
+        return rowLabel;
+    }
+
+    public String getSeatNumber() {
+        return seatNumber;
+    }
+
+    public String getSeatGrade() {
+        return seatGrade;
+    }
+
+    public Integer getPosX() {
+        return posX;
+    }
+
+    public Integer getPosY() {
+        return posY;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+}
