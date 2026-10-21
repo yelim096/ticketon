@@ -1,0 +1,130 @@
+package kr.co.ticketon.auth.service;
+
+import java.time.LocalDateTime;
+import java.util.Map;
+
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.servlet.http.HttpServletResponse;
+import kr.co.ticketon.auth.captcha.CaptchaService;
+import kr.co.ticketon.auth.token.TokenService;
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.global.util.NormalizeUtil;
+import kr.co.ticketon.member.dto.MemberDto;
+import kr.co.ticketon.member.entity.Member;
+import kr.co.ticketon.member.entity.Role;
+import kr.co.ticketon.member.entity.VerificationType;
+import kr.co.ticketon.member.repository.MemberRepository;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 회원가입 · 로그인 · 비밀번호 재설정.
+ * 요청 DTO 에서 role, status, pointBalance 등 회원이 바꾸면 안 되는 필드는 읽지 않는다.
+ */
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private static final String CAPTCHA_REQUIRED_KEY = "captchaRequired";
+
+    private final MemberRepository memberRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final VerificationService verificationService;
+    private final TokenService tokenService;
+    private final LoginAttemptService loginAttemptService;
+    private final CaptchaService captchaService;
+
+    /**
+     * 회원가입. email 인증 필수, phone 을 입력했다면 문자 인증도 필수.
+     *
+     * @param request email, password, nickname, phone(선택)
+     */
+    @Transactional
+    public MemberDto signup(MemberDto request) {
+        String email = NormalizeUtil.email(request.getEmail());
+        String phone = NormalizeUtil.phone(request.getPhone());
+
+        if (memberRepository.existsByEmail(email)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        }
+
+        verificationService.consumeVerified(VerificationType.EMAIL, email);
+        if (phone != null) {
+            verificationService.consumeVerified(VerificationType.SMS, phone);
+        }
+
+        Member member = memberRepository.save(Member.create(
+                email, passwordEncoder.encode(request.getPassword()), request.getNickname().trim(), phone));
+        return MemberDto.from(member);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isEmailAvailable(String email) {
+        return !memberRepository.existsByEmail(NormalizeUtil.email(email));
+    }
+
+    /**
+     * 로그인. 성공하면 토큰 쿠키를 응답에 싣는다.
+     * 실패 시 응답 data 에 { "captchaRequired": true/false } 를 담아 프런트가 보안문자 표시 여부를 알 수 있게 한다.
+     * 존재하지 않는 이메일, 틀린 비밀번호, 로그인 구분(일반/관리자) 불일치는 모두 같은 오류(LOGIN_FAILED)로 응답한다.
+     *
+     * @param request       email, password
+     * @param role          로그인 구분 — 일반 로그인은 USER, 관리자 로그인은 ADMIN 회원만 통과
+     * @param captchaId     보안문자가 필요할 때만 (X-Captcha-Id 헤더)
+     * @param captchaAnswer 보안문자가 필요할 때만 (X-Captcha-Answer 헤더)
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public MemberDto login(MemberDto request, Role role, String captchaId, String captchaAnswer,
+                           HttpServletResponse response) {
+        String email = NormalizeUtil.email(request.getEmail());
+
+        if (loginAttemptService.isCaptchaRequired(email)) {
+            if (captchaId == null || captchaAnswer == null || captchaAnswer.isBlank()) {
+                throw BusinessException.withData(ErrorCode.CAPTCHA_REQUIRED, Map.of(CAPTCHA_REQUIRED_KEY, true));
+            }
+            if (!captchaService.verify(captchaId, captchaAnswer)) {
+                throw BusinessException.withData(ErrorCode.CAPTCHA_INVALID, Map.of(CAPTCHA_REQUIRED_KEY, true));
+            }
+        }
+
+        Member member = memberRepository.findByEmail(email)
+                .filter(found -> !found.isWithdrawn())
+                .orElse(null);
+
+        if (member == null || !passwordEncoder.matches(request.getPassword(), member.getPassword())
+                || member.getRole() != role) {
+            int failures = loginAttemptService.recordFailure(email);
+            boolean captchaRequired = failures >= loginAttemptService.getCaptchaThreshold();
+            throw BusinessException.withData(ErrorCode.LOGIN_FAILED, Map.of(CAPTCHA_REQUIRED_KEY, captchaRequired));
+        }
+        if (member.isSuspended()) {
+            throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
+        }
+
+        loginAttemptService.reset(email);
+        member.recordLogin(LocalDateTime.now());
+        tokenService.login(member, response);
+        return MemberDto.from(member);
+    }
+
+    /**
+     * 비밀번호 찾기: 이메일 인증 후 새 비밀번호 설정, 모든 기기 로그아웃.
+     *
+     * @param request email, password(새 비밀번호)
+     */
+    @Transactional
+    public void resetPassword(MemberDto request) {
+        String email = NormalizeUtil.email(request.getEmail());
+        Member member = memberRepository.findByEmail(email)
+                .filter(Member::isActive)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+
+        verificationService.consumeVerified(VerificationType.EMAIL, email);
+        member.changePassword(passwordEncoder.encode(request.getPassword()));
+        tokenService.revokeAll(member.getId());
+        loginAttemptService.reset(email);
+    }
+}

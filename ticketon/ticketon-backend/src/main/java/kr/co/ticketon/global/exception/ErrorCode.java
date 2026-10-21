@@ -1,0 +1,63 @@
+package kr.co.ticketon.global.exception;
+
+import org.springframework.http.HttpStatus;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 공통 오류 코드.
+ * 응답의 code 는 enum 이름 그대로, message 는 messages.properties 의 "error.{이름}" 키에서 가져온다.
+ * 새 코드를 추가하면 messages.properties, messages_en.properties 에도 메시지를 추가한다.
+ */
+@Getter
+@RequiredArgsConstructor
+public enum ErrorCode {
+
+    // 공통
+    INVALID_INPUT(HttpStatus.BAD_REQUEST),
+    NOT_FOUND(HttpStatus.NOT_FOUND),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
+    DATA_CONFLICT(HttpStatus.CONFLICT),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR),
+
+    // 인증·인가
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
+    TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED),          // 액세스 토큰 만료 → 프런트는 /api/auth/refresh 호출
+    INVALID_TOKEN(HttpStatus.UNAUTHORIZED),
+    REFRESH_TOKEN_INVALID(HttpStatus.UNAUTHORIZED),  // 리프레시 실패 → 프런트는 로그아웃 처리
+    ACCESS_DENIED(HttpStatus.FORBIDDEN),
+    CSRF_TOKEN_INVALID(HttpStatus.FORBIDDEN),        // 프런트는 GET /api/auth/csrf 후 재시도
+    LOGIN_FAILED(HttpStatus.UNAUTHORIZED),
+    CAPTCHA_REQUIRED(HttpStatus.BAD_REQUEST),
+    CAPTCHA_INVALID(HttpStatus.BAD_REQUEST),
+
+    // 회원
+    MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
+    MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT),
+    PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST),
+    SAME_PASSWORD(HttpStatus.BAD_REQUEST),
+    ADMIN_SELF_CHANGE(HttpStatus.BAD_REQUEST),       // 관리자가 자기 권한·상태를 바꾸려 함
+    INVALID_MEMBER_STATUS(HttpStatus.BAD_REQUEST),   // 관리자 수정에서 허용하지 않는 상태(WITHDRAWN 등)
+    PREFERENCE_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST),
+
+    // 이메일·문자 인증
+    INVALID_VERIFICATION_TARGET(HttpStatus.BAD_REQUEST),
+    VERIFICATION_PURPOSE_MISMATCH(HttpStatus.BAD_REQUEST),
+    VERIFICATION_NOT_FOUND(HttpStatus.BAD_REQUEST),
+    VERIFICATION_EXPIRED(HttpStatus.BAD_REQUEST),
+    VERIFICATION_CODE_MISMATCH(HttpStatus.BAD_REQUEST),
+    VERIFICATION_ATTEMPT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS),
+    VERIFICATION_RESEND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS),
+    VERIFICATION_SEND_LIMIT(HttpStatus.TOO_MANY_REQUESTS),
+    VERIFICATION_SEND_FAILED(HttpStatus.BAD_GATEWAY),
+    EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST),
+    PHONE_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST);
+
+    private final HttpStatus status;
+
+    public String messageKey() {
+        return "error." + name();
+    }
+}

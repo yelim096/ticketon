@@ -1,0 +1,139 @@
+package kr.co.ticketon.member.entity;
+
+import java.time.LocalDateTime;
+
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+/**
+ * 회원 (member 테이블).
+ *
+ * enum 컬럼에 @JdbcTypeCode(VARCHAR) 를 붙이는 이유: Hibernate 는 MariaDB 에서 enum 을
+ * 기본적으로 ENUM 타입으로 다루는데, 우리 테이블은 VARCHAR + CHECK 이므로 VARCHAR 로 맞춘다.
+ */
+@Entity
+@Table(name = "member")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Member {
+
+    private static final String WITHDRAWN_NICKNAME = "탈퇴회원";
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "member_id")
+    private Long id;
+
+    @Column(name = "email", nullable = false, unique = true, length = 255)
+    private String email;
+
+    @Column(name = "password", nullable = false, length = 255)
+    private String password;
+
+    @Column(name = "nickname", nullable = false, length = 50)
+    private String nickname;
+
+    @Column(name = "phone", length = 20)
+    private String phone;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "role", nullable = false, length = 20)
+    private Role role;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "status", nullable = false, length = 20)
+    private MemberStatus status;
+
+    @Column(name = "point_balance", nullable = false)
+    private Long pointBalance;
+
+    @Column(name = "last_login_at")
+    private LocalDateTime lastLoginAt;
+
+    @Column(name = "withdrawn_at")
+    private LocalDateTime withdrawnAt;
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+    private Member(String email, String encodedPassword, String nickname, String phone) {
+        this.email = email;
+        this.password = encodedPassword;
+        this.nickname = nickname;
+        this.phone = phone;
+        this.role = Role.USER;
+        this.status = MemberStatus.ACTIVE;
+        this.pointBalance = 0L;
+    }
+
+    /** 일반 회원 생성. email 은 정규화(소문자), password 는 암호화된 값 */
+    public static Member create(String email, String encodedPassword, String nickname, String phone) {
+        return new Member(email, encodedPassword, nickname, phone);
+    }
+
+    public boolean isActive() {
+        return status == MemberStatus.ACTIVE;
+    }
+
+    public boolean isSuspended() {
+        return status == MemberStatus.SUSPENDED;
+    }
+
+    public boolean isWithdrawn() {
+        return status == MemberStatus.WITHDRAWN;
+    }
+
+    public void recordLogin(LocalDateTime loginAt) {
+        this.lastLoginAt = loginAt;
+    }
+
+    public void changeProfile(String nickname, String phone) {
+        this.nickname = nickname;
+        this.phone = phone;
+    }
+
+    /** 관리자 수정: 닉네임·권한·상태 (정지 = SUSPENDED) */
+    public void changeByAdmin(String nickname, Role role, MemberStatus status) {
+        this.nickname = nickname;
+        this.role = role;
+        this.status = status;
+    }
+
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+    }
+
+    /**
+     * 탈퇴 처리 (소프트 삭제).
+     * 이메일 UNIQUE 제약 때문에 이메일을 익명 값으로 바꿔, 같은 이메일로 다시 가입할 수 있게 한다.
+     * 개인정보(닉네임·전화번호)도 함께 지운다.
+     */
+    public void withdraw(LocalDateTime withdrawnAt) {
+        this.email = "withdrawn_" + id + "_" + System.currentTimeMillis() + "@deleted.ticketon";
+        this.nickname = WITHDRAWN_NICKNAME;
+        this.phone = null;
+        this.status = MemberStatus.WITHDRAWN;
+        this.withdrawnAt = withdrawnAt;
+    }
+}
