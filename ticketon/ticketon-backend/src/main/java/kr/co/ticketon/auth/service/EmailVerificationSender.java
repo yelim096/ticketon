@@ -39,8 +39,6 @@ public class EmailVerificationSender {
     @Value("${spring.mail.username}")
     private String from;
 
-//    private String subject;
-
     @Value("${app.verification.code-validity}")
     private Duration codeValidity;
 
@@ -89,7 +87,7 @@ public class EmailVerificationSender {
         } catch (MailAuthenticationException e) {
             log.error("[메일 발송 실패] Gmail 로그인 실패(535). MAIL_PASSWORD 에 계정 비밀번호가 아니라 "
                     + "앱 비밀번호 16자리(공백 없이)를 넣었는지, 2단계 인증이 켜져 있는지 확인하세요. username={}", username, e);
-//            throw new BusinessException(ErrorCode.VERIFICATION_SEND_FAILED);
+            throw new BusinessException(ErrorCode.VERIFICATION_SEND_FAILED);
         } catch (MailSendException e) {
             log.error("[메일 발송 실패] SMTP 연결·발송 오류. 방화벽/백신이 smtp.gmail.com:587 을 막는지, "
                     + "MAIL_FROM 이 Gmail 계정과 같은지 확인하세요. target={}", target, e);

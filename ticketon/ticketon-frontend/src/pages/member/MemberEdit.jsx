@@ -9,7 +9,7 @@ import "./Member.css";
 /*
 <MemberEdit />       → 회원정보 수정 (일반 회원): 닉네임·이메일·휴대폰(변경 시 인증), 비밀번호 변경, 회원 탈퇴
                        안내·결과 메시지는 화면에 쓰지 않고 알림창(alert)으로 보여준다
-<MemberEdit admin /> → 회원 상세 / 수정 (관리자): 닉네임·권한·상태, 로그인 기기, 강제 로그아웃
+<MemberEdit admin /> → 회원 상세 / 수정 (관리자): 닉네임·권한·상태, 로그인 기기, 강제 로그아웃, 탈퇴 처리
 */
 export default function MemberEdit({ admin = false }) {
     return admin ? <AdminEdit /> : <MyEdit />;
@@ -34,6 +34,7 @@ const toForm = (m) => ({
 function MyEdit() {
     const update = useAuth((s) => s.update);
     const logout = useAuth((s) => s.logout);
+    const isAdmin = useAuth((s) => s.user?.role === "ADMIN");
     const navigate = useNavigate();
 
     const [form, setForm] = useState(null); // { id, nickname, email, originEmail, phone, originPhone }
@@ -105,7 +106,8 @@ function MyEdit() {
             alert("휴대폰 번호 형식이 올바르지 않습니다. (예: 010-1234-5678)");
             return;
         }
-        if (!emailValue && !phoneDigits) {
+        // 마지막 남은 연락처 삭제 방지 (처음부터 둘 다 없는 관리자 계정은 예외)
+        if (!emailValue && !phoneDigits && (form.originEmail || form.originPhone)) {
             alert("이메일과 휴대폰 번호 중 하나는 등록되어 있어야 합니다.");
             return;
         }
@@ -182,8 +184,8 @@ function MyEdit() {
         setBusy(true);
         try {
             await api.post("/members/me/withdrawal", { password: withdrawPw });
-            logout();
             navigate("/");
+            logout();
         } catch (e) {
             alert(errorText(e));
             setBusy(false);
@@ -268,22 +270,25 @@ function MyEdit() {
                 <button disabled={busy}>비밀번호 변경</button>
             </form>
 
-            <form className="withdraw" onSubmit={withdraw} noValidate>
-                <h2>회원 탈퇴</h2>
-                <label>
-                    현재 비밀번호
-                    <input
-                        type="password"
-                        required
-                        value={withdrawPw}
-                        onChange={(e) => setWithdrawPw(e.target.value)}
-                        autoComplete="current-password"
-                    />
-                </label>
-                <button className="danger" disabled={busy}>
-                    탈퇴하기
-                </button>
-            </form>
+            {/* 관리자 계정은 탈퇴할 수 없다 (서버에서도 막음) */}
+            {!isAdmin && (
+                <form className="withdraw" onSubmit={withdraw} noValidate>
+                    <h2>회원 탈퇴</h2>
+                    <label>
+                        현재 비밀번호
+                        <input
+                            type="password"
+                            required
+                            value={withdrawPw}
+                            onChange={(e) => setWithdrawPw(e.target.value)}
+                            autoComplete="current-password"
+                        />
+                    </label>
+                    <button className="danger" disabled={busy}>
+                        탈퇴하기
+                    </button>
+                </form>
+            )}
         </section>
     );
 }
@@ -369,6 +374,10 @@ function ContactField({ type, value, onChange, target, changed, verified, onVeri
 }
 
 /* ===================== 관리자 ===================== */
+
+// 최고 관리자 아이디 — 백엔드 app.admin.id(ADMIN_ID) 와 같게. 이 계정은 권한·상태 고정
+const SUPER_ADMIN_ID = "admin";
+
 function AdminEdit() {
     const { memberId } = useParams();
     const user = useAuth((s) => s.user);
@@ -447,6 +456,26 @@ function AdminEdit() {
         }
     }
 
+    // POST /api/admin/members/{id}/withdrawal → 관리자 탈퇴 처리 (되돌릴 수 없음)
+    async function withdrawMember() {
+        if (!window.confirm(
+            `${form.nickname}(${form.id}) 회원을 탈퇴 처리할까요?\n` +
+            "이메일·휴대폰·선호 장르가 삭제되고 모든 기기에서 로그아웃되며, 되돌릴 수 없습니다.")) {
+            return;
+        }
+        setBusy(true);
+        try {
+            const { data } = await api.post(`${path}/withdrawal`);
+            setForm(data.data);
+            setTokens([]);
+            alert("탈퇴 처리되었습니다.");
+        } catch (e) {
+            alert(errorText(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
     if (!form) {
         return (
             <section className="panel">
@@ -456,6 +485,10 @@ function AdminEdit() {
     }
 
     const withdrawn = form.status === "WITHDRAWN";
+    // 권한·상태 고정: 최고 관리자 계정, 또는 로그인한 관리자 본인 (서버에서도 막음)
+    const roleFixed = form.id === SUPER_ADMIN_ID || form.memberId === user.memberId;
+    // 탈퇴 처리 가능: 탈퇴 전 + 일반 회원(관리자 계정은 권한을 먼저 회원으로 변경) + 본인 아님
+    const canWithdraw = !withdrawn && form.role === "USER" && form.memberId !== user.memberId;
 
     return (
         <section className="panel narrow member">
@@ -479,15 +512,21 @@ function AdminEdit() {
                 </label>
                 <label>
                     권한
-                    <select name="role" value={form.role} onChange={change} disabled={withdrawn}>
-                        <option value="USER">회원</option>
-                        <option value="ADMIN">관리자</option>
-                    </select>
+                    {roleFixed ? (
+                        <input value="관리자 (변경 불가)" readOnly />
+                    ) : (
+                        <select name="role" value={form.role} onChange={change} disabled={withdrawn}>
+                            <option value="USER">회원</option>
+                            <option value="ADMIN">관리자</option>
+                        </select>
+                    )}
                 </label>
                 <label>
                     상태
                     {withdrawn ? (
                         <input value="탈퇴 (변경 불가)" readOnly />
+                    ) : roleFixed ? (
+                        <input value="정상 (변경 불가)" readOnly />
                     ) : (
                         <select name="status" value={form.status} onChange={change}>
                             <option value="ACTIVE">정상</option>
@@ -516,10 +555,21 @@ function AdminEdit() {
                 ) : (
                     <p className="muted">로그인한 기기가 없습니다.</p>
                 )}
-                <button type="button" className="danger" onClick={revokeAll} disabled={busy || !tokens.length}>
-                    강제 로그아웃
-                </button>
+                {/* 관리자 본인 정보에서는 숨김 (본인을 강제 로그아웃하지 않도록) */}
+                {form.memberId !== user.memberId && (
+                    <button type="button" className="danger" onClick={revokeAll} disabled={busy || !tokens.length}>
+                        강제 로그아웃
+                    </button>
+                )}
             </div>
+            {canWithdraw && (
+                <div className="section withdraw">
+                    <h2>회원 탈퇴 처리</h2>
+                    <button type="button" className="danger" onClick={withdrawMember} disabled={busy}>
+                        탈퇴 처리
+                    </button>
+                </div>
+            )}
             <Link className="back" to="/admin/members">
                 ← 목록으로
             </Link>

@@ -3,6 +3,7 @@ package kr.co.ticketon.member.service;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -47,6 +48,10 @@ public class MemberService {
 
     private static final String ADMIN_NICKNAME = "관리자";
 
+    /** 최고 관리자 아이디 (app.admin.id). 이 계정의 권한(관리자)·상태(정상)는 바꿀 수 없다 */
+    @Value("${app.admin.id:}")
+    private String superAdminId;
+
     /**
      * 최초 관리자 생성 (WebConfig 의 firstManager 가 서버 시작 시 호출).
      * 관리자는 회원가입으로 만들 수 없으므로, 해당 아이디가 없을 때만 만든다. (이메일·휴대폰 없음)
@@ -83,7 +88,9 @@ public class MemberService {
         String newEmail = request.getEmail() == null ? member.getEmail() : NormalizeUtil.email(request.getEmail());
         String newPhone = NormalizeUtil.phone(request.getPhone());
 
-        if (newEmail == null && newPhone == null) {
+        // 마지막 남은 연락처는 지울 수 없다 (처음부터 둘 다 없는 최고 관리자 계정은 예외)
+        boolean hadContact = member.getEmail() != null || member.getPhone() != null;
+        if (hadContact && newEmail == null && newPhone == null) {
             throw new BusinessException(ErrorCode.LAST_CONTACT_REQUIRED);
         }
         if (newEmail != null && !Objects.equals(newEmail, member.getEmail())) {
@@ -126,6 +133,10 @@ public class MemberService {
     @Transactional
     public void withdraw(Long memberId, MemberDto request, HttpServletResponse response) {
         Member member = getActiveMember(memberId);
+        // 관리자 계정은 탈퇴 불가 (최고 관리자가 스스로 탈퇴해 관리자가 없어지는 것 방지)
+        if (member.getRole() == Role.ADMIN) {
+            throw new BusinessException(ErrorCode.ADMIN_WITHDRAW_NOT_ALLOWED);
+        }
         if (!passwordEncoder.matches(request.getPassword(), member.getPassword())) {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
@@ -159,7 +170,7 @@ public class MemberService {
     /**
      * 관리자 수정: 닉네임·권한·상태.
      * - 로그인한 관리자 본인의 권한을 내리거나 정지할 수 없다.
-     * - 탈퇴 처리는 회원 본인만 할 수 있어 WITHDRAWN 으로는 바꿀 수 없다.
+     * - 상태를 WITHDRAWN 으로 바꿀 수는 없다. 탈퇴는 withdrawByAdmin(관리자 탈퇴 처리) 또는 회원 본인 탈퇴로만.
      * - 권한이나 상태가 바뀌면 그 회원의 모든 로그인 기록을 지워 강제 로그아웃시킨다.
      *
      * @param actorId 요청한 관리자 ID
@@ -179,6 +190,10 @@ public class MemberService {
         if (member.isWithdrawn()) {
             throw new BusinessException(ErrorCode.INVALID_MEMBER_STATUS);
         }
+        if (isSuperAdmin(member)
+                && (request.getRole() != Role.ADMIN || request.getStatus() != MemberStatus.ACTIVE)) {
+            throw new BusinessException(ErrorCode.SUPER_ADMIN_FIXED);
+        }
 
         boolean authorityChanged = member.getRole() != request.getRole() || member.getStatus() != request.getStatus();
         member.changeByAdmin(request.getNickname().trim(), request.getRole(), request.getStatus());
@@ -186,6 +201,39 @@ public class MemberService {
             tokenService.revokeAll(memberId);
         }
         return MemberDto.from(member);
+    }
+
+    /**
+     * 관리자 탈퇴 처리 (강제 탈퇴). 회원 본인 탈퇴와 같은 처리를 비밀번호 확인 없이 한다.
+     * - 선호 장르 삭제, 모든 기기 로그아웃, 이메일·휴대폰 삭제 후 WITHDRAWN (되돌릴 수 없음)
+     * - 로그인한 관리자 본인, 다른 관리자 계정은 탈퇴 처리할 수 없다 (먼저 권한을 회원으로 변경)
+     *
+     * @param actorId 요청한 관리자 ID
+     */
+    @Transactional
+    public MemberDto withdrawByAdmin(Long actorId, Long memberId) {
+        if (actorId.equals(memberId)) {
+            throw new BusinessException(ErrorCode.ADMIN_SELF_CHANGE);
+        }
+        Member member = findMember(memberId);
+        if (member.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.MEMBER_ALREADY_WITHDRAWN);
+        }
+        if (member.getRole() == Role.ADMIN) {
+            throw new BusinessException(ErrorCode.ADMIN_WITHDRAW_NOT_ALLOWED);
+        }
+
+        preferenceService.deleteAll(memberId);
+        tokenService.revokeAll(memberId);
+        member.withdraw(LocalDateTime.now());
+        log.info("관리자 탈퇴 처리: actorId={}, memberId={}", actorId, memberId);
+        return MemberDto.from(member);
+    }
+
+    /** 최고 관리자(app.admin.id) 계정인지 */
+    private boolean isSuperAdmin(Member member) {
+        return superAdminId != null && !superAdminId.isBlank()
+                && NormalizeUtil.loginId(superAdminId).equals(member.getLoginId());
     }
 
     private Member findMember(Long memberId) {

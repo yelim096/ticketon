@@ -8,23 +8,24 @@ export default function Header() {
   const [keyword, setKeyword] = useState('');
   const navigate = useNavigate();
 
-  // 로그인한 회원 정보 (로그인 전이면 null) - AdminRoute와 같은 store 사용
+  // 로그인 상태: store 의 user (새로고침 시 AppRouter 의 restoreLogin 으로 복원)
   const user = useAuth((s) => s.user);
-  const isAdmin = user?.role === 'ADMIN';
+  const isLoggedIn = !!user;
+
+  // 서버 로그아웃(쿠키·로그인 기록 삭제) 후 홈으로
+  const handleLogout = async () => {
+    try {
+      await serverLogout();
+      navigate('/');
+    } catch (e) {
+      alert(errorText(e));
+    }
+  };
 
   const handleSearch = (e) => {
     e.preventDefault();
     if (!keyword.trim()) return;
     navigate(`/performances?q=${encodeURIComponent(keyword)}`);
-  };
-
-  const handleLogout = async () => {
-    try {
-      await serverLogout();   // 서버 쿠키 정리 + store 비우기
-      navigate('/');
-    } catch (e) {
-      alert(errorText(e));
-    }
   };
 
   return (
@@ -48,17 +49,13 @@ export default function Header() {
 
         {/* 우측 유저 메뉴 */}
         <div className="header-nav-menu">
-          {/* 누구나 */}
-          <Link to="/support/faq">고객센터</Link>
-
-          {user ? (
+          {isLoggedIn ? (
             <>
-              <span className="nav-user">{user.nickname} 님</span>
-
-              {isAdmin ? (
-                // 관리자 메뉴 (관리자 전용 레이아웃이 생기면 왼쪽 메뉴로 옮김)
+              <span className="header-user">{user.nickname} 님</span>
+              {user.role === 'ADMIN' ? (
                 <>
                   <Link to="/admin">대시보드</Link>
+		  <Link to="/mypage/edit">내 정보 수정</Link>
                   <Link to="/admin/performances">공연 관리</Link>
                   <Link to="/admin/members">회원 관리</Link>
                   <Link to="/admin/faqs">FAQ 관리</Link>
