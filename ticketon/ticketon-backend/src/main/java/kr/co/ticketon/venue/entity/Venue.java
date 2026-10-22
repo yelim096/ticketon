@@ -13,8 +13,9 @@ import lombok.NoArgsConstructor;
 public class Venue {
 
     @Id
-    @Column(name = "mt10id", length = 20)
-    private String mt10id; // 공연시설 ID (PK)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "venue_id")
+    private Long venueId;
 
     @Column(name = "fcltynm", nullable = false, length = 200)
     private String fcltynm; // 공연시설명
@@ -23,8 +24,8 @@ public class Venue {
     private String area; // 지역 (서울, 경기 등)
 
     @Builder
-    public Venue(String mt10id, String fcltynm, String area) {
-        this.mt10id = mt10id;
+    public Venue(Long venueId, String fcltynm, String area) {
+        this.venueId = venueId;
         this.fcltynm = fcltynm;
         this.area = area;
     }

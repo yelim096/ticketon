@@ -38,7 +38,7 @@ public class SecurityConfig {
             "/api/performances/ranking",  // 👈 추가 (랭킹 조회)
             "/api/venues/**",
             "/api/notices/**",
-            "/api/kopis/**"
+            "/api/kopis/**",
             "/api/faqs/**"
     };
 

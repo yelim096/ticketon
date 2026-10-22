@@ -71,22 +71,22 @@ export default function AppRouter() {
           <Route path="/payment" element={<PaymentPage />} />
           <Route path="/payment/result" element={<PaymentResult />} />
 
-          {/* 고객센터 (5번 정연서) */}
+          {/* 고객센터 (5번 정연서) 
           <Route path="/support/faq" element={<FaqPage />} />
-          <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />
+          <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />*/}
 
-          {/* 관리자 (관리자 전용 레이아웃이 생기면 이 묶음을 그대로 옮긴다) */}
+          {/* 관리자 (관리자 전용 레이아웃이 생기면 이 묶음을 그대로 옮긴다) 
           <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
           <Route path="/admin/performances" element={<AdminRoute><PerformanceManage /></AdminRoute>} />
           <Route path="/admin/members" element={<AdminRoute><MyPage admin /></AdminRoute>} />
           <Route path="/admin/members/:memberId" element={<AdminRoute><MemberEdit admin /></AdminRoute>} />
           <Route path="/admin/faqs" element={<AdminRoute><FaqManage /></AdminRoute>} />
-          <Route path="/admin/inquiries" element={<AdminRoute><InquiryManage /></AdminRoute>} />
+          <Route path="/admin/inquiries" element={<AdminRoute><InquiryManage /></AdminRoute>} />*/}
         </Route>
 
 
-        {/* 관리자 전용 영역 */}
-        <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+        {/* 관리자 전용 영역 
+        <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />*/}
 
         {/* 없는 주소는 홈으로 */}
         <Route path="*" element={<Navigate to="/" replace />} />
