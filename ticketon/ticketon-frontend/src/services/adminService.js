@@ -61,3 +61,28 @@ export const getAdminPerformance = async (id) => {
   const { data } = await api.get(`/admin/performances/${id}`);
   return data.data;
 };
+
+// ===== 회차 관리 =====
+// 공연의 회차 목록
+export const getAdminSchedules = async (performanceId) => {
+  const { data } = await api.get(`/admin/performances/${performanceId}/schedules`);
+  return data.data; // [ { scheduleId, startAt, endAt, bookingOpenAt, bookingCloseAt, status, ... } ]
+};
+
+// 회차 등록
+export const createSchedule = async (performanceId, schedule) => {
+  const { data } = await api.post(`/admin/performances/${performanceId}/schedules`, schedule);
+  return data.data;
+};
+
+// 회차 시간 수정
+export const updateSchedule = async (scheduleId, schedule) => {
+  const { data } = await api.put(`/admin/schedules/${scheduleId}`, schedule);
+  return data.data;
+};
+
+// 회차 취소
+export const cancelSchedule = async (scheduleId) => {
+  const { data } = await api.patch(`/admin/schedules/${scheduleId}/cancel`);
+  return data.data;
+};

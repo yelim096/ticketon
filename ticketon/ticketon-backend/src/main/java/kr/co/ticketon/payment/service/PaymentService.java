@@ -1,0 +1,108 @@
+package kr.co.ticketon.payment.service;
+
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.payment.dto.*;
+import kr.co.ticketon.payment.entity.Payment;
+import kr.co.ticketon.payment.entity.PaymentStatus;
+import kr.co.ticketon.payment.repository.PaymentRepository;
+import kr.co.ticketon.ticket.service.TicketService;
+import java.math.BigDecimal;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class PaymentService {
+
+    private final PaymentRepository paymentRepository;
+    private final BookingPort bookingPort;
+    private final TicketService ticketService;
+    private final PortOneV1Client portOneClient;
+
+    /** 1단계: 결제 준비. 금액은 클라이언트 값이 아니라 서버(booking)의 값을 사용한다. */
+    @Transactional
+    public PaymentResponse create(Long memberId, PaymentCreateRequest req) {
+        BigDecimal amount = bookingPort.getPayableAmount(req.bookingId(), memberId);
+        String orderId = "ORDER-" + UUID.randomUUID().toString().replace("-", "");
+        Payment payment = paymentRepository.save(
+                Payment.ready(req.bookingId(), amount, orderId, null, req.paymentMethod()));
+        return PaymentResponse.from(payment);
+    }
+
+    /** 2단계: 결제 승인 → PAID → 예매 확정 → 티켓 발급 (한 트랜잭션) */
+    @Transactional
+    public PaymentResponse confirm(Long memberId, Long paymentId, PaymentConfirmRequest req) {
+        Payment payment = findOwned(paymentId, memberId);
+
+        if (payment.getStatus() == PaymentStatus.PAID) {
+            if (req.paymentKey().equals(payment.getPaymentKey())) return PaymentResponse.from(payment);
+            throw new BusinessException(ErrorCode.PAYMENT_ALREADY_PAID);
+        }
+
+        if (payment.getAmount().compareTo(req.amount()) != 0) {
+            payment.markFailed("결제 정보 불일치");
+            return PaymentResponse.from(payment);
+        }
+
+        PortOneV1Client.PaymentSnapshot pgPayment = portOneClient.getPayment(req.paymentKey());
+        if (!req.paymentKey().equals(pgPayment.impUid())
+                || !payment.getOrderId().equals(pgPayment.merchantUid())
+                || payment.getAmount().compareTo(pgPayment.amount()) != 0
+                || !"paid".equalsIgnoreCase(pgPayment.status())) {
+            payment.markFailed("포트원 결제 정보가 주문과 일치하지 않습니다.");
+            return PaymentResponse.from(payment);
+        }
+
+        payment.markPaid(req.paymentKey(), payment.getPaymentMethod());
+        bookingPort.markPaid(payment.getBookingId());
+        ticketService.issueTickets(bookingPort.getBookingSeatIds(payment.getBookingId()));
+        return PaymentResponse.from(payment);
+    }
+
+    @Transactional(readOnly = true)
+    public PaymentResponse get(Long memberId, Long paymentId) {
+        return PaymentResponse.from(findOwned(paymentId, memberId));
+    }
+
+    /**
+     * 환불 (booking 취소 서비스에서 호출 — 사용자·관리자 취소 공통).
+     * 환불액 = 결제금액 - 취소수수료. 취소수수료는 booking.cancel_fee 값을 받아 온다.
+     */
+    @Transactional
+    public void refund(Long bookingId, BigDecimal cancelFee) {
+        Payment payment = latest(bookingId);
+        BigDecimal refundAmount = payment.getAmount().subtract(cancelFee).max(BigDecimal.ZERO);
+        // TODO: PG 환불 API 호출
+        payment.markRefunded(refundAmount);
+        ticketService.cancelTickets(bookingPort.getBookingSeatIds(bookingId));
+    }
+
+    /** 결제 전 취소 (결제 마감 시각 초과 자동 취소 등). 결제 기록이 없으면 아무 것도 안 함 */
+    @Transactional
+    public void cancelBeforePay(Long bookingId) {
+        paymentRepository.findFirstByBookingIdOrderByIdDesc(bookingId)
+                .ifPresent(Payment::markCancelled);
+    }
+
+    private Payment find(Long id) {
+        return paymentRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND));
+    }
+
+    /** 본인 예매의 결제만 조회·승인할 수 있다. 다른 회원의 결제는 없는 것으로 처리(404). */
+    private Payment findOwned(Long paymentId, Long memberId) {
+        Payment payment = find(paymentId);
+        if (!bookingPort.isOwner(payment.getBookingId(), memberId)) {
+            throw new BusinessException(ErrorCode.PAYMENT_NOT_FOUND);
+        }
+        return payment;
+    }
+
+    private Payment latest(Long bookingId) {
+        return paymentRepository.findFirstByBookingIdOrderByIdDesc(bookingId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND));
+    }
+}

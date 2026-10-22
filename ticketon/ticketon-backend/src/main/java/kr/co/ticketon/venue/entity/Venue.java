@@ -14,8 +14,8 @@ public class Venue {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "venue_id")
-    private Long venueId;
+    @Column(name = "mt10id")
+    private String venueId;
 
     @Column(name = "fcltynm", nullable = false, length = 200)
     private String fcltynm; // 공연시설명
@@ -24,7 +24,7 @@ public class Venue {
     private String area; // 지역 (서울, 경기 등)
 
     @Builder
-    public Venue(Long venueId, String fcltynm, String area) {
+    public Venue(String venueId, String fcltynm, String area) {
         this.venueId = venueId;
         this.fcltynm = fcltynm;
         this.area = area;

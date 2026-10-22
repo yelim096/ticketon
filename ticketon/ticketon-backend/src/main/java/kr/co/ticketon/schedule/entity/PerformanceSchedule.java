@@ -55,4 +55,5 @@ public class PerformanceSchedule {
         this.bookingCloseAt = bookingCloseAt;
         this.status = status != null ? status : "SCHEDULED";
     }
+
 }

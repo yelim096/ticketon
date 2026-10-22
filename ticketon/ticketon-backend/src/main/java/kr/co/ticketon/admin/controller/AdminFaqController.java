@@ -1,5 +1,6 @@
 package kr.co.ticketon.admin.controller;
 
+import jakarta.validation.Valid;
 import kr.co.ticketon.global.response.ApiResponse;
 import kr.co.ticketon.support.dto.FaqRequest;
 import kr.co.ticketon.support.dto.FaqResponse;
@@ -30,13 +31,14 @@ public class AdminFaqController {
 
     // 등록
     @PostMapping
-    public ApiResponse<Long> createFaq(@RequestBody FaqRequest request) {
+    public ApiResponse<Long> createFaq(@Valid @RequestBody FaqRequest request) {
         return ApiResponse.ok(faqService.createFaq(request));
     }
 
     // 수정
     @PutMapping("/{id}")
-    public ApiResponse<Void> updateFaq(@PathVariable Long id, @RequestBody FaqRequest request) {
+    public ApiResponse<Void> updateFaq(@PathVariable Long id,
+                                       @Valid @RequestBody FaqRequest request) {
         faqService.updateFaq(id, request);
         return ApiResponse.ok();
     }
