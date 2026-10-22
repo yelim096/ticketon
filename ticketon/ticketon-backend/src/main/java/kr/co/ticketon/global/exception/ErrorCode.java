@@ -64,7 +64,20 @@ public enum ErrorCode {
     // 고객센터
     FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
-    INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN);
+    INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN),
+
+    // 결제
+    BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT),
+    PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND),
+    PAYMENT_ALREADY_PAID(HttpStatus.CONFLICT),
+    INVALID_PAYMENT_STATUS(HttpStatus.CONFLICT),
+    REFUND_AMOUNT_INVALID(HttpStatus.BAD_REQUEST),
+    PG_REQUEST_FAILED(HttpStatus.BAD_GATEWAY),
+
+    // 티켓
+    TICKET_NOT_FOUND(HttpStatus.NOT_FOUND),
+    TICKET_NOT_USABLE(HttpStatus.CONFLICT),
+    TICKET_ALREADY_USED(HttpStatus.CONFLICT);
 
     private final HttpStatus status;
 

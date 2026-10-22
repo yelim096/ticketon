@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { performanceService } from '../../services/performanceService';
 import PerformanceCard from '../../components/performance/PerformanceCard';
 import './Performance.css';
+
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 export default function PerformanceList() {
   const [searchParams] = useSearchParams();
@@ -80,7 +82,13 @@ export default function PerformanceList() {
         ))}
       </div>
 
-      {hasMore && (
+      {USE_MOCK && (
+        <div className="more-button-wrapper">
+          <Link className="btn-more-pill" to="/payments/101">결제·티켓 테스트 화면 열기</Link>
+        </div>
+      )}
+
+      {hasMore && performances.length > 0 && (
         <div className="more-button-wrapper">
           <button className="btn-more-pill" onClick={handleMore}>
             더보기

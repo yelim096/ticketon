@@ -1,7 +1,8 @@
+
 spring:
   application:
     name: ticketon
-  # 다국어 메시지 (messages.properties = 한국어 기본, messages_en.properties = 영어)
+
   messages:
     basename: messages
     encoding: UTF-8
@@ -23,6 +24,7 @@ spring:
           connectiontimeout: 5000
           timeout: 5000
           writetimeout: 5000
+
 app:
   cors:
     allowed-origins: http://localhost
@@ -38,36 +40,35 @@ app:
 
   # ----- 인증번호 공통 -----
   verification:
+    mock: ${VERIFICATION_MOCK:true}
     code-validity: 5m          # 인증번호 유효시간
     resend-cooldown: 60s       # 재전송 대기시간
     send-window: 1h            # 재전송 횟수를 세는 기간
     max-resend: 50             # 그 기간 안 최대 재전송 횟수
     max-attempts: 50           # 인증번호 최대 입력 실패 횟수
     verified-validity: 30m     # 인증 성공 후 가입·변경을 마쳐야 하는 시간
-    mail:
-      from: ${MAIL_USERNAME:}  # 발신자 = Gmail 계정
-      subject: "[TicketOn] 인증번호 안내"
     # ----- 문자 인증 (솔라피) -----
     solapi:
       api-key: ${SOLAPI_API_KEY:}
       api-secret: ${SOLAPI_API_SECRET:}
       sender: ${SOLAPI_SENDER:}
       base-url: https://api.solapi.com
-      code-validity: 5m        # 인증번호 유효시간
-      resend-cooldown: 60s     # 재전송 대기시간
-      send-window: 1h          # 재전송 횟수를 세는 기간
-      max-resend: 50            # send-window 안에서 최대 재전송 횟수
-      max-attempts: 50          # 인증번호 최대 입력 실패 횟수
-      verified-validity: 30m   # 인증 성공 후 가입·변경을 마쳐야 하는 시간
 
   login:
     captcha-threshold: 5
     failure-reset: 30m
+
+  admin:
+    email: ${ADMIN_EMAIL:admin@ticketon.co.kr}
+    password: ${ADMIN_PASSWORD:Admin1234!}
+
+  portone:
+    v1:
+      api-key: ${PORTONE_API_KEY:}
+      api-secret: ${PORTONE_API_SECRET:}
+
   kopis:
     api:
       base-url: http://www.kopis.or.kr/openApi/restful
       key: ${KOPIS_API_KEY}
-  # 서버 시작 시 이 아이디가 없으면 관리자로 만든다 (WebConfig.firstManager). 운영에서는 반드시 환경변수로 바꾼다.
-  admin:
-    id: ${ADMIN_ID:admin}
-    password: ${ADMIN_PASSWORD:Admin1234!}
+
