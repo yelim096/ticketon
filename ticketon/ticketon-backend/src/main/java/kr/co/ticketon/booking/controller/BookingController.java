@@ -86,28 +86,4 @@ public class BookingController {
 
         return ResponseEntity.ok(response);
     }
-
-    /**
-     * 본인의 결제 대기 예매를 취소한다.
-     */
-    @PostMapping("/{bookingId}/cancel")
-    public ResponseEntity<BookingResponse> cancelBooking(
-            @PathVariable Long bookingId,
-            @RequestBody(required = false) CancelBookingRequest request,
-            @AuthenticationPrincipal MemberPrincipal principal
-    ) {
-        if (principal == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-
-        String reason = request == null ? null : request.reason();
-
-        BookingResponse response = bookingService.cancelMyBooking(
-                bookingId,
-                principal.getMemberId(),
-                reason
-        );
-
-        return ResponseEntity.ok(response);
-    }
 }

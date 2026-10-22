@@ -27,6 +27,8 @@ import BookingConfirm from '../pages/seat/BookingConfirm';
 // 4번: 연승혁 (결제/티켓)
 import PaymentPage from '../pages/payment/PaymentPage';
 import PaymentResult from '../pages/payment/PaymentResult';
+// import TicketList from '../pages/ticket/TicketList';
+// import TicketDetail from '../pages/ticket/TicketDetail';
 
 import TicketList from '../pages/ticket/TicketList';
 import TicketDetail from '../pages/ticket/TicketDetail';
@@ -40,6 +42,7 @@ import FaqManage from '../pages/admin/FaqManage';
 import InquiryManage from '../pages/admin/InquiryManage';
 import FaqPage from '../pages/support/FaqPage';
 import InquiryPage from '../pages/support/InquiryPage';
+
 
 import ScheduleManage from '../pages/admin/ScheduleManage';
 
@@ -87,6 +90,7 @@ export default function AppRouter() {
           <Route path="/tickets/:id" element={<PrivateRoute><TicketDetail /></PrivateRoute>} />
 
 
+
           {/* 고객센터 (5번 정연서) */}
           <Route path="/support/faq" element={<FaqPage />} />
           <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />
@@ -94,7 +98,6 @@ export default function AppRouter() {
           {/* 관리자 (관리자 전용 레이아웃이 생기면 이 묶음을 그대로 옮긴다) */}
           <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
           <Route path="/admin/performances" element={<AdminRoute><PerformanceManage /></AdminRoute>} />
-
 
           <Route path="/admin/performances/:performanceId/schedules"element={<AdminRoute><ScheduleManage /></AdminRoute>}/>
 
@@ -107,8 +110,6 @@ export default function AppRouter() {
 
         {/* 관리자 전용 영역 */}
         <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
-
-
 
         {/* 없는 주소는 홈으로 */}
         <Route path="*" element={<Navigate to="/" replace />} />

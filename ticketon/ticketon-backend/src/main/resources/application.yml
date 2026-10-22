@@ -59,15 +59,10 @@ app:
     captcha-threshold: 5
     failure-reset: 30m
 
-  admin:
-    email: ${ADMIN_EMAIL:admin@ticketon.co.kr}
-    password: ${ADMIN_PASSWORD:Admin1234!}
-
   portone:
     v1:
       api-key: ${PORTONE_API_KEY:}
       api-secret: ${PORTONE_API_SECRET:}
-
 
   kopis:
     api:
@@ -78,4 +73,5 @@ app:
   admin:
     id: ${ADMIN_ID:admin}
     password: ${ADMIN_PASSWORD:Admin1234!}
+
 
