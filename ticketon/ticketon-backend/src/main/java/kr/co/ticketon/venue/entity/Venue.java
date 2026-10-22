@@ -13,7 +13,6 @@ import lombok.NoArgsConstructor;
 public class Venue {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "mt10id")
     private String venueId;
 
