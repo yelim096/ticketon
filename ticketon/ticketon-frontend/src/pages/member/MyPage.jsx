@@ -89,7 +89,10 @@ function MyInfo() {
                 <span className="avatar" aria-hidden="true">{info.nickname.slice(0, 1)}</span>
                 <div>
                     <p className="profile-name">{info.nickname}</p>
-                    <p className="muted">{info.email}</p>
+                    <p className="muted">
+                        {info.id}
+                        {info.email && ` · ${info.email}`}
+                    </p>
                 </div>
                 <Link className="button secondary" to="/mypage/edit">
                     회원정보 수정
@@ -186,8 +189,8 @@ function MemberList() {
                 }}
             >
                 <input
-                    aria-label="이메일 또는 닉네임 검색"
-                    placeholder="이메일 또는 닉네임으로 검색"
+                    aria-label="아이디·이메일·닉네임 검색"
+                    placeholder="아이디, 이메일 또는 닉네임으로 검색"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                 />
@@ -218,6 +221,7 @@ function MemberList() {
                                 <thead>
                                     <tr>
                                         <th>번호</th>
+                                        <th>아이디</th>
                                         <th>이메일</th>
                                         <th>닉네임</th>
                                         <th>권한</th>
@@ -230,7 +234,8 @@ function MemberList() {
                                     {result.content.map((m) => (
                                         <tr key={m.memberId}>
                                             <td>{m.memberId}</td>
-                                            <td>{m.email}</td>
+                                            <td>{m.id}</td>
+                                            <td>{m.email ?? "-"}</td>
                                             <td>{m.nickname}</td>
                                             <td>{m.role === "ADMIN" ? "관리자" : "회원"}</td>
                                             <td>
