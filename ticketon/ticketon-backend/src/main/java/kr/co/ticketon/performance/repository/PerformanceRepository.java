@@ -9,17 +9,26 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface PerformanceRepository extends JpaRepository<Performance, String> {
 
+    // 검색 및 장르 필터 (필요시 상태값 조건도 파라미터로 확장 가능)
     @Query("SELECT p FROM Performance p WHERE (:category IS NULL OR :category = '' OR p.genreName = :category) " +
             "AND (:keyword IS NULL OR :keyword = '' OR p.title LIKE %:keyword%)")
     Page<Performance> findActivePerformances(@Param("category") String category,
                                              @Param("keyword") String keyword,
                                              Pageable pageable);
 
-    List<Performance> findTop10ByPrfStateOrderByCreatedAtDesc(String prfState);
+    // 💡 여러 상태값(공연중, 공연예정 등)을 리스트로 받아 랭킹 조회
+    @Query("SELECT DISTINCT p FROM Performance p LEFT JOIN FETCH p.images WHERE p.prfState IN :prfStates")
+    List<Performance> findTop10ByPrfStateInOrderByCreatedAtDesc(@Param("prfStates") List<String> prfStates);
 
-    List<Performance> findTop10ByGenreNameAndPrfStateOrderByCreatedAtDesc(String genreName, String prfState);
+    // 💡 장르별 + 여러 상태값 랭킹 조회
+    @Query("SELECT DISTINCT p FROM Performance p LEFT JOIN FETCH p.images WHERE p.genreName = :genreName AND p.prfState IN :prfStates")
+    List<Performance> findTop10ByGenreNameAndPrfStateInOrderByCreatedAtDesc(@Param("genreName") String genreName, @Param("prfStates") List<String> prfStates);
+
+    @Query("SELECT p FROM Performance p LEFT JOIN FETCH p.images WHERE p.performanceId = :id")
+    Optional<Performance> findByIdWithImages(@Param("id") String id);
 }

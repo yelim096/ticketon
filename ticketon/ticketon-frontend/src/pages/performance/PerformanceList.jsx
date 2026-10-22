@@ -72,10 +72,10 @@ export default function PerformanceList() {
             key={item.performanceId}
             id={item.performanceId}
             title={item.title}
-            posterUrl={item.posterUrl}
+            posterUrl={item.poster || item.posterUrl} // 👈 수정: item.poster 값을 posterUrl prop으로 확실하게 전달!
             startDate={item.startDate}
             endDate={item.endDate}
-            venueName={item.venueName}
+            venueName={item.venueName || item.venue?.name || '공연장 정보 없음'}
           />
         ))}
       </div>
