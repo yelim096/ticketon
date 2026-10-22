@@ -1,5 +1,6 @@
-package kr.co.ticketon.performance.kopis;
+package kr.co.ticketon.performance.kopis.controller;
 
+import kr.co.ticketon.performance.kopis.KopisApiService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;

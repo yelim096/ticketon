@@ -60,6 +60,19 @@ export function refresh() {
     return refreshPromise;
 }
 
+/*
+앱 시작 시 로그인 상태 복원 (AppRouter 에서 한 번 호출)
+쿠키가 남아 있으면 user 를 store 에 넣고, 로그인 전(401)이면 비로그인 상태로 시작한다.
+*/
+export async function restoreLogin() {
+    try {
+        await refresh();
+    } catch (e) {
+        // 401 = 로그인 전 (정상). 그 밖의 오류는 서버 연결·설정 문제
+        if (e.response?.status !== 401) console.error("로그인 복원 실패:", e.message, e);
+    }
+}
+
 api.interceptors.response.use(
     (r) => r,
     async (error) => {
@@ -95,7 +108,7 @@ export async function logout() {
 
 /*
 인증번호 발송·확인 (회원가입, 비밀번호 찾기, 전화번호 변경에서 공용)
-purpose: "signup" | "password-reset" | "phone-change"
+purpose: "signup" | "password-reset" | "phone-change"   (password-reset 은 EMAIL·SMS 모두 가능)
 type   : "EMAIL" | "SMS"
 */
 export async function sendCode(purpose, type, target) {
@@ -122,6 +135,8 @@ export const errorText = (e) =>
     "서버 연결을 확인해주세요.";
 
 /* 입력값 규칙 (백엔드 검증과 같음) — input 의 pattern 속성에 사용 */
+// 아이디: 영문으로 시작, 영문·숫자·밑줄(_) 4~20자 (서버에서 소문자로 저장)
+export const ID_PATTERN = "[A-Za-z][A-Za-z0-9_]{3,19}";
 // 비밀번호: 8~20자, 영문·숫자·특수문자 각 1자 이상, 공백 불가
 export const PASSWORD_PATTERN = "(?=.*[A-Za-z])(?=.*\\d)(?=.*[^A-Za-z\\d\\s])\\S{8,20}";
 // 휴대폰: 010-1234-5678 또는 01012345678

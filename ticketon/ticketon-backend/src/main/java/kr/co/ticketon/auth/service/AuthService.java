@@ -38,40 +38,49 @@ public class AuthService {
     private final CaptchaService captchaService;
 
     /**
-     * 회원가입. email 인증 필수, phone 을 입력했다면 문자 인증도 필수.
+     * 회원가입 (아이디). 본인 확인은 이메일 인증 또는 문자 인증 중 하나.
+     * 입력한 email / phone 은 각각 인증을 마쳐야 하고, 둘 다 비어 있으면 가입할 수 없다.
      *
-     * @param request email, password, nickname, phone(선택)
+     * @param request id, password, nickname + email 또는 phone
      */
     @Transactional
     public MemberDto signup(MemberDto request) {
+        String loginId = NormalizeUtil.loginId(request.getId());
         String email = NormalizeUtil.email(request.getEmail());
         String phone = NormalizeUtil.phone(request.getPhone());
 
-        if (memberRepository.existsByEmail(email)) {
-            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        if (memberRepository.existsByLoginId(loginId)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_ID);
         }
-
-        verificationService.consumeVerified(VerificationType.EMAIL, email);
+        if (email == null && phone == null) {
+            throw new BusinessException(ErrorCode.CONTACT_REQUIRED);
+        }
+        if (email != null) {
+            if (memberRepository.existsByEmail(email)) {
+                throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+            }
+            verificationService.consumeVerified(VerificationType.EMAIL, email);
+        }
         if (phone != null) {
             verificationService.consumeVerified(VerificationType.SMS, phone);
         }
 
         Member member = memberRepository.save(Member.create(
-                email, passwordEncoder.encode(request.getPassword()), request.getNickname().trim(), phone));
+                loginId, email, passwordEncoder.encode(request.getPassword()), request.getNickname().trim(), phone));
         return MemberDto.from(member);
     }
 
     @Transactional(readOnly = true)
-    public boolean isEmailAvailable(String email) {
-        return !memberRepository.existsByEmail(NormalizeUtil.email(email));
+    public boolean isIdAvailable(String id) {
+        return !memberRepository.existsByLoginId(NormalizeUtil.loginId(id));
     }
 
     /**
      * 로그인. 성공하면 토큰 쿠키를 응답에 싣는다.
      * 실패 시 응답 data 에 { "captchaRequired": true/false } 를 담아 프런트가 보안문자 표시 여부를 알 수 있게 한다.
-     * 존재하지 않는 이메일, 틀린 비밀번호, 로그인 구분(일반/관리자) 불일치는 모두 같은 오류(LOGIN_FAILED)로 응답한다.
+     * 존재하지 않는 아이디, 틀린 비밀번호, 로그인 구분(일반/관리자) 불일치는 모두 같은 오류(LOGIN_FAILED)로 응답한다.
      *
-     * @param request       email, password
+     * @param request       id, password
      * @param role          로그인 구분 — 일반 로그인은 USER, 관리자 로그인은 ADMIN 회원만 통과
      * @param captchaId     보안문자가 필요할 때만 (X-Captcha-Id 헤더)
      * @param captchaAnswer 보안문자가 필요할 때만 (X-Captcha-Answer 헤더)
@@ -79,9 +88,9 @@ public class AuthService {
     @Transactional(noRollbackFor = BusinessException.class)
     public MemberDto login(MemberDto request, Role role, String captchaId, String captchaAnswer,
                            HttpServletResponse response) {
-        String email = NormalizeUtil.email(request.getEmail());
+        String loginId = NormalizeUtil.loginId(request.getId());
 
-        if (loginAttemptService.isCaptchaRequired(email)) {
+        if (loginAttemptService.isCaptchaRequired(loginId)) {
             if (captchaId == null || captchaAnswer == null || captchaAnswer.isBlank()) {
                 throw BusinessException.withData(ErrorCode.CAPTCHA_REQUIRED, Map.of(CAPTCHA_REQUIRED_KEY, true));
             }
@@ -90,13 +99,13 @@ public class AuthService {
             }
         }
 
-        Member member = memberRepository.findByEmail(email)
+        Member member = memberRepository.findByLoginId(loginId)
                 .filter(found -> !found.isWithdrawn())
                 .orElse(null);
 
         if (member == null || !passwordEncoder.matches(request.getPassword(), member.getPassword())
                 || member.getRole() != role) {
-            int failures = loginAttemptService.recordFailure(email);
+            int failures = loginAttemptService.recordFailure(loginId);
             boolean captchaRequired = failures >= loginAttemptService.getCaptchaThreshold();
             throw BusinessException.withData(ErrorCode.LOGIN_FAILED, Map.of(CAPTCHA_REQUIRED_KEY, captchaRequired));
         }
@@ -104,27 +113,39 @@ public class AuthService {
             throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
         }
 
-        loginAttemptService.reset(email);
+        loginAttemptService.reset(loginId);
         member.recordLogin(LocalDateTime.now());
         tokenService.login(member, response);
         return MemberDto.from(member);
     }
 
     /**
-     * 비밀번호 찾기: 이메일 인증 후 새 비밀번호 설정, 모든 기기 로그아웃.
+     * 비밀번호 찾기: 아이디 + (가입할 때 등록한 이메일 또는 휴대폰 번호) 인증 후 새 비밀번호 설정, 모든 기기 로그아웃.
+     * 입력한 이메일·번호가 그 아이디의 정보와 다르면 MEMBER_NOT_FOUND.
      *
-     * @param request email, password(새 비밀번호)
+     * @param request id, password(새 비밀번호) + email 또는 phone
      */
     @Transactional
     public void resetPassword(MemberDto request) {
+        String loginId = NormalizeUtil.loginId(request.getId());
         String email = NormalizeUtil.email(request.getEmail());
-        Member member = memberRepository.findByEmail(email)
+        String phone = NormalizeUtil.phone(request.getPhone());
+        if (email == null && phone == null) {
+            throw new BusinessException(ErrorCode.CONTACT_REQUIRED);
+        }
+
+        Member member = memberRepository.findByLoginId(loginId)
                 .filter(Member::isActive)
+                .filter(found -> email != null ? email.equals(found.getEmail()) : phone.equals(found.getPhone()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
 
-        verificationService.consumeVerified(VerificationType.EMAIL, email);
+        if (email != null) {
+            verificationService.consumeVerified(VerificationType.EMAIL, email);
+        } else {
+            verificationService.consumeVerified(VerificationType.SMS, phone);
+        }
         member.changePassword(passwordEncoder.encode(request.getPassword()));
         tokenService.revokeAll(member.getId());
-        loginAttemptService.reset(email);
+        loginAttemptService.reset(loginId);
     }
 }
