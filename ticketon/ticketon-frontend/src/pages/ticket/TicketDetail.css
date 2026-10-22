@@ -1,0 +1,4 @@
+.to-ticket__detail .to-ticket__card { max-width: 420px; margin: 0 auto; text-align: center; padding: 28px; }
+.to-ticket__qr { position: relative; display: inline-block; margin: 20px 0; padding: 12px; background: #fff; border: 1px solid var(--to-border); }
+.to-ticket__qr.is-disabled svg { opacity: .15; }
+.to-ticket__used { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: 20px; }
