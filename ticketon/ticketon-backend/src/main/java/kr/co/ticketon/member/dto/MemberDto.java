@@ -24,8 +24,9 @@ import lombok.Setter;
  *
  * | 컬럼          | 필드         | 비고                                          |
  * |---------------|--------------|-----------------------------------------------|
- * | member_id     | memberId     |                                               |
- * | email         | email        |                                               |
+ * | member_id     | memberId     | 회원 고유 번호                                 |
+ * | id            | id           | 로그인 아이디                                  |
+ * | email         | email        | 이메일 인증으로 가입한 경우만                   |
  * | password      | password     | 요청으로만 받고 응답 JSON 에는 절대 나가지 않음 |
  * | nickname      | nickname     |                                               |
  * | phone         | phone        |                                               |
@@ -38,10 +39,10 @@ import lombok.Setter;
  * | updated_at    | updatedAt    | 응답 전용                                      |
  *
  * 요청마다 필요한 필드가 달라서 검증 그룹으로 나눈다. 컨트롤러에서 @Validated(MemberDto.Signup.class) 처럼 사용.
- *   Signup        회원가입      email, password, nickname, phone(선택)
- *   Login         로그인        email, password
- *   Update        정보 수정     nickname, phone(선택)
- *   PasswordReset 비밀번호 찾기 email, password(새 비밀번호)
+ *   Signup        회원가입      id, password, nickname + email 또는 phone (인증한 쪽 하나)
+ *   Login         로그인        id, password
+ *   Update        정보 수정     nickname, email(선택), phone(선택) — 둘 중 하나는 남아 있어야 함
+ *   PasswordReset 비밀번호 찾기 id, password(새 비밀번호) + email 또는 phone (인증한 쪽 하나)
  *   Withdraw      탈퇴          password(현재 비밀번호)
  *   AdminEdit     관리자 수정   nickname, role, status
  */
@@ -73,9 +74,14 @@ public class MemberDto {
 
     private Long memberId;
 
-    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class}, message = "{validation.email.required}")
-    @Email(groups = {Signup.class, PasswordReset.class}, message = "{validation.email.invalid}")
-    @Size(max = 100, groups = Signup.class, message = "{validation.email.size}")
+    /** 로그인 아이디 (id 컬럼) */
+    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class}, message = "{validation.id.required}")
+    @Pattern(regexp = ValidationPatterns.LOGIN_ID, groups = Signup.class, message = "{validation.id.pattern}")
+    private String id;
+
+    /** 선택: 이메일 인증으로 가입·비밀번호 찾기·회원정보 수정에서 등록/변경할 때 */
+    @Email(groups = {Signup.class, PasswordReset.class, Update.class}, message = "{validation.email.invalid}")
+    @Size(max = 100, groups = {Signup.class, Update.class}, message = "{validation.email.size}")
     private String email;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
@@ -90,7 +96,8 @@ public class MemberDto {
             message = "{validation.nickname.size}")
     private String nickname;
 
-    @Pattern(regexp = ValidationPatterns.PHONE_OR_EMPTY, groups = {Signup.class, Update.class},
+    /** 선택: 문자 인증으로 가입·비밀번호 찾기할 때, 정보 수정에서 변경할 때 */
+    @Pattern(regexp = ValidationPatterns.PHONE_OR_EMPTY, groups = {Signup.class, Update.class, PasswordReset.class},
             message = "{validation.phone.pattern}")
     private String phone;
 
@@ -114,6 +121,7 @@ public class MemberDto {
     public static MemberDto from(Member member) {
         return MemberDto.builder()
                 .memberId(member.getId())
+                .id(member.getLoginId())
                 .email(member.getEmail())
                 .nickname(member.getNickname())
                 .phone(member.getPhone())

@@ -44,14 +44,18 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedMethods("*");
     }
 
-    /* 최초 관리자 생성: app.admin.email / app.admin.password (ADMIN_EMAIL, ADMIN_PASSWORD 환경변수) */
+    /* 최초 관리자 생성: app.admin.id / app.admin.password (ADMIN_ID, ADMIN_PASSWORD 환경변수) */
     @Bean
     CommandLineRunner firstManager(
             MemberService members,
             @Value("${spring.mail.username:}") String email,
             @Value("${spring.mail.password:}") String password
+
+            @Value("${app.admin.id:}") String id,
+            @Value("${app.admin.password:}") String password
+
     ) {
-        return args -> members.superManagerCreate(email, password);
+        return args -> members.superManagerCreate(id, password);
     }
 
     @Bean

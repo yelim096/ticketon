@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
  *
  * <pre>
  * 성공: { "success": true,  "code": "SUCCESS",       "message": null, "data": { ... } }
- * 실패: { "success": false, "code": "LOGIN_FAILED",  "message": "이메일 또는 ...", "data": null 또는 추가 정보 }
+ * 실패: { "success": false, "code": "LOGIN_FAILED",  "message": "아이디 또는 ...", "data": null 또는 추가 정보 }
  * 검증: { "success": false, "code": "INVALID_INPUT", "message": "입력값을 확인해 주세요.",
  *         "data": { "email": "올바른 이메일 형식이 아닙니다.", "password": "..." } }
  * </pre>

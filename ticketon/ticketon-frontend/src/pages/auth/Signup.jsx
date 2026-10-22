@@ -1,118 +1,79 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, errorText, sendCode, confirmCode, formatPhone, PASSWORD_PATTERN, PHONE_PATTERN } from "../../api/api";
+import { api, errorText, sendCode, confirmCode, formatPhone, ID_PATTERN, PASSWORD_PATTERN, PHONE_PATTERN } from "../../api/api";
 import "./Auth.css";
 
 /*
-회원가입 (POST /api/auth/signup, 요청 = MemberDto { email, password, nickname, phone })
-1) 이메일 → 중복 확인 + 인증번호 받기 → 인증번호 확인
+회원가입 (POST /api/auth/signup, 요청 = MemberDto { id, password, nickname, email 또는 phone })
+1) 아이디 → 중복 확인
 2) 비밀번호 · 비밀번호 확인(화면에서만 비교) · 닉네임
-3) 휴대폰 번호는 선택. 입력했다면 문자 인증까지 마쳐야 가입할 수 있다.
+3) 본인 확인: 이메일 인증 / 휴대폰 인증 중 하나를 골라 인증
 */
 export default function Signup() {
     const [form, setForm] = useState({
-        email: "",
-        emailCode: "",
+        id: "",
         password: "",
         passwordConfirm: "",
         nickname: "",
-        phone: "",
-        phoneCode: "",
     });
-    // 인증 진행 상태: 발송 여부(sent)와 완료 여부(verified)
-    const [verify, setVerify] = useState({
-        emailSent: false,
-        emailVerified: false,
-        phoneSent: false,
-        phoneVerified: false,
-    });
+    const [checkedId, setCheckedId] = useState(""); // 중복 확인을 통과한 아이디
+    const [type, setType] = useState("EMAIL"); // 인증 방법: EMAIL | SMS
+    const [target, setTarget] = useState(""); // 이메일 또는 휴대폰 번호(하이픈 포함)
+    const [verified, setVerified] = useState(false);
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
     const navigate = useNavigate();
 
-    const phoneDigits = form.phone.replace(/\D/g, "");
-
-    const change = (e) => {
-        const { name } = e.target;
-        const value = name === "phone" ? formatPhone(e.target.value) : e.target.value;
+    const change = (e) =>
         setForm({
             ...form,
-            [name]: value,
+            [e.target.name]: e.target.name === "id" ? e.target.value.toLowerCase() : e.target.value,
         });
-        // 인증한 값을 바꾸면 처음부터 다시 인증
-        if (name === "email") setVerify({ ...verify, emailSent: false, emailVerified: false });
-        if (name === "phone") setVerify({ ...verify, phoneSent: false, phoneVerified: false });
-    };
 
-    async function sendEmailCode() {
+    async function checkId() {
         setMessage("");
         try {
-            const { data } = await api.get("/auth/email/availability", { params: { email: form.email } });
-            if (!data.data.available) {
-                setMessage("이미 가입된 이메일입니다.");
-                return;
+            const { data } = await api.get("/auth/id/availability", { params: { id: form.id } });
+            if (data.data.available) {
+                setCheckedId(form.id);
+                setMessage("사용할 수 있는 아이디입니다.");
+            } else {
+                setMessage("이미 사용 중인 아이디입니다.");
             }
-            await sendCode("signup", "EMAIL", form.email);
-            setVerify({ ...verify, emailSent: true });
-            setMessage("인증번호를 보냈습니다. 메일을 확인해주세요. (5분 이내 입력)");
         } catch (e) {
             setMessage(errorText(e));
         }
     }
 
-    async function confirmEmailCode() {
-        setMessage("");
-        try {
-            await confirmCode("EMAIL", form.email, form.emailCode);
-            setVerify({ ...verify, emailVerified: true });
-        } catch (e) {
-            setMessage(errorText(e));
-        }
-    }
-
-    async function sendPhoneCode() {
-        setMessage("");
-        try {
-            await sendCode("signup", "SMS", phoneDigits);
-            setVerify({ ...verify, phoneSent: true });
-            setMessage("인증번호를 문자로 보냈습니다. (5분 이내 입력)");
-        } catch (e) {
-            setMessage(errorText(e));
-        }
-    }
-
-    async function confirmPhoneCode() {
-        setMessage("");
-        try {
-            await confirmCode("SMS", phoneDigits, form.phoneCode);
-            setVerify({ ...verify, phoneVerified: true });
-        } catch (e) {
-            setMessage(errorText(e));
-        }
+    // 인증 방법을 바꾸면 입력값과 인증 상태를 처음부터
+    function changeType(next) {
+        setType(next);
+        setTarget("");
+        setVerified(false);
     }
 
     async function submit(e) {
         e.preventDefault();
-        if (!verify.emailVerified) {
-            setMessage("이메일 인증을 완료해주세요.");
+        if (checkedId !== form.id) {
+            setMessage("아이디 중복 확인을 해주세요.");
             return;
         }
         if (form.password !== form.passwordConfirm) {
             setMessage("비밀번호 확인이 일치하지 않습니다.");
             return;
         }
-        if (phoneDigits && !verify.phoneVerified) {
-            setMessage("휴대폰 번호 인증을 완료해주세요.");
+        if (!verified) {
+            setMessage(type === "EMAIL" ? "이메일 인증을 완료해주세요." : "휴대폰 인증을 완료해주세요.");
             return;
         }
         setBusy(true);
         setMessage("");
         try {
             await api.post("/auth/signup", {
-                email: form.email,
+                id: form.id,
                 password: form.password,
                 nickname: form.nickname,
-                phone: phoneDigits,
+                ...(type === "EMAIL" ? { email: target } : { phone: target.replace(/\D/g, "") }),
             });
             navigate("/login?joined=1");
         } catch (e) {
@@ -127,45 +88,24 @@ export default function Signup() {
             <h1>회원가입</h1>
             <form onSubmit={submit}>
                 <label>
-                    이메일
+                    아이디
                     <span className="row">
                         <input
-                            name="email"
-                            type="email"
-                            value={form.email}
+                            name="id"
+                            value={form.id}
                             onChange={change}
-                            readOnly={verify.emailVerified}
                             required
-                            maxLength={100}
-                            autoComplete="email"
+                            pattern={ID_PATTERN}
+                            title="영문으로 시작하는 영문·숫자·밑줄(_) 4~20자"
+                            maxLength={20}
+                            autoComplete="username"
                         />
-                        {!verify.emailVerified && (
-                            <button type="button" className="secondary" onClick={sendEmailCode} disabled={!form.email}>
-                                {verify.emailSent ? "재전송" : "인증번호 받기"}
-                            </button>
-                        )}
+                        <button type="button" className="secondary" onClick={checkId}
+                                disabled={!new RegExp(`^${ID_PATTERN}$`).test(form.id) || checkedId === form.id}>
+                            {checkedId && checkedId === form.id ? "확인 완료" : "중복 확인"}
+                        </button>
                     </span>
                 </label>
-                {verify.emailSent && !verify.emailVerified && (
-                    <label>
-                        이메일 인증번호
-                        <span className="row">
-                            <input
-                                name="emailCode"
-                                value={form.emailCode}
-                                onChange={change}
-                                inputMode="numeric"
-                                maxLength={6}
-                                placeholder="숫자 6자리"
-                            />
-                            <button type="button" onClick={confirmEmailCode} disabled={form.emailCode.length !== 6}>
-                                확인
-                            </button>
-                        </span>
-                    </label>
-                )}
-                {verify.emailVerified && <p className="ok">이메일 인증이 완료되었습니다.</p>}
-
                 <label>
                     비밀번호
                     <input
@@ -203,48 +143,22 @@ export default function Signup() {
                     />
                 </label>
 
-                <label>
-                    휴대폰 번호<span className="optional">(선택)</span>
-                    <span className="row">
-                        <input
-                            name="phone"
-                            type="tel"
-                            value={form.phone}
-                            onChange={change}
-                            readOnly={verify.phoneVerified}
-                            pattern={PHONE_PATTERN}
-                            title="예) 010-1234-5678"
-                            placeholder="010-1234-5678"
-                            autoComplete="tel"
-                        />
-                        {phoneDigits && !verify.phoneVerified && (
-                            <button type="button" className="secondary" onClick={sendPhoneCode}>
-                                {verify.phoneSent ? "재전송" : "인증번호 받기"}
-                            </button>
-                        )}
-                    </span>
-                </label>
-                {verify.phoneSent && !verify.phoneVerified && (
-                    <label>
-                        휴대폰 인증번호
-                        <span className="row">
-                            <input
-                                name="phoneCode"
-                                value={form.phoneCode}
-                                onChange={change}
-                                inputMode="numeric"
-                                maxLength={6}
-                                placeholder="숫자 6자리"
-                            />
-                            <button type="button" onClick={confirmPhoneCode} disabled={form.phoneCode.length !== 6}>
-                                확인
-                            </button>
-                        </span>
-                    </label>
-                )}
-                {verify.phoneVerified && <p className="ok">휴대폰 인증이 완료되었습니다.</p>}
+                <TypeSelect type={type} onChange={changeType} disabled={verified} />
+                <ContactVerify
+                    key={type}
+                    purpose="signup"
+                    type={type}
+                    target={target}
+                    onTargetChange={(value) => {
+                        setTarget(value);
+                        setVerified(false);
+                    }}
+                    verified={verified}
+                    onVerified={() => setVerified(true)}
+                    onMessage={setMessage}
+                />
 
-                <p className="muted">비밀번호: 영문·숫자·특수문자 포함 8~20자 / 닉네임: 2~20자</p>
+                <p className="muted">아이디: 영문 시작 4~20자 / 비밀번호: 영문·숫자·특수문자 포함 8~20자 / 닉네임: 2~20자</p>
                 <Message text={message} />
                 <button disabled={busy}>{busy ? "처리 중…" : "가입하기"}</button>
             </form>
@@ -252,6 +166,109 @@ export default function Signup() {
                 이미 계정이 있으신가요? <Link to="/login">로그인</Link>
             </p>
         </section>
+    );
+}
+
+/* 인증 방법 선택 (이메일 / 휴대폰) — 회원가입·비밀번호 찾기에서 함께 사용 */
+export function TypeSelect({ type, onChange, disabled }) {
+    return (
+        <fieldset className="type-select">
+            <legend>인증 방법</legend>
+            <label>
+                <input type="radio" name="verificationType" checked={type === "EMAIL"}
+                       onChange={() => onChange("EMAIL")} disabled={disabled} />
+                이메일 인증
+            </label>
+            <label>
+                <input type="radio" name="verificationType" checked={type === "SMS"}
+                       onChange={() => onChange("SMS")} disabled={disabled} />
+                휴대폰 인증
+            </label>
+        </fieldset>
+    );
+}
+
+/*
+이메일 또는 휴대폰 인증번호 받기 → 확인 — 회원가입·비밀번호 찾기에서 함께 사용
+purpose: "signup" | "password-reset",  type: "EMAIL" | "SMS"
+target 은 입력값 그대로(휴대폰은 하이픈 포함), 서버에는 숫자만 보낸다.
+*/
+export function ContactVerify({ purpose, type, target, onTargetChange, verified, onVerified, onMessage }) {
+    const [sent, setSent] = useState(false);
+    const [code, setCode] = useState("");
+    const isEmail = type === "EMAIL";
+    const value = isEmail ? target.trim() : target.replace(/\D/g, "");
+
+    async function send() {
+        onMessage("");
+        try {
+            await sendCode(purpose, type, value);
+            setSent(true);
+            onMessage(isEmail
+                ? "인증번호를 보냈습니다. 메일을 확인해주세요. (5분 이내 입력)"
+                : "인증번호를 문자로 보냈습니다. (5분 이내 입력)");
+        } catch (e) {
+            onMessage(errorText(e));
+        }
+    }
+
+    async function confirm() {
+        onMessage("");
+        try {
+            await confirmCode(type, value, code);
+            onVerified();
+        } catch (e) {
+            onMessage(errorText(e));
+        }
+    }
+
+    return (
+        <>
+            <label>
+                {isEmail ? "이메일" : "휴대폰 번호"}
+                <span className="row">
+                    <input
+                        type={isEmail ? "email" : "tel"}
+                        value={target}
+                        onChange={(e) => {
+                            setSent(false);
+                            setCode("");
+                            onTargetChange(isEmail ? e.target.value : formatPhone(e.target.value));
+                        }}
+                        readOnly={verified}
+                        required
+                        maxLength={isEmail ? 100 : 13}
+                        pattern={isEmail ? undefined : PHONE_PATTERN}
+                        title={isEmail ? undefined : "예) 010-1234-5678"}
+                        placeholder={isEmail ? "name@example.com" : "010-1234-5678"}
+                        autoComplete={isEmail ? "email" : "tel"}
+                    />
+                    {!verified && (
+                        <button type="button" className="secondary" onClick={send} disabled={!value}>
+                            {sent ? "재전송" : "인증번호 받기"}
+                        </button>
+                    )}
+                </span>
+            </label>
+            {sent && !verified && (
+                <label>
+                    인증번호
+                    <span className="row">
+                        <input
+                            value={code}
+                            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                            inputMode="numeric"
+                            maxLength={6}
+                            placeholder="숫자 6자리"
+                        />
+                        <button type="button" onClick={confirm} disabled={code.length !== 6}>
+                            확인
+                        </button>
+                    </span>
+                </label>
+            )}
+            {verified && <p className="ok">{isEmail ? "이메일" : "휴대폰"} 인증이 완료되었습니다.</p>}
+        </>
     );
 }
 

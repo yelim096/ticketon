@@ -14,6 +14,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -57,6 +59,13 @@ public class SmsVerificationSender {
         this.codeValidity = codeValidity;
     }
 
+    /** 서버 시작 시 솔라피 설정 점검 (키 원문은 출력하지 않음) */
+    @EventListener(ApplicationReadyEvent.class)
+    public void checkSettings() {
+        log.info("[문자 설정] api-key 입력={}, api-secret 입력={}, 발신번호={}",
+                !apiKey.isBlank(), !apiSecret.isBlank(), sender.isBlank() ? "(비어 있음)" : sender);
+    }
+
     /**
      * @param target 숫자만 남긴 휴대폰 번호
      * @param code   6자리 인증번호 원문
@@ -70,7 +79,8 @@ public class SmsVerificationSender {
                 "to", target,
                 "from", sender,
                 "text", text)));
-
+        // API 키·시크릿은 로그에 남기지 않는다 (설정 확인은 서버 시작 시 [문자 설정] 로그로)
+        log.debug("문자 발송: to={}, from={}", target, sender);
         try {
             Map<String, Object> response = restClient.post()
                     .uri(SEND_PATH)

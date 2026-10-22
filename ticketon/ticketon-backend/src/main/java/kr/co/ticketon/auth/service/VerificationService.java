@@ -19,6 +19,7 @@ import kr.co.ticketon.global.util.NormalizeUtil;
 import kr.co.ticketon.global.util.RandomUtil;
 import kr.co.ticketon.global.util.ValidationPatterns;
 import kr.co.ticketon.member.entity.Member;
+import kr.co.ticketon.member.entity.MemberStatus;
 import kr.co.ticketon.member.entity.Verification;
 import kr.co.ticketon.member.entity.VerificationType;
 import kr.co.ticketon.member.repository.MemberRepository;
@@ -43,13 +44,15 @@ public class VerificationService {
      * 인증번호를 받는 목적. DB 에는 저장하지 않고 발송 전 검사에만 쓴다. URL 경로로 구분한다.
      *
      * signup         : 회원가입 (EMAIL: 이미 가입된 이메일이면 거절 / SMS: 전화번호 인증)
-     * password-reset : 비밀번호 찾기 (EMAIL 만, 가입된 이메일이어야 함)
-     * phone-change   : 회원정보 수정에서 전화번호 변경 (SMS 만)
+     * password-reset : 비밀번호 찾기 (EMAIL: 가입된 이메일 / SMS: 정상 회원이 쓰는 번호여야 함)
+     * phone-change   : 회원정보 수정에서 전화번호 등록·변경 (SMS 만)
+     * email-change   : 회원정보 수정에서 이메일 등록·변경 (EMAIL 만, 이미 가입된 이메일이면 거절)
      */
     public enum Purpose {
         SIGNUP("signup"),
         PASSWORD_RESET("password-reset"),
-        PHONE_CHANGE("phone-change");
+        PHONE_CHANGE("phone-change"),
+        EMAIL_CHANGE("email-change");
 
         private final String path;
 
@@ -69,8 +72,9 @@ public class VerificationService {
         boolean supports(VerificationType type) {
             return switch (this) {
                 case SIGNUP -> true;
-                case PASSWORD_RESET -> type == VerificationType.EMAIL;
+                case PASSWORD_RESET -> true;
                 case PHONE_CHANGE -> type == VerificationType.SMS;
+                case EMAIL_CHANGE -> type == VerificationType.EMAIL;
             };
         }
     }
@@ -84,19 +88,11 @@ public class VerificationService {
     private final EmailVerificationSender emailSender;
     private final SmsVerificationSender smsSender;
 
-    /** true 면 실제로 보내지 않고 인증번호를 서버 로그에 출력 */
-    @Value("${app.verification.mock}")
-    private boolean mock;
 
     /** 서버 시작 시 발송 모드를 알려준다. (메일이 안 올 때 가장 먼저 확인) */
     @EventListener(ApplicationReadyEvent.class)
     public void logMode() {
-        if (mock) {
-            log.warn("[인증번호 발송 모드] MOCK — 메일·문자를 실제로 보내지 않고 인증번호를 이 콘솔에 출력합니다. "
-                    + "실제 발송하려면 환경변수 VERIFICATION_MOCK=false");
-        } else {
-            log.info("[인증번호 발송 모드] 실제 발송 (Gmail SMTP / 솔라피)");
-        }
+        log.info("[인증번호 발송 모드] 실제 발송 (Gmail SMTP / 솔라피)");
     }
 
     /** 인증번호 유효시간 */
@@ -250,11 +246,14 @@ public class VerificationService {
         if (!purpose.supports(type)) {
             throw new BusinessException(ErrorCode.VERIFICATION_PURPOSE_MISMATCH);
         }
-        if (purpose == Purpose.SIGNUP && type == VerificationType.EMAIL && memberRepository.existsByEmail(target)) {
+        if ((purpose == Purpose.SIGNUP || purpose == Purpose.EMAIL_CHANGE)
+                && type == VerificationType.EMAIL && memberRepository.existsByEmail(target)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
         if (purpose == Purpose.PASSWORD_RESET) {
-            boolean activeMember = memberRepository.findByEmail(target).map(Member::isActive).orElse(false);
+            boolean activeMember = type == VerificationType.EMAIL
+                    ? memberRepository.findByEmail(target).map(Member::isActive).orElse(false)
+                    : memberRepository.existsByPhoneAndStatus(target, MemberStatus.ACTIVE);
             if (!activeMember) {
                 throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
             }
@@ -262,10 +261,6 @@ public class VerificationService {
     }
 
     private void deliver(VerificationType type, String target, String code) {
-        if (mock) {
-            log.info("[MOCK 인증번호] type={}, target={}, code={}", type, target, code);
-            return;
-        }
         if (type == VerificationType.EMAIL) {
             emailSender.send(target, code);
         } else {

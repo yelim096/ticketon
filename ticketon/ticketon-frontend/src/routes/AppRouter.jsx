@@ -61,6 +61,10 @@ export default function AppRouter() {
           <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
           <Route path="/mypage/edit" element={<PrivateRoute><MemberEdit /></PrivateRoute>} />
 
+          {/* 관리자 회원 관리 (1번 곽예림) */}
+          <Route path="/admin/members" element={<AdminRoute><MyPage admin /></AdminRoute>} />
+          <Route path="/admin/members/:memberId" element={<AdminRoute><MemberEdit admin /></AdminRoute>} />
+
           {/* 예매 및 결제 영역 */}
           <Route path="/schedules/:scheduleId/seats" element={<SeatSelect />} />
           <Route path="/booking/confirm" element={<BookingConfirm />} />
@@ -79,6 +83,10 @@ export default function AppRouter() {
           <Route path="/admin/faqs" element={<AdminRoute><FaqManage /></AdminRoute>} />
           <Route path="/admin/inquiries" element={<AdminRoute><InquiryManage /></AdminRoute>} />
         </Route>
+
+
+        {/* 관리자 전용 영역 */}
+        <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
 
         {/* 없는 주소는 홈으로 */}
         <Route path="*" element={<Navigate to="/" replace />} />
