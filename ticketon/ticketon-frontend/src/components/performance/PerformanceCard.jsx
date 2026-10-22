@@ -6,6 +6,7 @@ export default function PerformanceCard({
   id,
   title,
   posterUrl,
+  poster, 
   startDate,
   endDate,
   venueName,
@@ -17,11 +18,14 @@ export default function PerformanceCard({
     navigate(`/performances/${id}`);
   };
 
+  // 💡 수정 포인트: 서버가 주는 'poster'를 먼저 확인하고, 없으면 'posterUrl'을 확인합니다.
+  const imageSrc = poster || posterUrl || '/images/default-poster.png';
+
   return (
     <div className="performance-card" onClick={handleClick}>
       <div className="poster-wrapper">
         <img
-          src={posterUrl || '/images/default-poster.png'}
+          src={imageSrc}
           alt={title}
           onError={(e) => {
             e.target.src = 'https://via.placeholder.com/200x280?text=No+Image';

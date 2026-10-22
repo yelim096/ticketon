@@ -2,14 +2,11 @@
 spring:
   application:
     name: ticketon
-
   # 다국어 메시지 (messages.properties = 한국어 기본, messages_en.properties = 영어)
   messages:
     basename: messages
     encoding: UTF-8
     fallback-to-system-locale: false
-
-
   # ----- 이메일 인증 (Gmail SMTP) -----
   mail:
     host: smtp.gmail.com
@@ -66,7 +63,6 @@ app:
   login:
     captcha-threshold: 5
     failure-reset: 30m
-
 #kopis:
 #  api:
 #    base-url: http://www.kopis.or.kr/openApi/restful
@@ -75,3 +71,8 @@ app:
   admin:
     id: ${ADMIN_ID:admin}
     password: ${ADMIN_PASSWORD:Admin1234!}
+
+kopis:
+  api:
+    base-url: http://www.kopis.or.kr/openApi/restful
+    key: ${KOPIS_API_KEY}

@@ -11,11 +11,12 @@ export default function MainPage() {
   const [upcomingList, setUpcomingList] = useState([]);
 
   const genres = [
-    { label: '뮤지컬', value: 'MUSICAL' },
-    { label: '콘서트', value: 'CONCERT' },
-    { label: '연극', value: 'THEATER' },
-    { label: '클래식', value: 'CLASSIC' },
-    { label: '무용', value: 'DANCE' },
+    { label: '뮤지컬', value: '뮤지컬' },
+    { label: '서양음악(클래식)', value: '서양음악(클래식)' },
+    { label: '연극', value: '연극' },
+    { label: '무용(서양/한국무용)', value: '무용(서양/한국무용)' },
+    { label: '한국음악(국악)', value: '한국음악(국악)' },
+    { label: '대중음악', value: '대중음악' },
   ];
 
   useEffect(() => {
@@ -73,7 +74,7 @@ export default function MainPage() {
               key={item.performanceId}
               id={item.performanceId}
               title={item.title}
-              posterUrl={item.posterUrl}
+              posterUrl={item.poster}
               startDate={item.startDate}
               endDate={item.endDate}
               venueName={item.venueName}
@@ -116,7 +117,7 @@ export default function MainPage() {
               <PerformanceCard
                 id={item.performanceId}
                 title={item.title}
-                posterUrl={item.posterUrl}
+                posterUrl={item.posterUrl || item.poster}
                 startDate={item.startDate}
                 endDate={item.endDate}
                 venueName={item.venueName}

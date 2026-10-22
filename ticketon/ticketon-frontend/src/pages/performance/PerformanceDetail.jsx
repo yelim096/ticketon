@@ -53,14 +53,22 @@ export default function PerformanceDetail() {
     <div className="performance-detail-page">
       <div className="detail-top-container">
         <div className="detail-poster-wrapper">
-          <img src={detail.posterUrl || '/images/default-poster.png'} alt={detail.title} />
+          {/* detail.posterUrl 이 아니라 백엔드가 보내주는 필드명인 detail.poster 로 수정 */}
+          <img
+            src={detail.poster || detail.posterUrl || '/images/default-poster.png'}
+            alt={detail.title}
+            onError={(e) => {
+              e.target.src = '/images/default-poster.png';
+            }}
+          />
         </div>
 
         <div className="detail-info-wrapper">
           <h1 className="detail-title">{detail.title}</h1>
           <dl className="info-dl">
             <dt>장소</dt>
-            <dd>{detail.venueName || '공연장 정보 참조'}</dd>
+            {/* venue 객체 안의 name을 안전하게 참조 */}
+            <dd>{detail.venue?.name || '공연장 정보 참조'}</dd>
             <dt>공연기간</dt>
             <dd>{detail.startDate} ~ {detail.endDate}</dd>
             <dt>관람시간</dt>

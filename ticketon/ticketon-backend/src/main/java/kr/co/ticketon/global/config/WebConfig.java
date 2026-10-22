@@ -54,6 +54,7 @@ public class WebConfig implements WebMvcConfigurer {
             @Value("${app.admin.id:}") String id,
             @Value("${app.admin.password:}") String password
 
+
     ) {
         return args -> members.superManagerCreate(id, password);
     }
