@@ -31,8 +31,8 @@ public class VenueSeat {
     private Long venueSeatId;
 
     // 공연장 ID
-    @Column(name = "venue_id", nullable = false)
-    private Long venueId;
+    @Column(name = "venue_id", nullable = false, length = 20)
+    private String venueId;
 
     // 구역 (예: A구역, B구역)
     @Column(name = "section", nullable = false, length = 50)
@@ -67,7 +67,7 @@ public class VenueSeat {
     }
 
     public VenueSeat(
-            Long venueId,
+            String venueId,
             String section,
             String rowLabel,
             String seatNumber,
@@ -89,7 +89,7 @@ public class VenueSeat {
         return venueSeatId;
     }
 
-    public Long getVenueId() {
+    public String getVenueId() {
         return venueId;
     }
 

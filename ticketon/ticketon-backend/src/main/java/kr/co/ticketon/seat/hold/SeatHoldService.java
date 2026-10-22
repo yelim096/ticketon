@@ -1,21 +1,25 @@
-/*
-
 package kr.co.ticketon.seat.hold;
 
-import kr.co.ticketon.member.entity.Member;
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import kr.co.ticketon.seat.dto.MySeatHoldResponseDto;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
 import kr.co.ticketon.seat.entity.ScheduleSeat;
 import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
 import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
-
 @Service
 public class SeatHoldService {
 
-    private static final long HOLD_MINUTES = 5;
+    private static final int MAX_HOLD_SEATS = 4;
+    private static final long HOLD_MINUTES = 10;
 
     private final ScheduleSeatRepository scheduleSeatRepository;
 
@@ -25,142 +29,226 @@ public class SeatHoldService {
         this.scheduleSeatRepository = scheduleSeatRepository;
     }
 
-    // 좌석 임시 선점 : @param scheduleSeatId 회차별 좌석 ID / @param member 선점 요청 회원
+    /**
+     * 선택한 좌석을 한 번에 임시 선점한다.
+     *
+     * 하나라도 선점할 수 없는 좌석이 있으면 전체 작업을 롤백한다.
+     *
+     * @return 선점 만료 시각
+     */
     @Transactional
-    public void holdSeat(Long scheduleSeatId, Member member) {
-        ScheduleSeat seat = scheduleSeatRepository
-                .findByIdWithLock(scheduleSeatId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("존재하지 않는 좌석입니다.")
-                );
+    public LocalDateTime holdSeats(
+            List<Long> scheduleSeatIds,
+            Long memberId
+    ) {
+        validateRequest(scheduleSeatIds, memberId);
 
         LocalDateTime now = LocalDateTime.now();
+        LocalDateTime expiresAt = now.plusMinutes(HOLD_MINUTES);
 
-        // 이미 예매된 좌석과 판매 중지 좌석은 선점할 수 없다.
-        if (seat.getStatus() == ScheduleSeatStatus.BOOKED
-                || seat.getStatus() == ScheduleSeatStatus.BLOCKED) {
-            throw new IllegalStateException(
-                    "선점할 수 없는 좌석입니다."
+        // 중복 ID를 먼저 차단한다.
+        Set<Long> uniqueIds = new HashSet<>(scheduleSeatIds);
+
+        if (uniqueIds.size() != scheduleSeatIds.size()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "중복된 좌석 ID가 포함되어 있습니다."
             );
         }
 
-        // 다른 회원이 선점했고 아직 만료되지 않았다면 거부한다.
-        if (seat.getStatus() == ScheduleSeatStatus.HELD) {
-            boolean holdExpired = seat.getHoldExpiresAt() != null
-                    && !seat.getHoldExpiresAt().isAfter(now);
-
-            if (!holdExpired) {
-                boolean alreadyHeldByMember =
-                        seat.getHeldMember() != null
-                                && seat.getHeldMember().getMemberId()
-                                .equals(member.getMemberId());
-
-                if (!alreadyHeldByMember) {
-                    throw new IllegalStateException(
-                            "다른 사용자가 선점한 좌석입니다."
-                    );
-                }
-            }
-        }
-
-        // AVAILABLE 좌석이거나 기존 선점이 만료된 경우
-        seat.hold(member, now.plusMinutes(HOLD_MINUTES));
-    }
-}
-*/
-
-
-package kr.co.ticketon.seat.hold;
-
-import kr.co.ticketon.seat.entity.ScheduleSeat;
-import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
-import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
-
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
-import java.util.Objects;
-
-@Service
-public class SeatHoldService {
-
-    private static final long HOLD_MINUTES = 5;
-
-    private final ScheduleSeatRepository scheduleSeatRepository;
-
-    public SeatHoldService(
-            ScheduleSeatRepository scheduleSeatRepository
-    ) {
-        this.scheduleSeatRepository = scheduleSeatRepository;
-    }
-
-    @Transactional
-    public void holdSeat(Long scheduleSeatId, Long memberId) {
-        validateMemberId(memberId);
-
-        ScheduleSeat seat = scheduleSeatRepository
-                .findByIdWithLock(scheduleSeatId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("존재하지 않는 좌석입니다.")
+        // 모든 좌석을 잠금 조회한다.
+        List<ScheduleSeat> seats =
+                scheduleSeatRepository.findAllByIdsWithLock(
+                        scheduleSeatIds
                 );
 
-        LocalDateTime now = LocalDateTime.now();
-
-        if (seat.getStatus() == ScheduleSeatStatus.BOOKED
-                || seat.getStatus() == ScheduleSeatStatus.BLOCKED) {
-            throw new IllegalStateException("선점할 수 없는 좌석입니다.");
+        // 요청한 좌석 중 존재하지 않는 좌석이 있는지 확인한다.
+        if (seats.size() != scheduleSeatIds.size()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "존재하지 않는 좌석이 포함되어 있습니다."
+            );
         }
 
-        if (seat.getStatus() == ScheduleSeatStatus.HELD) {
-            boolean activeHold =
-                    seat.getHoldExpiresAt() != null
+        // 모든 좌석의 선점 가능 여부를 먼저 검증한다.
+        for (ScheduleSeat seat : seats) {
+            validateHoldable(seat, memberId, now);
+        }
+
+//        // 전부 선점 가능할 때만 상태를 변경한다.
+//        for (ScheduleSeat seat : seats) {
+//            seat.hold(memberId, expiresAt);
+//        }
+
+        // 전부 선점 가능 여부를 검증한 뒤,
+        // 새로운 좌석만 선점하고 기존 본인 선점은 유지한다.
+        for (ScheduleSeat seat : seats) {
+            boolean alreadyHeldByMe =
+                    seat.getStatus() == ScheduleSeatStatus.HELD
+                            && seat.getHeldMemberId() != null
+                            && seat.getHeldMemberId().equals(memberId)
+                            && seat.getHoldExpiresAt() != null
                             && seat.getHoldExpiresAt().isAfter(now);
 
-            boolean sameMember =
-                    Objects.equals(seat.getHeldMemberId(), memberId);
+            if (!alreadyHeldByMe) {
+                seat.hold(memberId, expiresAt);
+            }
+        }
 
-            if (activeHold && !sameMember) {
-                throw new IllegalStateException(
-                        "다른 사용자가 선점한 좌석입니다."
+        return expiresAt;
+    }
+
+    /**
+     * 본인이 선점한 좌석들을 한 번에 해제한다.
+     *
+     * 하나라도 해제할 수 없는 좌석이 있으면 전체 작업을 롤백한다.
+     */
+    @Transactional
+    public void releaseHolds(
+            List<Long> scheduleSeatIds,
+            Long memberId
+    ) {
+        validateRequest(scheduleSeatIds, memberId);
+
+        Set<Long> uniqueIds = new HashSet<>(scheduleSeatIds);
+
+        if (uniqueIds.size() != scheduleSeatIds.size()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "중복된 좌석 ID가 포함되어 있습니다."
+            );
+        }
+
+        List<ScheduleSeat> seats =
+                scheduleSeatRepository.findAllByIdsWithLock(
+                        scheduleSeatIds
+                );
+
+        if (seats.size() != scheduleSeatIds.size()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "존재하지 않는 좌석이 포함되어 있습니다."
+            );
+        }
+
+        // 하나라도 본인의 선점 좌석이 아니면 아무것도 해제하지 않는다.
+        for (ScheduleSeat seat : seats) {
+            if (seat.getStatus() != ScheduleSeatStatus.HELD
+                    || seat.getHeldMemberId() == null
+                    || !seat.getHeldMemberId().equals(memberId)) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "본인이 선점한 좌석만 해제할 수 있습니다."
                 );
             }
         }
 
-        seat.hold(memberId, now.plusMinutes(HOLD_MINUTES));
+        for (ScheduleSeat seat : seats) {
+            seat.releaseHold();
+        }
     }
 
-    @Transactional
-    public void releaseHold(Long scheduleSeatId, Long memberId) {
-        validateMemberId(memberId);
+    private void validateHoldable(
+            ScheduleSeat seat,
+            Long memberId,
+            LocalDateTime now
+    ) {
+        ScheduleSeatStatus status = seat.getStatus();
 
-        ScheduleSeat seat = scheduleSeatRepository
-                .findByIdWithLock(scheduleSeatId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("존재하지 않는 좌석입니다.")
-                );
-
-        if (seat.getStatus() != ScheduleSeatStatus.HELD) {
-            throw new IllegalStateException(
-                    "현재 선점 중인 좌석이 아닙니다."
-            );
+        if (status == ScheduleSeatStatus.AVAILABLE) {
+            return;
         }
 
-        if (!Objects.equals(seat.getHeldMemberId(), memberId)) {
-            throw new IllegalStateException(
-                    "해당 좌석을 선점한 회원만 해제할 수 있습니다."
-            );
+        // 이미 선점된 좌석이라도 만료 시간이 지났다면 재선점 가능
+        if (status == ScheduleSeatStatus.HELD) {
+            LocalDateTime holdExpiresAt = seat.getHoldExpiresAt();
+
+            if (holdExpiresAt != null
+                    && !holdExpiresAt.isAfter(now)) {
+                return;
+            }
+
+            // 같은 회원이 선점 중인 좌석은 허용
+            // 단, 기존 만료 시각은 holdSeats()에서 별도로 유지해야 함
+            if (seat.getHeldMemberId() != null
+                    && seat.getHeldMemberId().equals(memberId)) {
+                return;
+            }
         }
 
-        seat.releaseHold();
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "선점할 수 없는 좌석이 포함되어 있습니다. 좌석 상태를 다시 확인해 주세요."
+        );
     }
 
-    private void validateMemberId(Long memberId) {
-        if (memberId == null || memberId <= 0) {
-            throw new IllegalArgumentException(
-                    "유효한 테스트용 회원 ID를 입력해 주세요."
+    private void validateRequest(
+            List<Long> scheduleSeatIds,
+            Long memberId
+    ) {
+        if (memberId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "로그인이 필요합니다."
             );
         }
+
+        if (scheduleSeatIds == null
+                || scheduleSeatIds.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "선점할 좌석을 선택해 주세요."
+            );
+        }
+
+        if (scheduleSeatIds.size() > MAX_HOLD_SEATS) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "한 번에 최대 4개 좌석까지만 처리할 수 있습니다."
+            );
+        }
+
+        if (scheduleSeatIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "올바르지 않은 좌석 ID가 포함되어 있습니다."
+            );
+        }
+    }
+
+    // 선점 조회
+    @Transactional(readOnly = true)
+    public List<MySeatHoldResponseDto> getMyActiveHolds(Long memberId) {
+        if (memberId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "로그인이 필요합니다."
+            );
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        List<ScheduleSeat> seats =
+                scheduleSeatRepository
+                        .findAllByHeldMemberIdAndStatusAndHoldExpiresAtAfter(
+                                memberId,
+                                ScheduleSeatStatus.HELD,
+                                now
+                        );
+
+        return seats.stream()
+                .map(seat -> new MySeatHoldResponseDto(
+                        seat.getScheduleSeatId(),
+                        seat.getVenueSeat().getVenueSeatId(),
+                        seat.getSeatGrade(),
+                        seat.getPrice(),
+                        seat.getHoldExpiresAt(),
+                        java.time.Duration.between(
+                                now,
+                                seat.getHoldExpiresAt()
+                        ).toSeconds()
+                ))
+                .toList();
     }
 }
-
