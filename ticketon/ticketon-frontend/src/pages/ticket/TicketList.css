@@ -1,0 +1,7 @@
+.to-ticket-page ul { display: grid; gap: 12px; }
+.to-ticket__card { display: block; position: relative; padding: 16px 20px; border: 1px solid var(--to-border); border-radius: var(--to-radius); }
+.to-ticket__performance { font-weight: 700; margin-bottom: 4px; }
+.to-ticket__seat, .to-ticket__number { font-size: 14px; color: var(--to-text-sub); }
+.to-ticket__status { position: absolute; top: 16px; right: 20px; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--to-bg-sub); }
+.to-ticket__status.is-issued { background: #e8f7ee; color: var(--to-seat-s); }
+.to-ticket__status.is-used, .to-ticket__status.is-cancelled { color: var(--to-text-sub); }
