@@ -1,6 +1,3 @@
-// export default function AdminDashboard() { return <section><h1>관리자 대시보드</h1></section>; }
-
-
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getDashboard } from '../../services/adminService';
@@ -111,7 +108,7 @@ export default function AdminDashboard() {
             <h2>
               1:1 문의 <small>(답변 대기 {dashboard.waitingInquiryCount}건)</small>
             </h2>
-            <Link to="/admin/inquiries">문의 관리 ›</Link>
+            <Link to="/admin/inquiries?status=WAITING">문의 관리 ›</Link>
           </div>
 
           <table className="admin-table">
@@ -132,6 +129,7 @@ export default function AdminDashboard() {
                 dashboard.recentInquiries.map((inquiry) => (
                   <tr key={inquiry.id}>
                     <td>
+                      {/* 최근 문의에는 답변 완료도 섞여 있으니 전체 탭으로 이동 (기존 그대로) */}
                       <Link to="/admin/inquiries">{inquiry.title}</Link>
                     </td>
                     {/* 내일 통합 후 loginId가 응답에 추가되면 자동으로 아이디 표시 */}
@@ -176,4 +174,3 @@ export default function AdminDashboard() {
     </section>
   );
 }
-

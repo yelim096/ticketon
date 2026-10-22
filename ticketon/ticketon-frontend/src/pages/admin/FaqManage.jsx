@@ -10,6 +10,13 @@ import {
 
 // 폼의 빈 상태 (등록할 때 사용)
 const EMPTY_FORM = { category: '', question: '', answer: '', sortOrder: 0 };
+const firstFieldError = (e) => {
+  const fields = e.response?.data?.data;
+  return fields && typeof fields === 'object' && !Array.isArray(fields)
+    ? Object.values(fields)[0]
+    : null;
+};
+
 
 export default function FaqManage() {
   const [faqs, setFaqs] = useState([]);          // FAQ 목록
@@ -19,6 +26,7 @@ export default function FaqManage() {
   const [isFormOpen, setIsFormOpen] = useState(false); // 폼 열림 여부
   const [editingId, setEditingId] = useState(null);    // null이면 등록, 숫자면 수정
   const [form, setForm] = useState(EMPTY_FORM);        // 폼 입력값
+  const [saving, setSaving] = useState(false);         // 저장 중인지 (중복 클릭 방지)
 
   // ===== 목록 불러오기 =====
   const loadFaqs = async () => {
@@ -59,6 +67,7 @@ export default function FaqManage() {
   };
 
   const closeForm = () => {
+    if (saving) return;
     setIsFormOpen(false);
   };
 
@@ -74,22 +83,34 @@ export default function FaqManage() {
   // ===== 등록 / 수정 저장 =====
   const handleSubmit = async (e) => {
     e.preventDefault(); // 폼 제출 시 페이지 새로고침 방지
+    if (saving) return;
 
-    if (!form.category.trim() || !form.question.trim() || !form.answer.trim()) {
+    const payload = {
+      category: form.category.trim(),
+      question: form.question.trim(),
+      answer: form.answer.trim(),
+      sortOrder: form.sortOrder,
+    };
+
+    if (!payload.category || !payload.question || !payload.answer) {
       alert('카테고리, 질문, 답변을 모두 입력해 주세요.');
       return;
     }
 
     try {
+      setSaving(true);
       if (editingId === null) {
-        await createFaq(form);
+        await createFaq(payload);
       } else {
-        await updateFaq(editingId, form);
+        await updateFaq(editingId, payload); 
       }
-      closeForm();
+      setSaving(false);
+      setIsFormOpen(false);
       await loadFaqs(); // 저장 후 목록 새로고침
-    } catch (e) {
-      alert('저장에 실패했습니다. ' + errorText(e));
+     } catch (e) {
+      alert('저장에 실패했습니다. ' + (firstFieldError(e) ?? errorText(e)));
+     } finally {
+      setSaving(false);
     }
   };
 
@@ -220,11 +241,11 @@ export default function FaqManage() {
               </label>
 
               <div className="admin-form-actions">
-                <button type="button" className="admin-btn" onClick={closeForm}>
+                <button type="button" className="admin-btn" onClick={closeForm} disabled={saving}>
                   취소
                 </button>
-                <button type="submit" className="admin-btn admin-btn-primary">
-                  {editingId === null ? '등록' : '저장'}
+                <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
+                  {saving ? '저장 중...' : editingId === null ? '등록' : '저장'}
                 </button>
               </div>
             </form>

@@ -200,7 +200,7 @@ public class KopisApiService {
                 String finalMt10id = mt10id;
                 venue = venueRepository.findById(finalMt10id).orElseGet(() -> {
                     Venue newVenue = Venue.builder()
-                            .venueId(Long.valueOf(finalMt10id))
+                            .venueId(finalMt10id)
                             .fcltynm(fcltynm != null && !fcltynm.isBlank() ? fcltynm : "미정공연장")
                             .area(area)
                             .build();
@@ -209,7 +209,7 @@ public class KopisApiService {
             } else {
                 venue = venueRepository.findById("DEFAULT_VENUE").orElseGet(() -> {
                     Venue defaultVenue = Venue.builder()
-                            .venueId(Long.valueOf("DEFAULT_VENUE"))
+                            .venueId("DEFAULT_VENUE")
                             .fcltynm("기본 공연장")
                             .area("서울")
                             .build();
