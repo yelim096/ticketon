@@ -15,7 +15,7 @@ public record AdminPerformanceDetailResponse(
         String prfState,
         LocalDate startDate,
         LocalDate endDate,
-        String venueId,
+        Long venueId,
         String venueName,
         LocalDateTime createdAt,
         List<ImageResponse> images
@@ -31,13 +31,13 @@ public record AdminPerformanceDetailResponse(
     public static AdminPerformanceDetailResponse from(Performance p, List<PerformanceImage> images) {
         return new AdminPerformanceDetailResponse(
                 p.getPerformanceId(),
-                p.getTitle(),
-                p.getGenreName(),
+                p.getPrfnm(),
+                p.getGenrenm(),
                 p.getPrfState(),
-                p.getStartDate(),
-                p.getEndDate(),
+                p.getPrfpdfrom(),
+                p.getPrfpdto(),
                 p.getVenue() != null ? p.getVenue().getVenueId() : null,
-                p.getVenue() != null ? p.getVenue().getName() : null,
+                p.getVenue() != null ? p.getVenue().getFcltynm() : null,
                 p.getCreatedAt(),
                 images.stream().map(ImageResponse::from).toList()
         );

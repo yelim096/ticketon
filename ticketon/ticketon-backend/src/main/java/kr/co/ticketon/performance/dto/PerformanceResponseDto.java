@@ -19,24 +19,24 @@ public class PerformanceResponseDto {
 
     public PerformanceResponseDto(Performance performance) {
         this.performanceId = performance.getPerformanceId();
-        this.title = performance.getTitle();
-        this.genreName = performance.getGenreName();
+        this.title = performance.getPrfnm();
+        this.genreName = performance.getGenrenm();
         this.prfState = performance.getPrfState();
-        this.startDate = performance.getStartDate();
-        this.endDate = performance.getEndDate();
+        this.startDate = performance.getPrfpdfrom();
+        this.endDate = performance.getPrfpdto();
 
-        String url = null;
-        if (performance.getPoster() != null && !performance.getPoster().isBlank()) {
-            url = performance.getPoster();
-        } else if (performance.getImages() != null) {
-            url = performance.getImages().stream()
-                    .filter(img -> "POSTER".equalsIgnoreCase(img.getImageType()))
-                    .map(PerformanceImage::getImageUrl)
-                    .findFirst()
-                    .orElse(null);
-        }
-
-        this.poster = url;
-        this.posterUrl = url; // 💡 양쪽 다 동일하게 세팅
+//        String url = null;
+//        if (performance.getPoster() != null && !performance.getPoster().isBlank()) {
+//            url = performance.getPoster();
+//        } else if (performance.getImages() != null) {
+//            url = performance.getImages().stream()
+//                    .filter(img -> "POSTER".equalsIgnoreCase(img.getImageType()))
+//                    .map(PerformanceImage::getImageUrl)
+//                    .findFirst()
+//                    .orElse(null);
+//        }
+//
+//        this.poster = url;
+//        this.posterUrl = url; // 💡 양쪽 다 동일하게 세팅
     }
 }

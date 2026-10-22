@@ -13,20 +13,20 @@ public record AdminPerformanceResponse(
         String prfState,        // 공연예정 / 공연중 / 공연완료
         LocalDate startDate,
         LocalDate endDate,
-        String venueId,
+        Long venueId,
         String venueName,
         LocalDateTime createdAt
 ) {
     public static AdminPerformanceResponse from(Performance p) {
         return new AdminPerformanceResponse(
                 p.getPerformanceId(),
-                p.getTitle(),
-                p.getGenreName(),
+                p.getPrfnm(),
+                p.getGenrenm(),
                 p.getPrfState(),
-                p.getStartDate(),
-                p.getEndDate(),
+                p.getPrfpdfrom(),
+                p.getPrfpdto(),
                 p.getVenue() != null ? p.getVenue().getVenueId() : null,
-                p.getVenue() != null ? p.getVenue().getName() : null,
+                p.getVenue() != null ? p.getVenue().getFcltynm() : null,
                 p.getCreatedAt()
         );
     }

@@ -7,6 +7,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 
 @Entity
 @Table(name = "performance")
@@ -16,7 +18,7 @@ public class Performance {
 
     @Id
     @Column(name = "mt20id", length = 20)
-    private String mt20id; // 공연 ID (PK)
+    private String performanceId; // 공연 ID (PK)
 
     @Column(name = "prfnm", nullable = false, length = 200)
     private String prfnm; // 공연명
@@ -43,7 +45,7 @@ public class Performance {
     @Column(name = "prfcrew", columnDefinition = "TEXT")
     private String prfcrew; // 제작진
 
-    @Column(name = "prfruntime", length = 50)
+    @Column(name = "prfruntime", length = 50) // 기존 필드 유지
     private String prfruntime; // 런타임
 
     @Column(name = "prfage", length = 100)
@@ -58,11 +60,31 @@ public class Performance {
     @Column(name = "dtguidance", columnDefinition = "TEXT")
     private String dtguidance; // 공연 시간 안내
 
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    // 💡 1. 이미지 테이블(performance_image)과 1대다 연관관계 매핑 (DB 컬럼 추가 없음)
+    @OneToMany(fetch = FetchType.LAZY)
+    @JoinColumn(name = "mt20id", referencedColumnName = "mt20id", insertable = false, updatable = false)
+    private List<PerformanceImage> images;
+
+    // 💡 2. images 목록에서 'POSTER' 타입을 찾아 URL을 반환하는 헬퍼 메서드
+    public String getPoster() {
+        if (images != null) {
+            return images.stream()
+                    .filter(img -> "POSTER".equalsIgnoreCase(img.getImageType()))
+                    .map(PerformanceImage::getImageUrl)
+                    .findFirst()
+                    .orElse(null);
+        }
+        return null;
+    }
+
     @Builder
-    public Performance(String mt20id, String prfnm, Venue venue, LocalDate prfpdfrom, LocalDate prfpdto,
+    public Performance(String performanceId, String prfnm, Venue venue, LocalDate prfpdfrom, LocalDate prfpdto,
                        String genrenm, String prfState, String prfcast, String prfcrew, String prfruntime,
                        String prfage, String entrpsnmP, String pcseguidance, String dtguidance) {
-        this.mt20id = mt20id;
+        this.performanceId = performanceId;
         this.prfnm = prfnm;
         this.venue = venue;
         this.prfpdfrom = prfpdfrom;

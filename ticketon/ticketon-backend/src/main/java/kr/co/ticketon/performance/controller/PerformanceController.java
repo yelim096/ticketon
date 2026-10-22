@@ -95,7 +95,7 @@ public class PerformanceController {
     // 일단 기존 유지를 위해 전체 경로를 쓰고 싶다면 아래처럼 오버라이드 가능합니다.
     @GetMapping("/venues/{id}")
     public ResponseEntity<Venue> getVenueDetail(@PathVariable("id") String venueId) {
-        Venue venue = performanceService.getVenueDetail(Long.valueOf(venueId));
+        Venue venue = performanceService.getVenueDetail(venueId);
         return ResponseEntity.ok(venue);
     }
 }

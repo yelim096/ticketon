@@ -32,13 +32,13 @@ import java.time.format.DateTimeFormatter;
 @RequiredArgsConstructor
 public class KopisApiService {
 
-    @Value("${kopis.api.key}")
+    @Value("${app.kopis.api.key}")
     private String apiKey;
 
-    @Value("${kopis.api.base-url}")
+    @Value("${app.kopis.api.base-url}")
     private String baseUrl;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private RestTemplate restTemplate = new RestTemplate();
     private final PerformanceRepository performanceRepository;
     private final VenueRepository venueRepository;
     private final PerformanceImageRepository performanceImageRepository;
@@ -47,7 +47,12 @@ public class KopisApiService {
     @Transactional
     public void fetchAndSavePerformances(String stdate, String eddate, int cpage, int rows) {
         String cleanBaseUrl = baseUrl != null ? baseUrl.replaceAll(";", "").replaceAll("/$", "") : "http://www.kopis.or.kr/openApi/restful";
-
+        System.out.println("apiKey: " + apiKey);
+        System.out.println("baseUrl: " + baseUrl);
+        System.out.println("stdate: " + stdate);
+        System.out.println("eddate: " + eddate);
+        System.out.println("cpage: " + cpage);
+        System.out.println("rows: " + rows);
         URI uri = UriComponentsBuilder.fromUriString(cleanBaseUrl + "/pblprfr")
                 .queryParam("service", apiKey)
                 .queryParam("stdate", stdate)
@@ -113,6 +118,8 @@ public class KopisApiService {
                         .toUri();
 
                 Thread.sleep(200);
+
+                System.out.println("url: " + uri.toString());
 
                 byte[] responseBytes = restTemplate.getForObject(uri, byte[].class);
                 if (responseBytes == null || responseBytes.length == 0) break;
@@ -193,7 +200,7 @@ public class KopisApiService {
                 String finalMt10id = mt10id;
                 venue = venueRepository.findById(finalMt10id).orElseGet(() -> {
                     Venue newVenue = Venue.builder()
-                            .mt10id(finalMt10id)
+                            .venueId(Long.valueOf(finalMt10id))
                             .fcltynm(fcltynm != null && !fcltynm.isBlank() ? fcltynm : "미정공연장")
                             .area(area)
                             .build();
@@ -202,7 +209,7 @@ public class KopisApiService {
             } else {
                 venue = venueRepository.findById("DEFAULT_VENUE").orElseGet(() -> {
                     Venue defaultVenue = Venue.builder()
-                            .mt10id("DEFAULT_VENUE")
+                            .venueId(Long.valueOf("DEFAULT_VENUE"))
                             .fcltynm("기본 공연장")
                             .area("서울")
                             .build();
@@ -237,7 +244,7 @@ public class KopisApiService {
             LocalDate endDate = parseDate(prfpdto);
 
             Performance performance = Performance.builder()
-                    .mt20id(mt20id)
+                    .performanceId(mt20id)
                     .prfnm(prfnm)
                     .venue(venue)
                     .prfpdfrom(startDate)
