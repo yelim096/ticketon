@@ -35,7 +35,8 @@ public class SecurityConfig {
     private static final String[] PUBLIC_GET_PATTERNS = {
             "/api/performances/**",
             "/api/venues/**",
-            "/api/notices/**"
+            "/api/notices/**",
+            "/api/faqs/**"
     };
 
     private final TokenService tokenService;

@@ -54,7 +54,7 @@ export default function Login({ admin = false }) {
                 captcha ? { headers: { "X-Captcha-Id": captcha.captchaId, "X-Captcha-Answer": captchaAnswer } } : {}
             );
             login(res.data.data); // MemberDto
-            navigate(admin ? "/admin/members" : "/mypage");
+            navigate(admin ? "/admin" : "/mypage");
         } catch (e) {
             setMessage(errorText(e));
             // 보안문자는 한 번 검증하면 폐기되므로 실패할 때마다 새로 받는다

@@ -1,5 +1,6 @@
 package kr.co.ticketon.member.repository;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -29,4 +30,10 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
             + "and (lower(m.email) like lower(concat('%', :q, '%')) "
             + "or lower(m.nickname) like lower(concat('%', :q, '%')))")
     Page<Member> search(@Param("q") String q, @Param("status") MemberStatus status, Pageable pageable);
+
+    // ★ 관리자 대시보드용! :  특정 시각 이후 가입한 회원 수 (오늘 가입) ★
+    long countByCreatedAtGreaterThanEqual(LocalDateTime from);
+
+    // ★ 관리자 대시보드용! : 누적 회원 수 (탈퇴 회원 제외) ★
+    long countByStatusNot(MemberStatus status);
 }
