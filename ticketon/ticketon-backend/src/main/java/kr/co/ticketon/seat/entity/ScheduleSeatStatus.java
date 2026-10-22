@@ -1,4 +1,3 @@
-
 package kr.co.ticketon.seat.entity;
 
 public enum ScheduleSeatStatus {

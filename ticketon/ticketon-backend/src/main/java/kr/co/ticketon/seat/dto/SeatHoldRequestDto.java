@@ -1,38 +1,19 @@
-/*
 package kr.co.ticketon.seat.dto;
+
+import java.util.List;
 
 public class SeatHoldRequestDto {
 
-    private Long memberId;
+    private List<Long> scheduleSeatIds;
 
     public SeatHoldRequestDto() {
     }
 
-    public Long getMemberId() {
-        return memberId;
+    public List<Long> getScheduleSeatIds() {
+        return scheduleSeatIds;
     }
 
-    public void setMemberId(Long memberId) {
-        this.memberId = memberId;
-    }
-}
-*/
-
-
-package kr.co.ticketon.seat.dto;
-
-public class SeatHoldRequestDto {
-
-    private Long memberId;
-
-    public SeatHoldRequestDto() {
-    }
-
-    public Long getMemberId() {
-        return memberId;
-    }
-
-    public void setMemberId(Long memberId) {
-        this.memberId = memberId;
+    public void setScheduleSeatIds(List<Long> scheduleSeatIds) {
+        this.scheduleSeatIds = scheduleSeatIds;
     }
 }

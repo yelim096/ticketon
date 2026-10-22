@@ -40,7 +40,6 @@ dependencies {
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
     annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
-
     runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
 //    implementation 'org.sejda.imageio:webp-imageio:0.1.6'
 
