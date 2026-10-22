@@ -39,6 +39,7 @@ public class SecurityConfig {
             "/api/venues/**",
             "/api/notices/**",
             "/api/kopis/**"
+            "/api/faqs/**"
     };
 
     private final TokenService tokenService;

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
-import { api, errorText, sendCode, confirmCode, PASSWORD_PATTERN } from "../../api/api";
+import { api, errorText, PASSWORD_PATTERN } from "../../api/api";
+import { TypeSelect, ContactVerify } from "./Signup";
 import "./Auth.css";
 
 /*
@@ -9,13 +10,13 @@ import "./Auth.css";
 <Login />       → POST /api/auth/login        성공 시 /mypage
 <Login admin /> → POST /api/auth/admin/login  성공 시 /admin/members
 
-- 같은 이메일로 5번 실패하면 서버가 data.captchaRequired=true 를 준다.
+- 같은 아이디로 5번 실패하면 서버가 data.captchaRequired=true 를 준다.
   그때부터 보안문자(GET /api/auth/captcha)를 보여주고 X-Captcha-Id, X-Captcha-Answer 헤더로 함께 보낸다.
-- 일반 로그인 화면에는 "비밀번호 찾기"(이메일 인증 후 새 비밀번호 설정)가 있다.
+- 일반 로그인 화면에는 "비밀번호 찾기"(아이디 + 이메일 또는 휴대폰 인증 후 새 비밀번호 설정)가 있다.
 */
 export default function Login({ admin = false }) {
     const [form, setForm] = useState({
-        email: "",
+        id: "",
         password: "",
     });
     const [captcha, setCaptcha] = useState(null); // { captchaId, image, expiresInSeconds }
@@ -50,11 +51,11 @@ export default function Login({ admin = false }) {
         try {
             const res = await api.post(
                 admin ? "/auth/admin/login" : "/auth/login",
-                { email: form.email, password: form.password },
+                { id: form.id, password: form.password },
                 captcha ? { headers: { "X-Captcha-Id": captcha.captchaId, "X-Captcha-Answer": captchaAnswer } } : {}
             );
             login(res.data.data); // MemberDto
-            navigate(admin ? "/admin/members" : "/mypage");
+            navigate(admin ? "/admin" : "/mypage");
         } catch (e) {
             setMessage(errorText(e));
             // 보안문자는 한 번 검증하면 폐기되므로 실패할 때마다 새로 받는다
@@ -70,9 +71,9 @@ export default function Login({ admin = false }) {
         return (
             <PasswordReset
                 onCancel={() => setResetMode(false)}
-                onDone={(email) => {
+                onDone={(id) => {
                     setResetMode(false);
-                    setForm({ email, password: "" });
+                    setForm({ id, password: "" });
                     setMessage("비밀번호가 변경되었습니다. 새 비밀번호로 로그인해주세요.");
                 }}
             />
@@ -85,13 +86,13 @@ export default function Login({ admin = false }) {
             {searchParams.get("joined") === "1" && <p className="ok">가입되었습니다. 로그인해주세요.</p>}
             <form onSubmit={submit}>
                 <label>
-                    이메일
+                    아이디
                     <input
-                        name="email"
-                        type="email"
-                        value={form.email}
+                        name="id"
+                        value={form.id}
                         onChange={change}
                         required
+                        maxLength={20}
                         autoComplete="username"
                     />
                 </label>
@@ -143,15 +144,18 @@ export default function Login({ admin = false }) {
     );
 }
 
-/* 비밀번호 찾기: 이메일 인증(password-reset) → 새 비밀번호 설정 (POST /api/auth/password/reset) */
+/*
+비밀번호 찾기: 아이디 + 가입할 때 등록한 이메일 또는 휴대폰 인증(password-reset) → 새 비밀번호 설정
+POST /api/auth/password/reset { id, password, email 또는 phone }
+*/
 function PasswordReset({ onCancel, onDone }) {
     const [form, setForm] = useState({
-        email: "",
-        code: "",
+        id: "",
         password: "",
         passwordConfirm: "",
     });
-    const [sent, setSent] = useState(null); // 발송 결과 { expiresAt, ... }
+    const [type, setType] = useState("EMAIL");
+    const [target, setTarget] = useState("");
     const [verified, setVerified] = useState(false);
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
@@ -162,24 +166,10 @@ function PasswordReset({ onCancel, onDone }) {
             [e.target.name]: e.target.value,
         });
 
-    async function send() {
-        setMessage("");
-        try {
-            setSent(await sendCode("password-reset", "EMAIL", form.email));
-            setMessage("인증번호를 보냈습니다. 메일을 확인해주세요. (5분 이내 입력)");
-        } catch (e) {
-            setMessage(errorText(e));
-        }
-    }
-
-    async function confirm() {
-        setMessage("");
-        try {
-            await confirmCode("EMAIL", form.email, form.code);
-            setVerified(true);
-        } catch (e) {
-            setMessage(errorText(e));
-        }
+    function changeType(next) {
+        setType(next);
+        setTarget("");
+        setVerified(false);
     }
 
     async function submit(e) {
@@ -191,8 +181,12 @@ function PasswordReset({ onCancel, onDone }) {
         setBusy(true);
         setMessage("");
         try {
-            await api.post("/auth/password/reset", { email: form.email, password: form.password });
-            onDone(form.email);
+            await api.post("/auth/password/reset", {
+                id: form.id,
+                password: form.password,
+                ...(type === "EMAIL" ? { email: target } : { phone: target.replace(/\D/g, "") }),
+            });
+            onDone(form.id);
         } catch (e) {
             setMessage(errorText(e));
         } finally {
@@ -203,48 +197,35 @@ function PasswordReset({ onCancel, onDone }) {
     return (
         <section className="panel narrow auth">
             <h1>비밀번호 찾기</h1>
-            <p className="muted">가입한 이메일로 인증한 뒤 새 비밀번호를 설정합니다.</p>
+            <p className="muted">아이디와 가입할 때 인증한 이메일 또는 휴대폰 번호로 인증한 뒤 새 비밀번호를 설정합니다.</p>
             <form onSubmit={submit}>
                 <label>
-                    이메일
-                    <span className="row">
-                        <input
-                            name="email"
-                            type="email"
-                            value={form.email}
-                            onChange={change}
-                            readOnly={verified}
-                            required
-                            autoComplete="username"
-                        />
-                        {!verified && (
-                            <button type="button" className="secondary" onClick={send} disabled={!form.email}>
-                                {sent ? "재전송" : "인증번호 받기"}
-                            </button>
-                        )}
-                    </span>
+                    아이디
+                    <input
+                        name="id"
+                        value={form.id}
+                        onChange={change}
+                        required
+                        maxLength={20}
+                        autoComplete="username"
+                    />
                 </label>
-                {sent && !verified && (
-                    <label>
-                        인증번호
-                        <span className="row">
-                            <input
-                                name="code"
-                                value={form.code}
-                                onChange={change}
-                                inputMode="numeric"
-                                maxLength={6}
-                                placeholder="숫자 6자리"
-                            />
-                            <button type="button" onClick={confirm} disabled={form.code.length !== 6}>
-                                확인
-                            </button>
-                        </span>
-                    </label>
-                )}
+                <TypeSelect type={type} onChange={changeType} disabled={verified} />
+                <ContactVerify
+                    key={type}
+                    purpose="password-reset"
+                    type={type}
+                    target={target}
+                    onTargetChange={(value) => {
+                        setTarget(value);
+                        setVerified(false);
+                    }}
+                    verified={verified}
+                    onVerified={() => setVerified(true)}
+                    onMessage={setMessage}
+                />
                 {verified && (
                     <>
-                        <p className="ok">이메일 인증이 완료되었습니다.</p>
                         <label>
                             새 비밀번호
                             <input

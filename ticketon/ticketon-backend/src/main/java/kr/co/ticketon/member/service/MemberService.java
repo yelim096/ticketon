@@ -49,20 +49,20 @@ public class MemberService {
 
     /**
      * 최초 관리자 생성 (WebConfig 의 firstManager 가 서버 시작 시 호출).
-     * 관리자는 회원가입으로 만들 수 없으므로, 해당 이메일 계정이 없을 때만 만든다.
-     * 이메일 또는 비밀번호가 비어 있으면 만들지 않는다. (운영에서는 ADMIN_PASSWORD 환경변수로 반드시 바꾼다)
+     * 관리자는 회원가입으로 만들 수 없으므로, 해당 아이디가 없을 때만 만든다. (이메일·휴대폰 없음)
+     * 아이디 또는 비밀번호가 비어 있으면 만들지 않는다. (운영에서는 ADMIN_PASSWORD 환경변수로 반드시 바꾼다)
      */
     @Transactional
-    public void superManagerCreate(String email, String password) {
-        String adminEmail = NormalizeUtil.email(email);
-        if (adminEmail == null || adminEmail.isBlank() || password == null || password.isBlank()
-                || memberRepository.existsByEmail(adminEmail)) {
+    public void superManagerCreate(String id, String password) {
+        String adminId = NormalizeUtil.loginId(id);
+        if (adminId == null || adminId.isBlank() || password == null || password.isBlank()
+                || memberRepository.existsByLoginId(adminId)) {
             return;
         }
-        Member admin = Member.create(adminEmail, passwordEncoder.encode(password), ADMIN_NICKNAME, null);
+        Member admin = Member.create(adminId, null, passwordEncoder.encode(password), ADMIN_NICKNAME, null);
         admin.changeByAdmin(ADMIN_NICKNAME, Role.ADMIN, MemberStatus.ACTIVE);
         memberRepository.save(admin);
-        log.info("초기 관리자 계정을 만들었습니다: {}", adminEmail);
+        log.info("초기 관리자 계정을 만들었습니다: {}", adminId);
     }
 
     public MemberDto getMyInfo(Long memberId) {
@@ -70,19 +70,32 @@ public class MemberService {
     }
 
     /**
-     * 닉네임·전화번호 수정. 전화번호를 새로 등록하거나 바꾸면 문자 인증(phone-change) 필요.
+     * 닉네임·이메일·휴대폰 수정.
+     * - 이메일을 새로 등록하거나 바꾸면 이메일 인증(email-change), 휴대폰은 문자 인증(phone-change) 필요
+     * - 빈 값("")으로 보내면 삭제. 단 비밀번호 찾기에 써야 하므로 이메일·휴대폰 중 하나는 남아 있어야 한다
+     * - email 을 아예 보내지 않으면(null) 이메일은 그대로 둔다
      *
-     * @param request nickname, phone (비우면 전화번호 삭제)
+     * @param request nickname, email(선택), phone
      */
     @Transactional
     public MemberDto updateMyInfo(Long memberId, MemberDto request) {
         Member member = getActiveMember(memberId);
+        String newEmail = request.getEmail() == null ? member.getEmail() : NormalizeUtil.email(request.getEmail());
         String newPhone = NormalizeUtil.phone(request.getPhone());
 
+        if (newEmail == null && newPhone == null) {
+            throw new BusinessException(ErrorCode.LAST_CONTACT_REQUIRED);
+        }
+        if (newEmail != null && !Objects.equals(newEmail, member.getEmail())) {
+            if (memberRepository.existsByEmail(newEmail)) {
+                throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+            }
+            verificationService.consumeVerified(VerificationType.EMAIL, newEmail);
+        }
         if (newPhone != null && !Objects.equals(newPhone, member.getPhone())) {
             verificationService.consumeVerified(VerificationType.SMS, newPhone);
         }
-        member.changeProfile(request.getNickname().trim(), newPhone);
+        member.changeProfile(request.getNickname().trim(), newEmail, newPhone);
         return MemberDto.from(member);
     }
 
@@ -128,7 +141,7 @@ public class MemberService {
     /**
      * 회원 목록 (검색·상태 필터·페이징). 최근 가입 순.
      *
-     * @param q      이메일·닉네임 검색어 (없으면 전체)
+     * @param q      아이디·이메일·닉네임 검색어 (없으면 전체)
      * @param status 상태 필터 (없으면 전체)
      * @param page   0부터 시작
      */

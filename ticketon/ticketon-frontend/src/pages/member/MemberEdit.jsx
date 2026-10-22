@@ -7,7 +7,8 @@ import {
 import "./Member.css";
 
 /*
-<MemberEdit />       → 회원정보 수정 (일반 회원): 닉네임·휴대폰, 비밀번호 변경, 회원 탈퇴
+<MemberEdit />       → 회원정보 수정 (일반 회원): 닉네임·이메일·휴대폰(변경 시 인증), 비밀번호 변경, 회원 탈퇴
+                       안내·결과 메시지는 화면에 쓰지 않고 알림창(alert)으로 보여준다
 <MemberEdit admin /> → 회원 상세 / 수정 (관리자): 닉네임·권한·상태, 로그인 기기, 강제 로그아웃
 */
 export default function MemberEdit({ admin = false }) {
@@ -15,40 +16,46 @@ export default function MemberEdit({ admin = false }) {
 }
 
 /* ===================== 일반 회원 ===================== */
+
+// 저장 전 형식 확인 (알림창으로 안내하기 위해 브라우저 기본 검사 대신 사용)
+const EMAIL_REGEX = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const PHONE_REGEX = /^01[0-9]{8,9}$/;
+
+// 서버 응답(MemberDto) → 회원정보 수정 화면 상태
+const toForm = (m) => ({
+    id: m.id,
+    nickname: m.nickname,
+    email: m.email ?? "",
+    originEmail: m.email ?? "",
+    phone: formatPhone(m.phone ?? ""),
+    originPhone: m.phone ?? "",
+});
+
 function MyEdit() {
     const update = useAuth((s) => s.update);
     const logout = useAuth((s) => s.logout);
     const navigate = useNavigate();
 
-    const [form, setForm] = useState(null); // { email, nickname, phone, originPhone, code }
-    const [phoneVerify, setPhoneVerify] = useState({ sent: false, verified: false });
-    const [message, setMessage] = useState("");
+    const [form, setForm] = useState(null); // { id, nickname, email, originEmail, phone, originPhone }
+    // 새로 등록·변경한 이메일/휴대폰의 인증 완료 여부
+    const [verified, setVerified] = useState({ EMAIL: false, SMS: false });
+    const [loadError, setLoadError] = useState("");
     const [busy, setBusy] = useState(false);
 
     const [pw, setPw] = useState({ currentPassword: "", newPassword: "", newPasswordConfirm: "" });
-    const [pwMessage, setPwMessage] = useState("");
-
     const [withdrawPw, setWithdrawPw] = useState("");
-    const [withdrawMessage, setWithdrawMessage] = useState("");
 
     useEffect(() => {
         let live = true;
         api.get("/members/me")
             .then((r) => {
                 if (live) {
-                    const m = r.data.data;
-                    setForm({
-                        email: m.email,
-                        nickname: m.nickname,
-                        phone: formatPhone(m.phone ?? ""),
-                        originPhone: m.phone ?? "",
-                        code: "",
-                    });
+                    setForm(toForm(r.data.data));
                 }
             })
             .catch((e) => {
                 if (live) {
-                    setMessage(errorText(e));
+                    setLoadError(errorText(e));
                 }
             });
         return () => {
@@ -59,62 +66,74 @@ function MyEdit() {
     if (!form) {
         return (
             <section className="panel">
-                <Message text={message || "불러오는 중…"} />
+                <Message text={loadError || "불러오는 중…"} />
             </section>
         );
     }
 
+    const emailValue = form.email.trim().toLowerCase();
     const phoneDigits = form.phone.replace(/\D/g, "");
+    // 비우면 삭제, 값이 바뀌었으면 인증 필요
+    const emailChanged = emailValue !== "" && emailValue !== form.originEmail;
     const phoneChanged = phoneDigits !== "" && phoneDigits !== form.originPhone;
 
-    const change = (e) => {
-        const { name } = e.target;
-        const value = name === "phone" ? formatPhone(e.target.value) : e.target.value;
+    const change = (e) =>
         setForm({
             ...form,
-            [name]: value,
+            [e.target.name]: e.target.value,
         });
-        if (name === "phone") setPhoneVerify({ sent: false, verified: false });
-    };
 
-    async function sendPhoneCode() {
-        setMessage("");
-        try {
-            await sendCode("phone-change", "SMS", phoneDigits);
-            setPhoneVerify({ sent: true, verified: false });
-            setMessage("인증번호를 문자로 보냈습니다. (5분 이내 입력)");
-        } catch (e) {
-            setMessage(errorText(e));
-        }
-    }
-
-    async function confirmPhoneCode() {
-        setMessage("");
-        try {
-            await confirmCode("SMS", phoneDigits, form.code);
-            setPhoneVerify({ sent: true, verified: true });
-        } catch (e) {
-            setMessage(errorText(e));
-        }
-    }
-
-    // PATCH /api/members/me { nickname, phone }
+    /*
+    PATCH /api/members/me { nickname, email, phone } — 빈 값은 삭제
+    저장 전 확인 (상황별 알림)
+    1) 이메일·휴대폰을 모두 비움        → 둘 중 하나는 등록
+    2) 이메일을 입력만 하고 인증 안 함  → 이메일 인증 요청
+    3) 휴대폰을 입력만 하고 인증 안 함  → 휴대폰 인증 요청
+    */
     async function save(e) {
         e.preventDefault();
-        if (phoneChanged && !phoneVerify.verified) {
-            setMessage("변경할 번호로 문자 인증을 완료해주세요.");
+        const nickname = form.nickname.trim();
+        if (nickname.length < 2 || nickname.length > 20) {
+            alert("닉네임은 2~20자로 입력해주세요.");
+            return;
+        }
+        if (emailValue && !EMAIL_REGEX.test(emailValue)) {
+            alert("올바른 이메일 형식이 아닙니다.");
+            return;
+        }
+        if (phoneDigits && !PHONE_REGEX.test(phoneDigits)) {
+            alert("휴대폰 번호 형식이 올바르지 않습니다. (예: 010-1234-5678)");
+            return;
+        }
+        if (!emailValue && !phoneDigits) {
+            alert("이메일과 휴대폰 번호 중 하나는 등록되어 있어야 합니다.");
+            return;
+        }
+        if (emailChanged && !verified.EMAIL) {
+            alert(form.originEmail
+                ? "이메일을 변경하려면 이메일 인증을 완료해주세요."
+                : "이메일을 등록하려면 이메일 인증을 완료해주세요.");
+            return;
+        }
+        if (phoneChanged && !verified.SMS) {
+            alert(form.originPhone
+                ? "휴대폰 번호를 변경하려면 휴대폰 인증을 완료해주세요."
+                : "휴대폰 번호를 등록하려면 휴대폰 인증을 완료해주세요.");
             return;
         }
         setBusy(true);
         try {
-            const { data } = await api.patch("/members/me", { nickname: form.nickname, phone: phoneDigits });
-            const m = data.data;
-            setForm({ ...form, nickname: m.nickname, phone: formatPhone(m.phone ?? ""), originPhone: m.phone ?? "", code: "" });
-            setPhoneVerify({ sent: false, verified: false });
-            update(m);
-            setMessage("저장되었습니다.");
+            const { data } = await api.patch("/members/me", {
+                nickname: form.nickname,
+                email: emailValue,
+                phone: phoneDigits,
+            });
+            setForm(toForm(data.data));
+            setVerified({ EMAIL: false, SMS: false });
+            update(data.data);
+            alert("저장되었습니다.");
         } catch (e) {
-            setMessage(errorText(e));
+            alert(errorText(e));
         } finally {
             setBusy(false);
         }
@@ -123,8 +142,16 @@ function MyEdit() {
     // PATCH /api/members/me/password { currentPassword, newPassword } → 다른 기기는 로그아웃
     async function changePassword(e) {
         e.preventDefault();
+        if (!pw.currentPassword) {
+            alert("현재 비밀번호를 입력해주세요.");
+            return;
+        }
+        if (!new RegExp(`^${PASSWORD_PATTERN}$`).test(pw.newPassword)) {
+            alert("새 비밀번호는 영문, 숫자, 특수문자를 모두 포함해 8~20자로 입력해주세요.");
+            return;
+        }
         if (pw.newPassword !== pw.newPasswordConfirm) {
-            setPwMessage("새 비밀번호 확인이 일치하지 않습니다.");
+            alert("새 비밀번호 확인이 일치하지 않습니다.");
             return;
         }
         setBusy(true);
@@ -134,9 +161,9 @@ function MyEdit() {
                 newPassword: pw.newPassword,
             });
             setPw({ currentPassword: "", newPassword: "", newPasswordConfirm: "" });
-            setPwMessage("비밀번호를 변경했습니다. 다른 기기에서는 로그아웃됩니다.");
+            alert("비밀번호를 변경했습니다. 다른 기기에서는 로그아웃됩니다.");
         } catch (e) {
-            setPwMessage(errorText(e));
+            alert(errorText(e));
         } finally {
             setBusy(false);
         }
@@ -145,16 +172,20 @@ function MyEdit() {
     // POST /api/members/me/withdrawal { password }
     async function withdraw(e) {
         e.preventDefault();
+        if (!withdrawPw) {
+            alert("탈퇴하려면 현재 비밀번호를 입력해주세요.");
+            return;
+        }
         if (!window.confirm("정말 탈퇴하시겠습니까? 포인트와 선호 장르 정보가 모두 사라집니다.")) {
             return;
         }
         setBusy(true);
         try {
             await api.post("/members/me/withdrawal", { password: withdrawPw });
-            navigate("/");
             logout();
+            navigate("/");
         } catch (e) {
-            setWithdrawMessage(errorText(e));
+            alert(errorText(e));
             setBusy(false);
         }
     }
@@ -162,59 +193,45 @@ function MyEdit() {
     return (
         <section className="panel narrow member">
             <h1>회원정보 수정</h1>
-            <form onSubmit={save}>
+            <form onSubmit={save} noValidate>
                 <label>
-                    이메일
-                    <input value={form.email} readOnly />
+                    아이디
+                    <input value={form.id} readOnly />
                 </label>
                 <label>
                     닉네임
                     <input name="nickname" value={form.nickname} onChange={change} required minLength={2} maxLength={20} />
                 </label>
-                <label>
-                    휴대폰 번호<span className="optional">(비우면 삭제)</span>
-                    <span className="row">
-                        <input
-                            name="phone"
-                            type="tel"
-                            value={form.phone}
-                            onChange={change}
-                            readOnly={phoneVerify.verified}
-                            pattern={PHONE_PATTERN}
-                            title="예) 010-1234-5678"
-                            placeholder="010-1234-5678"
-                        />
-                        {phoneChanged && !phoneVerify.verified && (
-                            <button type="button" className="secondary" onClick={sendPhoneCode}>
-                                {phoneVerify.sent ? "재전송" : "인증번호 받기"}
-                            </button>
-                        )}
-                    </span>
-                </label>
-                {phoneVerify.sent && !phoneVerify.verified && (
-                    <label>
-                        휴대폰 인증번호
-                        <span className="row">
-                            <input
-                                name="code"
-                                value={form.code}
-                                onChange={change}
-                                inputMode="numeric"
-                                maxLength={6}
-                                placeholder="숫자 6자리"
-                            />
-                            <button type="button" onClick={confirmPhoneCode} disabled={form.code.length !== 6}>
-                                확인
-                            </button>
-                        </span>
-                    </label>
-                )}
-                {phoneVerify.verified && <p className="ok">휴대폰 인증이 완료되었습니다.</p>}
-                <Message text={message} />
+                <ContactField
+                    key={`EMAIL-${form.originEmail}`}
+                    type="EMAIL"
+                    value={form.email}
+                    onChange={(value) => {
+                        setForm({ ...form, email: value });
+                        setVerified({ ...verified, EMAIL: false });
+                    }}
+                    target={emailValue}
+                    changed={emailChanged}
+                    verified={verified.EMAIL}
+                    onVerified={() => setVerified({ ...verified, EMAIL: true })}
+                />
+                <ContactField
+                    key={`SMS-${form.originPhone}`}
+                    type="SMS"
+                    value={form.phone}
+                    onChange={(value) => {
+                        setForm({ ...form, phone: formatPhone(value) });
+                        setVerified({ ...verified, SMS: false });
+                    }}
+                    target={phoneDigits}
+                    changed={phoneChanged}
+                    verified={verified.SMS}
+                    onVerified={() => setVerified({ ...verified, SMS: true })}
+                />
                 <button disabled={busy}>저장</button>
             </form>
 
-            <form className="section" onSubmit={changePassword}>
+            <form className="section" onSubmit={changePassword} noValidate>
                 <h2>비밀번호 변경</h2>
                 <label>
                     현재 비밀번호
@@ -248,14 +265,11 @@ function MyEdit() {
                         autoComplete="new-password"
                     />
                 </label>
-                <p className="muted">영문, 숫자, 특수문자를 모두 포함해 8~20자</p>
-                <Message text={pwMessage} />
                 <button disabled={busy}>비밀번호 변경</button>
             </form>
 
-            <form className="withdraw" onSubmit={withdraw}>
+            <form className="withdraw" onSubmit={withdraw} noValidate>
                 <h2>회원 탈퇴</h2>
-                <p>탈퇴하면 보유 포인트와 선호 장르 정보가 사라지며 되돌릴 수 없습니다.</p>
                 <label>
                     현재 비밀번호
                     <input
@@ -266,12 +280,91 @@ function MyEdit() {
                         autoComplete="current-password"
                     />
                 </label>
-                <Message text={withdrawMessage} />
                 <button className="danger" disabled={busy}>
                     탈퇴하기
                 </button>
             </form>
         </section>
+    );
+}
+
+/*
+이메일 / 휴대폰 번호 입력 + (값이 바뀌었으면) 인증번호 받기 → 확인. 결과는 알림창(alert)으로 보여준다
+type: "EMAIL" → email-change,  "SMS" → phone-change
+*/
+function ContactField({ type, value, onChange, target, changed, verified, onVerified }) {
+    const [sent, setSent] = useState(false);
+    const [code, setCode] = useState("");
+    const isEmail = type === "EMAIL";
+
+    async function send() {
+        try {
+            await sendCode(isEmail ? "email-change" : "phone-change", type, target);
+            setSent(true);
+            alert(isEmail
+                ? "인증번호를 보냈습니다. 메일을 확인해주세요. (5분 이내 입력)"
+                : "인증번호를 문자로 보냈습니다. (5분 이내 입력)");
+        } catch (e) {
+            alert(errorText(e));
+        }
+    }
+
+    async function confirm() {
+        try {
+            await confirmCode(type, target, code);
+            onVerified();
+            alert(isEmail ? "이메일 인증이 완료되었습니다." : "휴대폰 인증이 완료되었습니다.");
+        } catch (e) {
+            alert(errorText(e));
+        }
+    }
+
+    return (
+        <>
+            <label>
+                {isEmail ? "이메일" : "휴대폰 번호"}
+                <span className="row">
+                    <input
+                        name={isEmail ? "email" : "phone"}
+                        type={isEmail ? "email" : "tel"}
+                        value={value}
+                        onChange={(e) => {
+                            setSent(false);
+                            setCode("");
+                            onChange(e.target.value);
+                        }}
+                        readOnly={verified}
+                        maxLength={isEmail ? 100 : 13}
+                        pattern={isEmail ? undefined : PHONE_PATTERN}
+                        title={isEmail ? undefined : "예) 010-1234-5678"}
+                        placeholder={isEmail ? "name@example.com" : "010-1234-5678"}
+                        autoComplete={isEmail ? "email" : "tel"}
+                    />
+                    {changed && !verified && (
+                        <button type="button" className="secondary" onClick={send}>
+                            {sent ? "재전송" : "인증번호 받기"}
+                        </button>
+                    )}
+                </span>
+            </label>
+            {sent && !verified && (
+                <label>
+                    {isEmail ? "이메일" : "휴대폰"} 인증번호
+                    <span className="row">
+                        <input
+                            value={code}
+                            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                            inputMode="numeric"
+                            maxLength={6}
+                            placeholder="숫자 6자리"
+                        />
+                        <button type="button" onClick={confirm} disabled={code.length !== 6}>
+                            확인
+                        </button>
+                    </span>
+                </label>
+            )}
+        </>
     );
 }
 
@@ -329,9 +422,9 @@ function AdminEdit() {
             }
             const t = await api.get(`${path}/tokens`);
             setTokens(t.data.data);
-            setMessage("저장되었습니다.");
+            alert("저장되었습니다.");
         } catch (e) {
-            setMessage(errorText(e));
+            alert(errorText(e));
         } finally {
             setBusy(false);
         }
@@ -373,8 +466,12 @@ function AdminEdit() {
                     <input value={form.memberId} readOnly />
                 </label>
                 <label>
+                    아이디
+                    <input value={form.id} readOnly />
+                </label>
+                <label>
                     이메일
-                    <input value={form.email} readOnly />
+                    <input value={form.email ?? "미등록"} readOnly />
                 </label>
                 <label>
                     닉네임

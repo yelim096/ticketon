@@ -5,6 +5,9 @@ package kr.co.ticketon.global.util;
  */
 public final class ValidationPatterns {
 
+    /** 아이디: 영문으로 시작, 영문·숫자·밑줄(_) 4~20자 (저장할 때 소문자로 바꿈) */
+    public static final String LOGIN_ID = "^[A-Za-z][A-Za-z0-9_]{3,19}$";
+
     /** 비밀번호: 8~20자, 영문·숫자·특수문자 각 1자 이상, 공백 불가 */
     public static final String PASSWORD = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[^A-Za-z\\d\\s])\\S{8,20}$";
 
