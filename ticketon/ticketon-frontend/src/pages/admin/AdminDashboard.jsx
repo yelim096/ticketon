@@ -1,6 +1,3 @@
-export default function AdminDashboard() { return <section><h1>관리자 대시보드</h1></section>; }
-
-
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getDashboard } from '../../services/adminService';
@@ -177,4 +174,3 @@ export default function AdminDashboard() {
   );
 }
 
-export default function AdminDashboard() { return <section><h1>관리자 대시보드</h1></section>; }

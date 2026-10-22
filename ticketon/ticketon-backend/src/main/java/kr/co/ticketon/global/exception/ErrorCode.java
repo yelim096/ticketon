@@ -37,11 +37,14 @@ public enum ErrorCode {
     MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),
     DUPLICATE_ID(HttpStatus.CONFLICT),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),
-    CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),        // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
+    CONTACT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
     LAST_CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),   // 이메일이 없는 회원이 휴대폰 번호를 지우려 함
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST),
     SAME_PASSWORD(HttpStatus.BAD_REQUEST),
     ADMIN_SELF_CHANGE(HttpStatus.BAD_REQUEST),       // 관리자가 자기 권한·상태를 바꾸려 함
+    ADMIN_WITHDRAW_NOT_ALLOWED(HttpStatus.BAD_REQUEST), // 관리자 계정을 탈퇴 처리하려 함
+    SUPER_ADMIN_FIXED(HttpStatus.BAD_REQUEST),       // 최고 관리자의 권한·상태를 바꾸려 함
+    MEMBER_ALREADY_WITHDRAWN(HttpStatus.BAD_REQUEST),
     INVALID_MEMBER_STATUS(HttpStatus.BAD_REQUEST),   // 관리자 수정에서 허용하지 않는 상태(WITHDRAWN 등)
     PREFERENCE_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST),
 

@@ -44,14 +44,23 @@ api.interceptors.request.use(async (config) => {
 /*
 로그인 상태 복원·연장:
 1) POST /auth/refresh → refresh_token 쿠키로 새 access·refresh 토큰 쿠키 발급
-2) GET /members/me   → 회원 정보를 받아 store 에 저장
+   쿠키가 없으면(로그인 전) 서버가 { refreshed: false } 를 주고 → null 반환 (비로그인)
+2) GET /members/me   → 회원 정보를 받아 store 에 저장하고 반환
 여러 곳에서 동시에 불러도 서버 요청은 한 번만 한다. (이미 쓴 refresh 토큰은 서버가 거부하므로)
 */
 export function refresh() {
     refreshPromise ??= api.post("/auth/refresh")
-        // _retry: true → 이 요청이 401 이어도 아래 인터셉터가 다시 refresh 하지 않게 한다
-        .then(() => api.get("/members/me", { _retry: true }))
         .then(({ data }) => {
+            if (data?.data?.refreshed === false) return null; // 로그인 전
+            // _retry: true → 이 요청이 401 이어도 아래 인터셉터가 다시 refresh 하지 않게 한다
+            return api.get("/members/me", { _retry: true });
+        })
+        .then((res) => {
+            if (res === null) {
+                useAuth.getState().logout();
+                return null;
+            }
+            const { data } = res;
             if (!data?.data?.memberId) throw new Error(`${WRONG_SERVER} [받은 응답: ${preview(data)}]`);
             useAuth.getState().login(data.data);
             return data.data;
@@ -62,13 +71,13 @@ export function refresh() {
 
 /*
 앱 시작 시 로그인 상태 복원 (AppRouter 에서 한 번 호출)
-쿠키가 남아 있으면 user 를 store 에 넣고, 로그인 전(401)이면 비로그인 상태로 시작한다.
+쿠키가 남아 있으면 user 를 store 에 넣고, 로그인 전이면 비로그인 상태로 시작한다.
 */
 export async function restoreLogin() {
     try {
         await refresh();
     } catch (e) {
-        // 401 = 로그인 전 (정상). 그 밖의 오류는 서버 연결·설정 문제
+        // 401 = 로그인이 만료됨 (정상). 그 밖의 오류는 서버 연결·설정 문제
         if (e.response?.status !== 401) console.error("로그인 복원 실패:", e.message, e);
     }
 }
@@ -84,7 +93,10 @@ api.interceptors.response.use(
             !config.url.startsWith("/auth/")) {
             config._retry = true;
             try {
-                await refresh();
+                if (!(await refresh())) {
+                    // 로그인 쿠키가 없음 → 비로그인 상태로 원래 오류 전달
+                    return Promise.reject(error);
+                }
                 return await api(config);
             } catch (e) {
                 if (e.response?.status === 401) useAuth.getState().logout();
