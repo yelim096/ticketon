@@ -38,7 +38,12 @@ public class Member {
     @Column(name = "member_id")
     private Long id;
 
-    @Column(name = "email", nullable = false, unique = true, length = 255)
+    /** 로그인 아이디 (id 컬럼). 회원 고유 번호(member_id)는 위의 id 필드 */
+    @Column(name = "login_id", nullable = false, unique = true, length = 20)
+    private String loginId;
+
+    /** 이메일 인증으로 가입한 경우만 있음 */
+    @Column(name = "email", unique = true, length = 255)
     private String email;
 
     @Column(name = "password", nullable = false, length = 255)
@@ -77,7 +82,8 @@ public class Member {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    private Member(String email, String encodedPassword, String nickname, String phone) {
+    private Member(String loginId, String email, String encodedPassword, String nickname, String phone) {
+        this.loginId = loginId;
         this.email = email;
         this.password = encodedPassword;
         this.nickname = nickname;
@@ -87,9 +93,12 @@ public class Member {
         this.pointBalance = 0L;
     }
 
-    /** 일반 회원 생성. email 은 정규화(소문자), password 는 암호화된 값 */
-    public static Member create(String email, String encodedPassword, String nickname, String phone) {
-        return new Member(email, encodedPassword, nickname, phone);
+    /**
+     * 일반 회원 생성. loginId·email 은 정규화(소문자), password 는 암호화된 값.
+     * email·phone 은 인증한 것만 넣는다 (둘 중 하나는 있어야 함, 관리자는 둘 다 없어도 됨)
+     */
+    public static Member create(String loginId, String email, String encodedPassword, String nickname, String phone) {
+        return new Member(loginId, email, encodedPassword, nickname, phone);
     }
 
     public boolean isActive() {
@@ -108,8 +117,10 @@ public class Member {
         this.lastLoginAt = loginAt;
     }
 
-    public void changeProfile(String nickname, String phone) {
+    /** 회원정보 수정: 닉네임·이메일·휴대폰 (이메일·휴대폰은 인증을 마친 값 또는 null) */
+    public void changeProfile(String nickname, String email, String phone) {
         this.nickname = nickname;
+        this.email = email;
         this.phone = phone;
     }
 
@@ -126,14 +137,16 @@ public class Member {
 
     /**
      * 탈퇴 처리 (소프트 삭제).
-     * 이메일 UNIQUE 제약 때문에 이메일을 익명 값으로 바꿔, 같은 이메일로 다시 가입할 수 있게 한다.
-     * 개인정보(닉네임·전화번호)도 함께 지운다.
+     * 개인정보(이메일·닉네임·전화번호)를 지워 같은 이메일로 다시 가입할 수 있게 한다.
+     * 아이디는 남겨 두어 다른 사람이 같은 아이디로 가입하지 못하게 한다.
      */
     public void withdraw(LocalDateTime withdrawnAt) {
-        this.email = "withdrawn_" + id + "_" + System.currentTimeMillis() + "@deleted.ticketon";
+        this.email = null;
         this.nickname = WITHDRAWN_NICKNAME;
         this.phone = null;
         this.status = MemberStatus.WITHDRAWN;
         this.withdrawnAt = withdrawnAt;
     }
+
+
 }

@@ -1,10 +1,10 @@
 package kr.co.ticketon.admin.controller;
 
+import kr.co.ticketon.global.response.ApiResponse;
 import kr.co.ticketon.support.dto.FaqRequest;
 import kr.co.ticketon.support.dto.FaqResponse;
 import kr.co.ticketon.support.service.FaqService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,45 +16,42 @@ public class AdminFaqController {
 
     private final FaqService faqService;
 
-    //전체 목록
+    // 전체 목록
     @GetMapping
-    public ResponseEntity<List<FaqResponse>> getAllFaqs(){
-        return ResponseEntity.ok(faqService.getAllFaqs());
+    public ApiResponse<List<FaqResponse>> getAllFaqs() {
+        return ApiResponse.ok(faqService.getAllFaqs());
     }
 
-    //경로 변수 값 불러와서 FAQ 조회
+    // 1개 조회
     @GetMapping("/{id}")
-    public ResponseEntity<FaqResponse> getFaq(@PathVariable Long id) {
-        return ResponseEntity.ok(faqService.getFaq(id));
+    public ApiResponse<FaqResponse> getFaq(@PathVariable Long id) {
+        return ApiResponse.ok(faqService.getFaq(id));
     }
 
     // 등록
     @PostMapping
-    public ResponseEntity<Long> createFaq(@RequestBody FaqRequest request) {
-        System.out.println("AdminFaqController 컨트롤러 createFaq 실행");
-        Long id = faqService.createFaq(request);
-        return ResponseEntity.ok(id);
+    public ApiResponse<Long> createFaq(@RequestBody FaqRequest request) {
+        return ApiResponse.ok(faqService.createFaq(request));
     }
 
-    //수정
+    // 수정
     @PutMapping("/{id}")
-    public ResponseEntity<Void> updateFaq(@PathVariable Long id, @RequestBody FaqRequest request) {
+    public ApiResponse<Void> updateFaq(@PathVariable Long id, @RequestBody FaqRequest request) {
         faqService.updateFaq(id, request);
-        return ResponseEntity.ok().build();
+        return ApiResponse.ok();
     }
 
-    // 숨김처리
+    // 숨김
     @PatchMapping("/{id}/hide")
-    public ResponseEntity<Void> hideFaq(@PathVariable Long id) {
+    public ApiResponse<Void> hideFaq(@PathVariable Long id) {
         faqService.hideFaq(id);
-        return ResponseEntity.ok().build();
+        return ApiResponse.ok();
     }
 
-    //다시 노출
-    @PatchMapping ("/{id}/show")
-    public ResponseEntity<Void> showFaq(@PathVariable Long id) {
+    // 다시 노출
+    @PatchMapping("/{id}/show")
+    public ApiResponse<Void> showFaq(@PathVariable Long id) {
         faqService.showFaq(id);
-        return ResponseEntity.ok().build();
+        return ApiResponse.ok();
     }
-
 }

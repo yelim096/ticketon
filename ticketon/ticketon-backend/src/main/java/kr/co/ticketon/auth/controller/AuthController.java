@@ -16,12 +16,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import kr.co.ticketon.auth.captcha.CaptchaService;
 import kr.co.ticketon.auth.service.AuthService;
 import kr.co.ticketon.auth.token.TokenService;
 import kr.co.ticketon.global.response.ApiResponse;
+import kr.co.ticketon.global.util.ValidationPatterns;
 import kr.co.ticketon.member.dto.MemberDto;
 import kr.co.ticketon.member.entity.Role;
 import lombok.RequiredArgsConstructor;
@@ -47,23 +48,23 @@ public class AuthController {
         return ApiResponse.ok(Map.of("token", token.getToken()));
     }
 
-    /** 회원가입. 요청: { email, password, nickname, phone? } */
+    /** 회원가입. 요청: { id, password, nickname, email 또는 phone (인증을 마친 쪽) } */
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<MemberDto> signup(@Validated(MemberDto.Signup.class) @RequestBody MemberDto request) {
         return ApiResponse.ok(authService.signup(request));
     }
 
-    /** 이메일 중복 확인. 예) GET /api/auth/email/availability?email=user@test.com → { available: true } */
-    @GetMapping("/email/availability")
-    public ApiResponse<Map<String, Boolean>> checkEmail(
-            @RequestParam @NotBlank(message = "{validation.email.required}")
-            @Email(message = "{validation.email.invalid}") String email) {
-        return ApiResponse.ok(Map.of("available", authService.isEmailAvailable(email)));
+    /** 아이디 중복 확인. 예) GET /api/auth/id/availability?id=hong123 → { available: true } */
+    @GetMapping("/id/availability")
+    public ApiResponse<Map<String, Boolean>> checkId(
+            @RequestParam @NotBlank(message = "{validation.id.required}")
+            @Pattern(regexp = ValidationPatterns.LOGIN_ID, message = "{validation.id.pattern}") String id) {
+        return ApiResponse.ok(Map.of("available", authService.isIdAvailable(id)));
     }
 
     /**
-     * 일반 회원 로그인. 요청: { email, password }. 토큰은 HttpOnly 쿠키로, 회원 정보는 본문으로.
+     * 일반 회원 로그인. 요청: { id, password }. 토큰은 HttpOnly 쿠키로, 회원 정보는 본문으로.
      * 보안문자가 필요한 상태면 X-Captcha-Id, X-Captcha-Answer 헤더를 함께 보낸다.
      */
     @PostMapping("/login")
@@ -101,7 +102,7 @@ public class AuthController {
         return ApiResponse.ok();
     }
 
-    /** 비밀번호 찾기 (이메일 인증 후). 요청: { email, password(새 비밀번호) } */
+    /** 비밀번호 찾기 (이메일 또는 문자 인증 후). 요청: { id, password(새 비밀번호), email 또는 phone } */
     @PostMapping("/password/reset")
     public ApiResponse<Void> resetPassword(@Validated(MemberDto.PasswordReset.class) @RequestBody MemberDto request) {
         authService.resetPassword(request);

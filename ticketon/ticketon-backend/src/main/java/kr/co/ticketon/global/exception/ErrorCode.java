@@ -35,7 +35,10 @@ public enum ErrorCode {
     // 회원
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
     MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),
+    DUPLICATE_ID(HttpStatus.CONFLICT),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),
+    CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),        // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
+    LAST_CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),   // 이메일이 없는 회원이 휴대폰 번호를 지우려 함
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST),
     SAME_PASSWORD(HttpStatus.BAD_REQUEST),
     ADMIN_SELF_CHANGE(HttpStatus.BAD_REQUEST),       // 관리자가 자기 권한·상태를 바꾸려 함
@@ -53,7 +56,15 @@ public enum ErrorCode {
     VERIFICATION_SEND_LIMIT(HttpStatus.TOO_MANY_REQUESTS),
     VERIFICATION_SEND_FAILED(HttpStatus.BAD_GATEWAY),
     EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST),
-    PHONE_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST);
+    PHONE_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST),
+
+    //공연
+    PERFORMANCE_NOT_FOUND(HttpStatus.NOT_FOUND),
+
+    // 고객센터
+    FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
+    INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
+    INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN);
 
     private final HttpStatus status;
 

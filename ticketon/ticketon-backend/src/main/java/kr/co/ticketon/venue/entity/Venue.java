@@ -1,9 +1,6 @@
 package kr.co.ticketon.venue.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -17,14 +14,18 @@ public class Venue {
 
     @Id
     @Column(name = "mt10id", length = 20)
-    private String venueId; // String 타입의 PK
+    private String mt10id; // 공연시설 ID (PK)
 
-    @Column(name = "fcltynm", nullable = false, length = 100)
-    private String name;
+    @Column(name = "fcltynm", nullable = false, length = 200)
+    private String fcltynm; // 공연시설명
+
+    @Column(name = "area", length = 50)
+    private String area; // 지역 (서울, 경기 등)
 
     @Builder
-    public Venue(String venueId, String name) {
-        this.venueId = venueId;
-        this.name = name;
+    public Venue(String mt10id, String fcltynm, String area) {
+        this.mt10id = mt10id;
+        this.fcltynm = fcltynm;
+        this.area = area;
     }
 }
