@@ -60,11 +60,17 @@ public enum ErrorCode {
 
     //공연
     PERFORMANCE_NOT_FOUND(HttpStatus.NOT_FOUND),
-
+    // 회차 (관리자)
+    SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND),
+    SCHEDULE_VENUE_REQUIRED(HttpStatus.BAD_REQUEST),     // 공연에 공연장이 없음
+    INVALID_SCHEDULE_TIME(HttpStatus.BAD_REQUEST),       // 시작·종료·예매 시간 순서 오류
+    SCHEDULE_TIME_OVERLAP(HttpStatus.CONFLICT),          // 같은 공연장에 시간이 겹치는 회차
+    SCHEDULE_ALREADY_CANCELLED(HttpStatus.CONFLICT),     // 이미 취소된 회차
     // 고객센터
     FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN);
+
 
     private final HttpStatus status;
 

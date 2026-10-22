@@ -13,7 +13,7 @@ public record AdminPerformanceResponse(
         String prfState,        // 공연예정 / 공연중 / 공연완료
         LocalDate startDate,
         LocalDate endDate,
-        Long venueId,
+        String venueId,
         String venueName,
         LocalDateTime createdAt
 ) {
