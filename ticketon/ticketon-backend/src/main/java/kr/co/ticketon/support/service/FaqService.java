@@ -1,5 +1,7 @@
 package kr.co.ticketon.support.service;
 
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
 import kr.co.ticketon.support.dto.FaqRequest;
 import kr.co.ticketon.support.dto.FaqResponse;
 import kr.co.ticketon.support.entity.Faq;
@@ -66,7 +68,7 @@ public class FaqService {
 
     private Faq findFaqById(Long id) {
         return faqRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("FAQ가 존재하지 않습니다.  id="+ id));
+                .orElseThrow(() -> new BusinessException(ErrorCode.FAQ_NOT_FOUND));
     }
 
 

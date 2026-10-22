@@ -48,8 +48,12 @@ public class WebConfig implements WebMvcConfigurer {
     @Bean
     CommandLineRunner firstManager(
             MemberService members,
+            @Value("${spring.mail.username:}") String email,
+            @Value("${spring.mail.password:}") String password
+
             @Value("${app.admin.id:}") String id,
             @Value("${app.admin.password:}") String password
+
     ) {
         return args -> members.superManagerCreate(id, password);
     }

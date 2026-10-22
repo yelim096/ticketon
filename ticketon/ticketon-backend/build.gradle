@@ -29,6 +29,7 @@ dependencies {
 
     implementation 'org.springframework.boot:spring-boot-starter-mail'
     implementation 'org.springframework.boot:spring-boot-starter-security'
+
 //    솔라피 api
     implementation 'com.solapi:sdk:1.0.3'
 
