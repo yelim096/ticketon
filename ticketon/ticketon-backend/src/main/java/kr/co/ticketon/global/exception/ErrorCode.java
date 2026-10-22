@@ -37,11 +37,14 @@ public enum ErrorCode {
     MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),
     DUPLICATE_ID(HttpStatus.CONFLICT),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),
-    CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),        // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
+    CONTACT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
     LAST_CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),   // 이메일이 없는 회원이 휴대폰 번호를 지우려 함
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST),
     SAME_PASSWORD(HttpStatus.BAD_REQUEST),
     ADMIN_SELF_CHANGE(HttpStatus.BAD_REQUEST),       // 관리자가 자기 권한·상태를 바꾸려 함
+    ADMIN_WITHDRAW_NOT_ALLOWED(HttpStatus.BAD_REQUEST), // 관리자 계정을 탈퇴 처리하려 함
+    SUPER_ADMIN_FIXED(HttpStatus.BAD_REQUEST),       // 최고 관리자의 권한·상태를 바꾸려 함
+    MEMBER_ALREADY_WITHDRAWN(HttpStatus.BAD_REQUEST),
     INVALID_MEMBER_STATUS(HttpStatus.BAD_REQUEST),   // 관리자 수정에서 허용하지 않는 상태(WITHDRAWN 등)
     PREFERENCE_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST),
 
@@ -60,11 +63,30 @@ public enum ErrorCode {
 
     //공연
     PERFORMANCE_NOT_FOUND(HttpStatus.NOT_FOUND),
-
+    // 회차 (관리자)
+    SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND),
+    SCHEDULE_VENUE_REQUIRED(HttpStatus.BAD_REQUEST),     // 공연에 공연장이 없음
+    INVALID_SCHEDULE_TIME(HttpStatus.BAD_REQUEST),       // 시작·종료·예매 시간 순서 오류
+    SCHEDULE_TIME_OVERLAP(HttpStatus.CONFLICT),          // 같은 공연장에 시간이 겹치는 회차
+    SCHEDULE_ALREADY_CANCELLED(HttpStatus.CONFLICT),     // 이미 취소된 회차
     // 고객센터
     FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
-    INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN);
+    INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN),
+
+    // 결제
+    BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT),
+    PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND),
+    PAYMENT_ALREADY_PAID(HttpStatus.CONFLICT),
+    INVALID_PAYMENT_STATUS(HttpStatus.CONFLICT),
+    REFUND_AMOUNT_INVALID(HttpStatus.BAD_REQUEST),
+    PG_REQUEST_FAILED(HttpStatus.BAD_GATEWAY),
+
+    // 티켓
+    TICKET_NOT_FOUND(HttpStatus.NOT_FOUND),
+    TICKET_NOT_USABLE(HttpStatus.CONFLICT),
+    TICKET_ALREADY_USED(HttpStatus.CONFLICT);
+
 
     private final HttpStatus status;
 

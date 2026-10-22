@@ -84,13 +84,20 @@ public class AuthController {
         return ApiResponse.ok(authService.login(request, Role.ADMIN, captchaId, captchaAnswer, response));
     }
 
-    /** access 토큰 재발급 (refresh_token 쿠키 사용). 실패하면 쿠키를 지운다 */
+    /**
+     * access 토큰 재발급 (refresh_token 쿠키 사용). 응답 data: { refreshed: true | false }
+     * - 쿠키가 아예 없으면(로그인 전) 오류 대신 200 + refreshed=false → 브라우저 콘솔에 401 이 찍히지 않는다
+     * - 쿠키가 있는데 만료·위조·강제 로그아웃이면 401 REFRESH_TOKEN_INVALID + 쿠키 삭제
+     */
     @PostMapping("/refresh")
-    public ApiResponse<Void> refresh(
+    public ApiResponse<Map<String, Boolean>> refresh(
             @CookieValue(value = TokenService.REFRESH_TOKEN_COOKIE, required = false) String refreshToken,
             HttpServletResponse response) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return ApiResponse.ok(Map.of("refreshed", false));
+        }
         tokenService.refresh(refreshToken, response);
-        return ApiResponse.ok();
+        return ApiResponse.ok(Map.of("refreshed", true));
     }
 
     /** 로그아웃: 이 브라우저의 로그인 기록을 지우고 쿠키 삭제 */

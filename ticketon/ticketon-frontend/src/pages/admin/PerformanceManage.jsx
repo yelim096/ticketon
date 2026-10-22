@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getAdminPerformances, getAdminPerformance } from '../../services/adminService';
 import { errorText } from '../../api/api';
+import { Link } from 'react-router-dom';
 
 const PAGE_SIZE = 10;
 
@@ -170,7 +171,7 @@ export default function PerformanceManage() {
               ))}
             </ul>
           )}
-
+          <Link to={`/admin/performances/${detail.performanceId}/schedules`}> 회차 관리</Link>{' '}
           <button type="button" onClick={() => setDetail(null)}>
             닫기
           </button>

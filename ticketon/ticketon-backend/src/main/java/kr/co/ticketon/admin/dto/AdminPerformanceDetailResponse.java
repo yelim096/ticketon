@@ -15,7 +15,7 @@ public record AdminPerformanceDetailResponse(
         String prfState,
         LocalDate startDate,
         LocalDate endDate,
-        Long venueId,
+        String venueId,
         String venueName,
         LocalDateTime createdAt,
         List<ImageResponse> images

@@ -106,6 +106,16 @@ public class MemberController {
         return ApiResponse.ok(memberService.changeByAdmin(principal.getMemberId(), memberId, request));
     }
 
+    /**
+     * 관리자 탈퇴 처리 (강제 탈퇴, 되돌릴 수 없음). 응답: 탈퇴 처리된 MemberDto
+     * 관리자 본인·다른 관리자 계정은 불가
+     */
+    @PostMapping("/admin/members/{memberId}/withdrawal")
+    public ApiResponse<MemberDto> withdrawMember(@AuthenticationPrincipal MemberPrincipal principal,
+                                                 @PathVariable Long memberId) {
+        return ApiResponse.ok(memberService.withdrawByAdmin(principal.getMemberId(), memberId));
+    }
+
     /** 회원의 로그인 기기(로그인 기록) 목록 → RefreshTokenDto[] (토큰 값은 응답에 포함되지 않음) */
     @GetMapping("/admin/members/{memberId}/tokens")
     public ApiResponse<List<RefreshTokenDto>> getMemberTokens(@PathVariable Long memberId) {
