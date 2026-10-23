@@ -4,9 +4,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.persistence.QueryHint;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -43,6 +45,7 @@ public interface ScheduleSeatRepository
      * 좌석 하나를 비관적 쓰기 잠금으로 조회
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
     @Query("""
             SELECT s
             FROM ScheduleSeat s
@@ -58,6 +61,7 @@ public interface ScheduleSeatRepository
      * 조회 순서를 일정하게 유지해 데드락 위험을 줄인다.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "1000"))
     @Query("""
             SELECT s
             FROM ScheduleSeat s
