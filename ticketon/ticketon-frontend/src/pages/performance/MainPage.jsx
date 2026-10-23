@@ -69,18 +69,20 @@ export default function MainPage() {
           </span>
         </div>
         <div className="poster-grid six-cols">
+
           {upcomingList.map((item) => (
             <PerformanceCard
               key={item.performanceId}
               id={item.performanceId}
-              title={item.title}
+              title={item.prfnm}
               posterUrl={item.poster}
-              startDate={item.startDate}
-              endDate={item.endDate}
-              venueName={item.venueName}
+              startDate={item.prfpdfrom}
+              endDate={item.prfpdto}
+              venueName={item.venue?.fcltynm || '공연장 정보 없음'}
               isUpcoming={true}
             />
           ))}
+
         </div>
       </section>
 
@@ -109,6 +111,7 @@ export default function MainPage() {
         </div>
 
         <div className="poster-grid five-cols">
+
           {rankings.map((item, index) => (
             <div key={item.performanceId} className="ranking-card-wrapper">
               <span className={`rank-number ${index < 3 ? 'top-rank' : ''}`}>
@@ -116,14 +119,15 @@ export default function MainPage() {
               </span>
               <PerformanceCard
                 id={item.performanceId}
-                title={item.title}
-                posterUrl={item.posterUrl || item.poster}
-                startDate={item.startDate}
-                endDate={item.endDate}
-                venueName={item.venueName}
+                title={item.prfnm}
+                posterUrl={item.poster}
+                startDate={item.prfpdfrom}
+                endDate={item.prfpdto}
+                venueName={item.venue?.fcltynm || '공연장 정보 없음'}
               />
             </div>
           ))}
+
         </div>
       </section>
     </div>
