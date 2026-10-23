@@ -1,173 +1,653 @@
-/* ===== 마이페이지 · 회원정보 수정 · 회원 관리 ===== */
+/* =====================================================================
+   마이페이지 · 회원정보 수정 · 회원 관리 — 시안 B "티켓 카드" 톤
+   공통 입력·버튼·안내 스타일은 Auth.css 에 있다. (.member 안에서만 적용)
+   JSX 는 그대로 두고 CSS 만으로 PC 2열 배치를 만든다.
+   ===================================================================== */
+@import "../auth/Auth.css";
 
-.member h2 {
-    font-size: 20px;
-    margin: 0 0 6px;
+/* ===== 카드 ===== */
+.member,
+section.panel:not(.auth) {
+    width: calc(100% - 48px);
+    max-width: 1152px;
+    margin: 64px auto 88px;
+    padding: 48px 56px;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow: 0 20px 50px rgba(17, 17, 17, 0.08), 0 2px 6px rgba(17, 17, 17, 0.04);
 }
 
-.member .row input {
-    margin-top: 8px;
+/* 마이페이지 · 회원정보 수정 · 회원 상세 */
+.member.narrow {
+    max-width: 1040px;
 }
 
-/* 회원정보 수정의 구역 구분 (비밀번호 변경 등) */
-.section {
-    margin-top: 40px;
-    border-top: 1px solid #e1e7f0;
-    padding-top: 20px;
+/* 관리자 화면 제목 뱃지 */
+.member:has(form.search) h1::after,
+.member:has(.back) h1::after {
+    content: "ADMIN";
+    background: var(--to-black);
 }
 
-/* ----- 마이페이지 프로필 ----- */
-.profile {
+/* ===== PC 2열: 왼쪽 첫 번째 폼 | 오른쪽 나머지 구역 (회원정보 수정 · 회원 상세) ===== */
+.member.narrow:has(> form) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto 1fr;
+    column-gap: 64px;
+    align-items: start;
+    /* 가운데 세로 구분선 */
+    background:
+        linear-gradient(var(--to-line), var(--to-line)) 50% 140px / 1px calc(100% - 188px) no-repeat,
+        #ffffff;
+}
+
+.member.narrow:has(> form) > h1 {
+    grid-column: 1 / -1;
+}
+
+.member.narrow:has(> form) > form:first-of-type {
+    grid-column: 1;
+    grid-row: 2 / -1;
+}
+
+.member.narrow:has(> form) > :not(h1):not(form:first-of-type) {
+    grid-column: 2;
+}
+
+/* 오른쪽 첫 구역은 위 선·여백 없이 */
+.member.narrow:has(> form) > form:first-of-type + * {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+}
+
+/* 왼쪽 폼 첫 입력칸 위 여백 없애기 */
+.member.narrow:has(> form) > form:first-of-type > label:first-child {
+    margin-top: 0;
+}
+
+/* ===== PC 2열: 마이페이지 (왼쪽 프로필·내 정보 | 오른쪽 선호 장르) ===== */
+.member.narrow:has(> .profile) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto auto auto 1fr;
+    column-gap: 64px;
+    align-items: start;
+    background:
+        linear-gradient(var(--to-line), var(--to-line)) 50% 140px / 1px calc(100% - 188px) no-repeat,
+        #ffffff;
+}
+
+.member.narrow:has(> .profile) > h1 {
+    grid-column: 1 / -1;
+}
+
+.member.narrow:has(> .profile) > .profile {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+}
+
+.member.narrow:has(> .profile) > .info {
+    grid-column: 1;
+    grid-row: 4 / -1;
+    margin-top: 24px;
+}
+
+.member.narrow:has(> .profile) > :not(h1):not(.profile):not(.info) {
+    grid-column: 2;
+}
+
+/* ===== PC 2열: member-grid / member-card 로 감싼 화면 ===== */
+.member.wide {
+    max-width: 1040px;
+}
+
+.member .member-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 64px;
+    align-items: start;
+}
+
+.member .member-card + .member-card {
+    padding-left: 32px;
+    margin-left: -32px;
+    border-left: 1px solid var(--to-line);
+    min-height: 100%;
+}
+
+.member .member-card > :first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+}
+
+.member .member-card > form:first-child > label:first-child {
+    margin-top: 0;
+}
+
+.member .member-card > .info {
+    margin-top: 24px;
+}
+
+/* ===== 구역 구분 (비밀번호 변경, 탈퇴, 로그인 기기) ===== */
+.member .section,
+.member form.withdraw {
+    margin-top: 36px;
+    padding-top: 28px;
+    border-top: 1px solid var(--to-line);
+}
+
+.member .section > button {
+    margin-top: 12px;
+}
+
+.member .withdraw h2 {
+    color: var(--to-red);
+}
+
+/* ===== 마이페이지 프로필 ===== */
+.member .profile {
     display: flex;
     align-items: center;
     gap: 16px;
 }
 
-.profile p {
+.member .profile p {
     margin: 0;
 }
 
-.profile .button {
-    margin-left: auto;
-    padding: 9px 14px;
-    font-size: 14px;
-}
-
-.avatar {
+.member .avatar {
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    width: 56px;
-    height: 56px;
+    width: 60px;
+    height: 60px;
     border-radius: 50%;
-    background: #e5edfc;
-    color: #245bc9;
+    background: var(--to-black);
+    color: #ffffff;
     font-size: 22px;
     font-weight: 800;
 }
 
-.profile-name {
-    font-size: 20px;
-    font-weight: 700;
-}
-
-.info {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
-    margin: 24px 0 36px;
-    padding: 20px;
-    border-radius: 12px;
-    background: #f7f9fc;
-}
-
-.info dt {
-    font-size: 13px;
-    color: #64748b;
-}
-
-.info dd {
-    margin: 4px 0 0;
-    font-weight: 600;
-}
-
-.info .point {
-    color: #245bc9;
+.member .profile-name {
+    color: var(--to-black);
     font-size: 20px;
     font-weight: 800;
 }
 
-/* ----- 선호 장르 ----- */
-.chips {
+.member .profile .muted {
+    margin-top: 2px;
+}
+
+.member .profile .button {
+    display: inline-flex;
+    align-items: center;
+    margin-left: auto;
+    text-decoration: none;
+}
+
+/* 보유 포인트 · 가입일 (티켓 정보칸처럼) */
+.member .info {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin: 24px 0 0;
+    padding: 22px 24px;
+    border: 1px dashed #e2ddd6;
+    border-radius: 14px;
+    background: var(--to-field);
+}
+
+.member .info div {
+    min-width: 0;
+}
+
+.member .info dt {
+    color: var(--to-sub);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+}
+
+.member .info dd {
+    margin: 4px 0 0;
+    color: var(--to-black);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.member .info .point {
+    color: var(--to-red);
+    font-size: 24px;
+    font-weight: 800;
+}
+
+/* ===== 선호 장르 ===== */
+.member .chips {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin: 16px 0;
+    margin: 16px 0 0;
 }
 
-.chip {
-    background: white;
-    color: #172b46;
-    border: 1px solid #cbd5e4;
+.member .chip {
+    height: 42px;
+    padding: 0 18px;
+    border: 1px solid var(--to-field-line);
     border-radius: 999px;
-    padding: 9px 16px;
+    background: var(--to-field);
+    color: var(--to-black);
     font-size: 14px;
+    font-weight: 700;
 }
 
-.chip[aria-pressed="true"] {
-    background: #245bc9;
-    border-color: #245bc9;
-    color: white;
+.member .chip:hover {
+    border-color: var(--to-black);
 }
 
-.chip[aria-pressed="true"]::before {
+.member .chip[aria-pressed="true"] {
+    border-color: var(--to-black);
+    background: var(--to-black);
+    color: #ffffff;
+}
+
+.member .chip[aria-pressed="true"]::before {
     content: "✓ ";
+    color: var(--to-red);
 }
 
-.save {
-    width: 100%;
-    margin-top: 8px;
+/* ===== 회원 관리 목록 (관리자) ===== */
+.member .search {
+    display: flex;
+    gap: 8px;
 }
 
-/* ----- 회원 관리 목록 ----- */
-.search select {
-    margin: 0;
-    width: auto;
-}
-
-.search > button {
-    width: auto;
+.member .search input {
+    flex: 1;
+    min-width: 0;
     margin-top: 0;
 }
 
-.status {
-    font-size: 13px;
-    font-weight: 600;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: #e7f6ee;
-    color: #1a7f4f;
+.member .search select {
+    width: auto;
+    min-width: 130px;
+    margin-top: 0;
 }
 
-.status-SUSPENDED {
-    background: #fff3e0;
-    color: #b45309;
+.member .search > button {
+    flex-shrink: 0;
+    width: auto;
+    height: 50px;
+    margin-top: 0;
+    padding: 0 26px;
+    font-size: 15px;
 }
 
-.status-WITHDRAWN {
-    background: #eef1f5;
-    color: #64748b;
+.member .table-wrap {
+    margin-top: 16px;
+    overflow-x: auto;
+    border: 1px solid var(--to-line);
+    border-radius: 14px;
 }
 
-/* ----- 관리자 회원 상세 ----- */
-.tokens {
-    margin: 12px 0 16px;
-    padding-left: 20px;
+.member table {
+    width: 100%;
+    border-collapse: collapse;
     font-size: 14px;
-    line-height: 1.9;
+    white-space: nowrap;
+}
+
+.member th {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--to-line);
+    background: var(--to-field);
+    color: var(--to-sub);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-align: left;
+}
+
+.member td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--to-line);
+}
+
+.member tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.member tbody tr:hover td {
+    background: #fcfbf9;
+}
+
+.member td a {
+    color: var(--to-red);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.member td a:hover {
+    text-decoration: underline;
+}
+
+/* 회원 상태 뱃지 */
+.member .status {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--to-ok-soft);
+    color: var(--to-ok);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.member .status-SUSPENDED {
+    background: var(--to-red-soft);
+    color: var(--to-red);
+}
+
+.member .status-WITHDRAWN {
+    background: #efece7;
+    color: #777777;
+}
+
+/* 페이지 이동 */
+.member .pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    margin-top: 22px;
+    color: var(--to-sub);
+    font-size: 14px;
+}
+
+.member .pagination button {
+    height: 38px;
+    padding: 0 16px;
+    border: 1px solid var(--to-field-line);
+    border-radius: 999px;
+    background: #ffffff;
+    color: var(--to-black);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.member .pagination button:hover:not(:disabled) {
+    border-color: var(--to-black);
+}
+
+/* ===== 관리자 회원 상세 ===== */
+.member .tokens {
+    margin: 0 0 4px;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+}
+
+.member .tokens li {
+    padding: 11px 14px;
+    border: 1px solid var(--to-field-line);
+    border-radius: 10px;
+    background: var(--to-field);
+}
+
+.member .tokens li + li {
+    margin-top: 8px;
 }
 
 .member .back {
     display: inline-block;
-    margin: 24px 0 0;
+    margin-top: 28px;
+    color: var(--to-black);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
 }
 
-@media (max-width: 650px) {
-    .info {
+.member .back:hover {
+    color: var(--to-red);
+}
+
+/* ===== 태블릿 (960px 이하): 2열 → 1열 ===== */
+@media (max-width: 960px) {
+    .member .member-grid {
         grid-template-columns: 1fr;
     }
 
-    .profile {
+    .member .member-card + .member-card {
+        margin: 36px 0 0;
+        padding: 28px 0 0;
+        border-left: none;
+        border-top: 1px solid var(--to-line);
+    }
+
+    .member.narrow:has(> form),
+    .member.narrow:has(> .profile) {
+        display: block;
+        background: #ffffff;
+    }
+
+    .member.narrow:has(> form) > form:first-of-type + * {
+        margin-top: 36px;
+        padding-top: 28px;
+        border-top: 1px solid var(--to-line);
+    }
+
+    .member.narrow:has(> .profile) > h2 {
+        margin-top: 36px;
+    }
+}
+
+/* ===== 모바일 (650px 이하) ===== */
+@media (max-width: 650px) {
+    .member,
+    section.panel:not(.auth) {
+        width: calc(100% - 32px);
+        margin: 24px auto 48px;
+        padding: 28px 20px;
+    }
+
+    .member h1 {
+        font-size: 24px;
+    }
+
+    .member .info {
+        grid-template-columns: 1fr;
+    }
+
+    .member .profile {
         flex-wrap: wrap;
     }
 
-    .profile .button {
-        margin-left: 0;
+    .member .profile .button {
         width: 100%;
-        text-align: center;
+        justify-content: center;
+        margin-left: 0;
     }
 
-    .search {
+    .member .search {
         flex-wrap: wrap;
+    }
+
+    .member .search select,
+    .member .search > button {
+        width: 100%;
+    }
+}
+
+/* =====================================================================
+   내 정보 수정 (회원정보 수정 화면 = 비밀번호 변경 폼(form.section)이 있는 화면)
+   같은 입력칸이 줄줄이 반복되지 않도록 구역마다 모양을 다르게 한다.
+   - 기본 정보: 구역 제목 + 아이디는 티켓 번호처럼 점선 칸, 아이디 | 닉네임 2열
+   - 비밀번호 변경: 연한 베이지 박스 안, 새 비밀번호 | 확인 2열, 검정 버튼
+   - 회원 탈퇴: 작은 위험 구역(점선 레드 테두리), 입력칸과 버튼 한 줄
+   (이 블록은 앞의 2열 배치 규칙보다 뒤에 있어야 한다)
+   ===================================================================== */
+
+/* --- 기본 정보 --- */
+.member:has(form.section) form:not(.section):not(.withdraw) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    align-content: start;
+}
+
+.member:has(form.section) form:not(.section):not(.withdraw) > * {
+    grid-column: 1 / -1;
+}
+
+.member:has(form.section) form:not(.section):not(.withdraw)::before {
+    content: "기본 정보";
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+    color: var(--to-black);
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.member:has(form.section) form:not(.section):not(.withdraw) > label:nth-child(1),
+.member:has(form.section) form:not(.section):not(.withdraw) > label:nth-child(2) {
+    grid-column: auto;
+    margin-top: 14px;
+}
+
+/* 아이디: 바꿀 수 없는 값이라 티켓 번호처럼 점선 칸 */
+.member:has(form.section) form:not(.section):not(.withdraw) > label:nth-child(1) input[readonly] {
+    border: 1px dashed #cfc8be;
+    background: transparent;
+    color: var(--to-black);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+/* --- 비밀번호 변경: 베이지 박스 --- */
+.member:has(form.section) form.section {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+    margin: 0;
+    padding: 28px 28px 30px;
+    border: none;
+    border-radius: 16px;
+    background: var(--to-field);
+}
+
+.member:has(form.section) form.section > * {
+    grid-column: 1 / -1;
+}
+
+.member:has(form.section) form.section > label:nth-of-type(2),
+.member:has(form.section) form.section > label:nth-of-type(3) {
+    grid-column: auto;
+}
+
+.member:has(form.section) form.section h2 {
+    margin-bottom: 0;
+}
+
+.member:has(form.section) form.section input {
+    background: #ffffff;
+}
+
+.member:has(form.section) form.section > button {
+    height: 52px;
+    margin-top: 22px;
+    background: var(--to-black);
+    font-size: 16px;
+}
+
+.member:has(form.section) form.section > button:hover:not(:disabled) {
+    background: #333333;
+}
+
+/* --- 회원 탈퇴: 작은 위험 구역 --- */
+.member:has(form.section) form.withdraw {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    align-items: end;
+    margin: 20px 0 0;
+    padding: 22px 24px 24px;
+    border: 1px dashed #f3b6c0;
+    border-radius: 16px;
+    background: #fffafb;
+}
+
+.member:has(form.section) form.withdraw h2 {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 16px;
+}
+
+.member:has(form.section) form.withdraw h2::after {
+    content: "탈퇴하면 포인트와 선호 장르 정보가 모두 사라지고 되돌릴 수 없습니다.";
+    display: block;
+    margin-top: 4px;
+    color: var(--to-sub);
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.member:has(form.section) form.withdraw > label {
+    grid-row: 2;
+    grid-column: 1;
+    margin-top: 14px;
+}
+
+.member:has(form.section) form.withdraw input {
+    background: #ffffff;
+}
+
+.member:has(form.section) form.withdraw > button {
+    grid-row: 2;
+    grid-column: 2;
+    width: auto;
+    height: 50px;
+    margin: 0;
+}
+
+.member:has(form.section) form.withdraw > .message {
+    grid-row: 3;
+    grid-column: 1 / -1;
+}
+
+/* 2열이 1열로 바뀌는 폭: 왼쪽 기본 정보와 오른쪽 박스 사이 간격 */
+@media (max-width: 960px) {
+    .member:has(form.section) form.section {
+        margin-top: 36px;
+        padding: 24px 22px 26px;
+        border-top: none;
+    }
+
+    .member .member-card + .member-card:has(form.section) {
+        padding-top: 0;
+        border-top: none;
+    }
+}
+
+@media (max-width: 650px) {
+    .member:has(form.section) form:not(.section):not(.withdraw),
+    .member:has(form.section) form.section,
+    .member:has(form.section) form.withdraw {
+        grid-template-columns: 1fr;
+    }
+
+    .member:has(form.section) form:not(.section):not(.withdraw) > label:nth-child(1),
+    .member:has(form.section) form:not(.section):not(.withdraw) > label:nth-child(2),
+    .member:has(form.section) form.section > label:nth-of-type(2),
+    .member:has(form.section) form.section > label:nth-of-type(3),
+    .member:has(form.section) form.withdraw > label,
+    .member:has(form.section) form.withdraw > button {
+        grid-column: 1 / -1;
+        grid-row: auto;
+    }
+
+    .member:has(form.section) form.withdraw > button {
+        width: 100%;
+        margin-top: 12px;
     }
 }

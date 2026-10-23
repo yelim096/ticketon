@@ -3,6 +3,10 @@ spring:
   application:
     name: ticketon
 
+  # ticketon-backend 폴더의 .env (키=값) 를 설정으로 읽는다. 파일이 없으면 무시 (환경변수가 있으면 환경변수 우선)
+  config:
+    import: optional:file:.env[.properties]
+
   messages:
     basename: messages
     encoding: UTF-8
@@ -34,13 +38,12 @@ app:
     same-site: Lax
 
   jwt:
-    secret: ${JWT_SECRET:sGjpPKhuJYSRLdcBww9cMVHXLYRgMnTmoVeMFJO6iwUx4NjhRkAiHkO0LVVLb/DssgCPnTWBj2d9qSmRIPQ3Pg==}
+    secret: ${JWT_SECRET}
     access-token-validity: 30m
     refresh-token-validity: 14d
 
   # ----- 인증번호 공통 -----
   verification:
-    mock: ${VERIFICATION_MOCK:true}
     code-validity: 5m          # 인증번호 유효시간
     resend-cooldown: 60s       # 재전송 대기시간
     send-window: 1h            # 재전송 횟수를 세는 기간
@@ -62,12 +65,12 @@ app:
   portone:
     v1:
       api-key: ${PORTONE_API_KEY:}
-      api-secret: ${PORTONE_API_SECRET:}
+      api-secret: ${PORTONE_API_SECRET}
 
   kopis:
     api:
       base-url: http://www.kopis.or.kr/openApi/restful
-      key: ${KOPIS_API_KEY}
+      key: ${KOPIS_API_KEY:}
 
   # 서버 시작 시 이 아이디가 없으면 관리자로 만든다 (WebConfig.firstManager). 운영에서는 반드시 환경변수로 바꾼다.
   admin:

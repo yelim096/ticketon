@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { refresh } from '../api/api';
+import { restoreLogin } from '../api/api';
 
 // Layout
 import MainLayout from '../components/layout/MainLayout';
@@ -51,8 +51,8 @@ export default function AppRouter() {
   // 쿠키로 로그인 상태를 복원한 뒤에 화면을 그린다. (새로고침해도 로그인 유지)
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    // 로그인 전에는 refresh 가 401 로 실패하는 게 정상이므로 catch 로 삼킨다.
-    refresh().catch(() => {}).finally(() => setReady(true));
+    // 로그인 전이면 비로그인 상태로 시작 (restoreLogin 안에서 처리, 서버 연결 문제만 콘솔에 표시)
+    restoreLogin().finally(() => setReady(true));
   }, []);
 
   if (!ready) return null;
@@ -67,8 +67,8 @@ export default function AppRouter() {
           <Route path="/performances/:id" element={<PerformanceDetail />} />
 
           {/* 인증 및 마이페이지 */}
-          <Route path="/login" element={<Login key="login" />} />
-          <Route path="/admin/login" element={<Login key="admin" admin />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/admin/login" element={<Navigate to="/login" replace />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
           <Route path="/mypage/edit" element={<PrivateRoute allowAdmin><MemberEdit /></PrivateRoute>} />
@@ -98,12 +98,7 @@ export default function AppRouter() {
           {/* 관리자 (관리자 전용 레이아웃이 생기면 이 묶음을 그대로 옮긴다) */}
           <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
           <Route path="/admin/performances" element={<AdminRoute><PerformanceManage /></AdminRoute>} />
-
           <Route path="/admin/performances/:performanceId/schedules"element={<AdminRoute><ScheduleManage /></AdminRoute>}/>
-
-
-          <Route path="/admin/members" element={<AdminRoute><MyPage admin /></AdminRoute>} />
-          <Route path="/admin/members/:memberId" element={<AdminRoute><MemberEdit admin /></AdminRoute>} />
           <Route path="/admin/faqs" element={<AdminRoute><FaqManage /></AdminRoute>} />
           <Route path="/admin/inquiries" element={<AdminRoute><InquiryManage /></AdminRoute>} />
         </Route>

@@ -117,6 +117,13 @@ public class Member {
         this.lastLoginAt = loginAt;
     }
 
+    /** 포인트 적립 (회원가입 축하 포인트 등). 0 이하 금액은 무시한다. */
+    public void earnPoint(long amount) {
+        if (amount > 0) {
+            this.pointBalance += amount;
+        }
+    }
+
     /** 회원정보 수정: 닉네임·이메일·휴대폰 (이메일·휴대폰은 인증을 마친 값 또는 null) */
     public void changeProfile(String nickname, String email, String phone) {
         this.nickname = nickname;

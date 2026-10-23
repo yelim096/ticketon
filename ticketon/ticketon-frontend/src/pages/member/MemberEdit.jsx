@@ -1,14 +1,15 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
 import {
-    api, errorText, sendCode, confirmCode, formatPhone, formatDateTime, PASSWORD_PATTERN, PHONE_PATTERN,
+    api, errorText, sendCode, confirmCode, formatPhone, formatDateTime, notice, contactFormatError,
+    PASSWORD_PATTERN, PHONE_PATTERN,
 } from "../../api/api";
 import "./Member.css";
 
 /*
 <MemberEdit />       → 회원정보 수정 (일반 회원): 닉네임·이메일·휴대폰(변경 시 인증), 비밀번호 변경, 회원 탈퇴
-                       안내·결과 메시지는 화면에 쓰지 않고 알림창(alert)으로 보여준다
+                       입력 오류·진행 안내는 폼 아래에, 완료(저장·변경·탈퇴 처리)는 알림창, 위험 동작 전에는 확인창
 <MemberEdit admin /> → 회원 상세 / 수정 (관리자): 닉네임·권한·상태, 로그인 기기, 강제 로그아웃, 탈퇴 처리
 */
 export default function MemberEdit({ admin = false }) {
@@ -35,16 +36,20 @@ function MyEdit() {
     const update = useAuth((s) => s.update);
     const logout = useAuth((s) => s.logout);
     const isAdmin = useAuth((s) => s.user?.role === "ADMIN");
-    const navigate = useNavigate();
 
     const [form, setForm] = useState(null); // { id, nickname, email, originEmail, phone, originPhone }
     // 새로 등록·변경한 이메일/휴대폰의 인증 완료 여부
     const [verified, setVerified] = useState({ EMAIL: false, SMS: false });
     const [loadError, setLoadError] = useState("");
     const [busy, setBusy] = useState(false);
+    // 입력 오류·진행 안내는 각 폼 아래에 표시 (완료·위험 동작만 알림창)
+    const [message, setMessage] = useState("");
 
     const [pw, setPw] = useState({ currentPassword: "", newPassword: "", newPasswordConfirm: "" });
+    const [pwMessage, setPwMessage] = useState("");
+
     const [withdrawPw, setWithdrawPw] = useState("");
+    const [withdrawMessage, setWithdrawMessage] = useState("");
 
     useEffect(() => {
         let live = true;
@@ -66,8 +71,8 @@ function MyEdit() {
 
     if (!form) {
         return (
-            <section className="panel">
-                <Message text={loadError || "불러오는 중…"} />
+            <section className="panel member">
+                <Message text={loadError || notice.info("불러오는 중…")} />
             </section>
         );
     }
@@ -93,32 +98,33 @@ function MyEdit() {
     */
     async function save(e) {
         e.preventDefault();
+        setMessage("");
         const nickname = form.nickname.trim();
         if (nickname.length < 2 || nickname.length > 20) {
-            alert("닉네임은 2~20자로 입력해주세요.");
+            setMessage("닉네임은 2~20자로 입력해주세요.");
             return;
         }
         if (emailValue && !EMAIL_REGEX.test(emailValue)) {
-            alert("올바른 이메일 형식이 아닙니다.");
+            setMessage("올바른 이메일 형식이 아닙니다.");
             return;
         }
         if (phoneDigits && !PHONE_REGEX.test(phoneDigits)) {
-            alert("휴대폰 번호 형식이 올바르지 않습니다. (예: 010-1234-5678)");
+            setMessage("휴대폰 번호 형식이 올바르지 않습니다. (예: 010-1234-5678)");
             return;
         }
         // 마지막 남은 연락처 삭제 방지 (처음부터 둘 다 없는 관리자 계정은 예외)
         if (!emailValue && !phoneDigits && (form.originEmail || form.originPhone)) {
-            alert("이메일과 휴대폰 번호 중 하나는 등록되어 있어야 합니다.");
+            setMessage("이메일과 휴대폰 번호 중 하나는 등록되어 있어야 합니다.");
             return;
         }
         if (emailChanged && !verified.EMAIL) {
-            alert(form.originEmail
+            setMessage(form.originEmail
                 ? "이메일을 변경하려면 이메일 인증을 완료해주세요."
                 : "이메일을 등록하려면 이메일 인증을 완료해주세요.");
             return;
         }
         if (phoneChanged && !verified.SMS) {
-            alert(form.originPhone
+            setMessage(form.originPhone
                 ? "휴대폰 번호를 변경하려면 휴대폰 인증을 완료해주세요."
                 : "휴대폰 번호를 등록하려면 휴대폰 인증을 완료해주세요.");
             return;
@@ -133,9 +139,10 @@ function MyEdit() {
             setForm(toForm(data.data));
             setVerified({ EMAIL: false, SMS: false });
             update(data.data);
+            setMessage("");
             alert("저장되었습니다.");
         } catch (e) {
-            alert(errorText(e));
+            setMessage(errorText(e));
         } finally {
             setBusy(false);
         }
@@ -144,16 +151,17 @@ function MyEdit() {
     // PATCH /api/members/me/password { currentPassword, newPassword } → 다른 기기는 로그아웃
     async function changePassword(e) {
         e.preventDefault();
+        setPwMessage("");
         if (!pw.currentPassword) {
-            alert("현재 비밀번호를 입력해주세요.");
+            setPwMessage("현재 비밀번호를 입력해주세요.");
             return;
         }
         if (!new RegExp(`^${PASSWORD_PATTERN}$`).test(pw.newPassword)) {
-            alert("새 비밀번호는 영문, 숫자, 특수문자를 모두 포함해 8~20자로 입력해주세요.");
+            setPwMessage("새 비밀번호는 영문, 숫자, 특수문자를 모두 포함해 8~20자로 입력해주세요.");
             return;
         }
         if (pw.newPassword !== pw.newPasswordConfirm) {
-            alert("새 비밀번호 확인이 일치하지 않습니다.");
+            setPwMessage("새 비밀번호 확인이 일치하지 않습니다.");
             return;
         }
         setBusy(true);
@@ -163,9 +171,10 @@ function MyEdit() {
                 newPassword: pw.newPassword,
             });
             setPw({ currentPassword: "", newPassword: "", newPasswordConfirm: "" });
+            setPwMessage("");
             alert("비밀번호를 변경했습니다. 다른 기기에서는 로그아웃됩니다.");
         } catch (e) {
-            alert(errorText(e));
+            setPwMessage(errorText(e));
         } finally {
             setBusy(false);
         }
@@ -174,8 +183,9 @@ function MyEdit() {
     // POST /api/members/me/withdrawal { password }
     async function withdraw(e) {
         e.preventDefault();
+        setWithdrawMessage("");
         if (!withdrawPw) {
-            alert("탈퇴하려면 현재 비밀번호를 입력해주세요.");
+            setWithdrawMessage("탈퇴하려면 현재 비밀번호를 입력해주세요.");
             return;
         }
         if (!window.confirm("정말 탈퇴하시겠습니까? 포인트와 선호 장르 정보가 모두 사라집니다.")) {
@@ -184,143 +194,164 @@ function MyEdit() {
         setBusy(true);
         try {
             await api.post("/members/me/withdrawal", { password: withdrawPw });
-            navigate("/");
+            alert("탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다.");
+            // 로그아웃 상태로 홈을 새로 연다.
+            // (navigate 로 이동하면 로그아웃이 먼저 반영돼 로그인 필요 페이지 규칙에 따라 /login 으로 튕길 수 있음)
             logout();
+            window.location.replace("/");
         } catch (e) {
-            alert(errorText(e));
+            setWithdrawMessage(errorText(e));
             setBusy(false);
         }
     }
 
     return (
-        <section className="panel narrow member">
+        <section className="panel wide member">
             <h1>회원정보 수정</h1>
-            <form onSubmit={save} noValidate>
-                <label>
-                    아이디
-                    <input value={form.id} readOnly />
-                </label>
-                <label>
-                    닉네임
-                    <input name="nickname" value={form.nickname} onChange={change} required minLength={2} maxLength={20} />
-                </label>
-                <ContactField
-                    key={`EMAIL-${form.originEmail}`}
-                    type="EMAIL"
-                    value={form.email}
-                    onChange={(value) => {
-                        setForm({ ...form, email: value });
-                        setVerified({ ...verified, EMAIL: false });
-                    }}
-                    target={emailValue}
-                    changed={emailChanged}
-                    verified={verified.EMAIL}
-                    onVerified={() => setVerified({ ...verified, EMAIL: true })}
-                />
-                <ContactField
-                    key={`SMS-${form.originPhone}`}
-                    type="SMS"
-                    value={form.phone}
-                    onChange={(value) => {
-                        setForm({ ...form, phone: formatPhone(value) });
-                        setVerified({ ...verified, SMS: false });
-                    }}
-                    target={phoneDigits}
-                    changed={phoneChanged}
-                    verified={verified.SMS}
-                    onVerified={() => setVerified({ ...verified, SMS: true })}
-                />
-                <button disabled={busy}>저장</button>
-            </form>
-
-            <form className="section" onSubmit={changePassword} noValidate>
-                <h2>비밀번호 변경</h2>
-                <label>
-                    현재 비밀번호
-                    <input
-                        type="password"
-                        value={pw.currentPassword}
-                        onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })}
-                        required
-                        autoComplete="current-password"
-                    />
-                </label>
-                <label>
-                    새 비밀번호
-                    <input
-                        type="password"
-                        value={pw.newPassword}
-                        onChange={(e) => setPw({ ...pw, newPassword: e.target.value })}
-                        required
-                        pattern={PASSWORD_PATTERN}
-                        title="영문, 숫자, 특수문자를 모두 포함해 8~20자"
-                        autoComplete="new-password"
-                    />
-                </label>
-                <label>
-                    새 비밀번호 확인
-                    <input
-                        type="password"
-                        value={pw.newPasswordConfirm}
-                        onChange={(e) => setPw({ ...pw, newPasswordConfirm: e.target.value })}
-                        required
-                        autoComplete="new-password"
-                    />
-                </label>
-                <button disabled={busy}>비밀번호 변경</button>
-            </form>
-
-            {/* 관리자 계정은 탈퇴할 수 없다 (서버에서도 막음) */}
-            {!isAdmin && (
-                <form className="withdraw" onSubmit={withdraw} noValidate>
-                    <h2>회원 탈퇴</h2>
-                    <label>
-                        현재 비밀번호
-                        <input
-                            type="password"
-                            required
-                            value={withdrawPw}
-                            onChange={(e) => setWithdrawPw(e.target.value)}
-                            autoComplete="current-password"
+            <div className="member-grid">
+                <div className="member-card">
+                    <form onSubmit={save} noValidate>
+                        <label>
+                            아이디
+                            <input value={form.id} readOnly />
+                        </label>
+                        <label>
+                            닉네임
+                            <input name="nickname" value={form.nickname} onChange={change} required minLength={2} maxLength={20} />
+                        </label>
+                        <ContactField
+                            key={`EMAIL-${form.originEmail}`}
+                            type="EMAIL"
+                            value={form.email}
+                            onChange={(value) => {
+                                setForm({ ...form, email: value });
+                                setVerified({ ...verified, EMAIL: false });
+                            }}
+                            target={emailValue}
+                            changed={emailChanged}
+                            verified={verified.EMAIL}
+                            onVerified={() => setVerified({ ...verified, EMAIL: true })}
+                            onMessage={setMessage}
                         />
-                    </label>
-                    <button className="danger" disabled={busy}>
-                        탈퇴하기
-                    </button>
-                </form>
-            )}
+                        <ContactField
+                            key={`SMS-${form.originPhone}`}
+                            type="SMS"
+                            value={form.phone}
+                            onChange={(value) => {
+                                setForm({ ...form, phone: formatPhone(value) });
+                                setVerified({ ...verified, SMS: false });
+                            }}
+                            target={phoneDigits}
+                            changed={phoneChanged}
+                            verified={verified.SMS}
+                            onVerified={() => setVerified({ ...verified, SMS: true })}
+                            onMessage={setMessage}
+                        />
+                        <Message text={message} />
+                        <button disabled={busy}>저장</button>
+                    </form>
+                </div>
+                <div className="member-card">
+
+                    <form className="section" onSubmit={changePassword} noValidate>
+                        <h2>비밀번호 변경</h2>
+                        <label>
+                            현재 비밀번호
+                            <input
+                                type="password"
+                                value={pw.currentPassword}
+                                onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })}
+                                required
+                                autoComplete="current-password"
+                            />
+                        </label>
+                        <label>
+                            새 비밀번호
+                            <input
+                                type="password"
+                                value={pw.newPassword}
+                                onChange={(e) => setPw({ ...pw, newPassword: e.target.value })}
+                                required
+                                pattern={PASSWORD_PATTERN}
+                                title="영문, 숫자, 특수문자를 모두 포함해 8~20자"
+                                autoComplete="new-password"
+                            />
+                        </label>
+                        <label>
+                            새 비밀번호 확인
+                            <input
+                                type="password"
+                                value={pw.newPasswordConfirm}
+                                onChange={(e) => setPw({ ...pw, newPasswordConfirm: e.target.value })}
+                                required
+                                autoComplete="new-password"
+                            />
+                        </label>
+                        <Message text={pwMessage} />
+                        <button disabled={busy}>비밀번호 변경</button>
+                    </form>
+
+                    {/* 관리자 계정은 탈퇴할 수 없다 (서버에서도 막음) */}
+                    {!isAdmin && (
+                        <form className="withdraw" onSubmit={withdraw} noValidate>
+                            <h2>회원 탈퇴</h2>
+                            <label>
+                                현재 비밀번호
+                                <input
+                                    type="password"
+                                    required
+                                    value={withdrawPw}
+                                    onChange={(e) => setWithdrawPw(e.target.value)}
+                                    autoComplete="current-password"
+                                />
+                            </label>
+                            <Message text={withdrawMessage} />
+                            <button className="danger" disabled={busy}>
+                                탈퇴하기
+                            </button>
+                        </form>
+                    )}
+                </div>
+            </div>
         </section>
     );
 }
 
 /*
-이메일 / 휴대폰 번호 입력 + (값이 바뀌었으면) 인증번호 받기 → 확인. 결과는 알림창(alert)으로 보여준다
+이메일 / 휴대폰 번호 입력 + (값이 바뀌었으면) 인증번호 받기 → 확인. 안내·오류는 onMessage 로 폼 아래에 표시
 type: "EMAIL" → email-change,  "SMS" → phone-change
 */
-function ContactField({ type, value, onChange, target, changed, verified, onVerified }) {
+function ContactField({ type, value, onChange, target, changed, verified, onVerified, onMessage }) {
     const [sent, setSent] = useState(false);
     const [code, setCode] = useState("");
     const isEmail = type === "EMAIL";
 
     async function send() {
+        onMessage("");
+        const formatError = contactFormatError(type, target);
+        if (formatError) {
+            onMessage(formatError);
+            return;
+        }
         try {
             await sendCode(isEmail ? "email-change" : "phone-change", type, target);
             setSent(true);
-            alert(isEmail
+            onMessage(notice.info(isEmail
                 ? "인증번호를 보냈습니다. 메일을 확인해주세요. (5분 이내 입력)"
-                : "인증번호를 문자로 보냈습니다. (5분 이내 입력)");
+                : "인증번호를 문자로 보냈습니다. (5분 이내 입력)"));
         } catch (e) {
-            alert(errorText(e));
+            onMessage(errorText(e));
         }
     }
 
     async function confirm() {
+        onMessage("");
         try {
             await confirmCode(type, target, code);
             onVerified();
-            alert(isEmail ? "이메일 인증이 완료되었습니다." : "휴대폰 인증이 완료되었습니다.");
+            onMessage(notice.success(isEmail ? "이메일 인증이 완료되었습니다." : "휴대폰 인증이 완료되었습니다."));
         } catch (e) {
-            alert(errorText(e));
+            onMessage(errorText(e));
         }
     }
 
@@ -431,9 +462,10 @@ function AdminEdit() {
             }
             const t = await api.get(`${path}/tokens`);
             setTokens(t.data.data);
+            setMessage("");
             alert("저장되었습니다.");
         } catch (e) {
-            alert(errorText(e));
+            setMessage(errorText(e));
         } finally {
             setBusy(false);
         }
@@ -448,7 +480,8 @@ function AdminEdit() {
         try {
             await api.delete(`${path}/tokens`);
             setTokens([]);
-            setMessage("모든 기기에서 로그아웃시켰습니다.");
+            setMessage("");
+            alert("모든 기기에서 로그아웃시켰습니다.");
         } catch (e) {
             setMessage(errorText(e));
         } finally {
@@ -468,9 +501,10 @@ function AdminEdit() {
             const { data } = await api.post(`${path}/withdrawal`);
             setForm(data.data);
             setTokens([]);
+            setMessage("");
             alert("탈퇴 처리되었습니다.");
         } catch (e) {
-            alert(errorText(e));
+            setMessage(errorText(e));
         } finally {
             setBusy(false);
         }
@@ -478,7 +512,7 @@ function AdminEdit() {
 
     if (!form) {
         return (
-            <section className="panel">
+            <section className="panel member">
                 <Message text={message || "불러오는 중…"} />
             </section>
         );
@@ -491,97 +525,105 @@ function AdminEdit() {
     const canWithdraw = !withdrawn && form.role === "USER" && form.memberId !== user.memberId;
 
     return (
-        <section className="panel narrow member">
+        <section className="panel wide member">
             <h1>회원 상세 / 수정</h1>
-            <form onSubmit={save}>
-                <label>
-                    회원 번호
-                    <input value={form.memberId} readOnly />
-                </label>
-                <label>
-                    아이디
-                    <input value={form.id} readOnly />
-                </label>
-                <label>
-                    이메일
-                    <input value={form.email ?? "미등록"} readOnly />
-                </label>
-                <label>
-                    닉네임
-                    <input name="nickname" value={form.nickname} onChange={change} readOnly={withdrawn} required minLength={2} maxLength={20} />
-                </label>
-                <label>
-                    권한
-                    {roleFixed ? (
-                        <input value="관리자 (변경 불가)" readOnly />
-                    ) : (
-                        <select name="role" value={form.role} onChange={change} disabled={withdrawn}>
-                            <option value="USER">회원</option>
-                            <option value="ADMIN">관리자</option>
-                        </select>
-                    )}
-                </label>
-                <label>
-                    상태
-                    {withdrawn ? (
-                        <input value="탈퇴 (변경 불가)" readOnly />
-                    ) : roleFixed ? (
-                        <input value="정상 (변경 불가)" readOnly />
-                    ) : (
-                        <select name="status" value={form.status} onChange={change}>
-                            <option value="ACTIVE">정상</option>
-                            <option value="SUSPENDED">정지</option>
-                        </select>
-                    )}
-                </label>
-                <p className="muted">
-                    휴대폰 {form.phone ? formatPhone(form.phone) : "미등록"} · 포인트 {(form.pointBalance ?? 0).toLocaleString()}P ·
-                    가입 {formatDateTime(form.createdAt)} · 최근 로그인 {formatDateTime(form.lastLoginAt)}
-                </p>
-                <Message text={message} />
-                {!withdrawn && <button disabled={busy}>저장</button>}
-            </form>
-
-            <div className="section">
-                <h2>로그인 기기 ({tokens.length})</h2>
-                {tokens.length ? (
-                    <ul className="tokens">
-                        {tokens.map((t) => (
-                            <li key={t.refreshTokenId}>
-                                로그인 {formatDateTime(t.createdAt)} · 만료 {formatDateTime(t.expiresAt)}
-                            </li>
-                        ))}
-                    </ul>
-                ) : (
-                    <p className="muted">로그인한 기기가 없습니다.</p>
-                )}
-                {/* 관리자 본인 정보에서는 숨김 (본인을 강제 로그아웃하지 않도록) */}
-                {form.memberId !== user.memberId && (
-                    <button type="button" className="danger" onClick={revokeAll} disabled={busy || !tokens.length}>
-                        강제 로그아웃
-                    </button>
-                )}
-            </div>
-            {canWithdraw && (
-                <div className="section withdraw">
-                    <h2>회원 탈퇴 처리</h2>
-                    <button type="button" className="danger" onClick={withdrawMember} disabled={busy}>
-                        탈퇴 처리
-                    </button>
+            <div className="member-grid">
+                <div className="member-card">
+                    <form onSubmit={save}>
+                        <label>
+                            회원 번호
+                            <input value={form.memberId} readOnly />
+                        </label>
+                        <label>
+                            아이디
+                            <input value={form.id} readOnly />
+                        </label>
+                        <label>
+                            이메일
+                            <input value={form.email ?? "미등록"} readOnly />
+                        </label>
+                        <label>
+                            닉네임
+                            <input name="nickname" value={form.nickname} onChange={change} readOnly={withdrawn} required minLength={2} maxLength={20} />
+                        </label>
+                        <label>
+                            권한
+                            {roleFixed ? (
+                                <input value="관리자 (변경 불가)" readOnly />
+                            ) : (
+                                <select name="role" value={form.role} onChange={change} disabled={withdrawn}>
+                                    <option value="USER">회원</option>
+                                    <option value="ADMIN">관리자</option>
+                                </select>
+                            )}
+                        </label>
+                        <label>
+                            상태
+                            {withdrawn ? (
+                                <input value="탈퇴 (변경 불가)" readOnly />
+                            ) : roleFixed ? (
+                                <input value="정상 (변경 불가)" readOnly />
+                            ) : (
+                                <select name="status" value={form.status} onChange={change}>
+                                    <option value="ACTIVE">정상</option>
+                                    <option value="SUSPENDED">정지</option>
+                                </select>
+                            )}
+                        </label>
+                        <p className="muted">
+                            휴대폰 {form.phone ? formatPhone(form.phone) : "미등록"} · 포인트 {(form.pointBalance ?? 0).toLocaleString()}P ·
+                            가입 {formatDateTime(form.createdAt)} · 최근 로그인 {formatDateTime(form.lastLoginAt)}
+                        </p>
+                        <Message text={message} />
+                        {!withdrawn && <button disabled={busy}>저장</button>}
+                    </form>
                 </div>
-            )}
-            <Link className="back" to="/admin/members">
-                ← 목록으로
-            </Link>
+                <div className="member-card">
+
+                    <div className="section">
+                        <h2>로그인 기기 ({tokens.length})</h2>
+                        {tokens.length ? (
+                            <ul className="tokens">
+                                {tokens.map((t) => (
+                                    <li key={t.refreshTokenId}>
+                                        로그인 {formatDateTime(t.createdAt)} · 만료 {formatDateTime(t.expiresAt)}
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="muted">로그인한 기기가 없습니다.</p>
+                        )}
+                        {/* 관리자 본인 정보에서는 숨김 (본인을 강제 로그아웃하지 않도록) */}
+                        {form.memberId !== user.memberId && (
+                            <button type="button" className="danger" onClick={revokeAll} disabled={busy || !tokens.length}>
+                                강제 로그아웃
+                            </button>
+                        )}
+                    </div>
+                    {canWithdraw && (
+                        <div className="section withdraw">
+                            <h2>회원 탈퇴 처리</h2>
+                            <button type="button" className="danger" onClick={withdrawMember} disabled={busy}>
+                                탈퇴 처리
+                            </button>
+                        </div>
+                    )}
+                    <Link className="back" to="/admin/members">
+                        ← 목록으로
+                    </Link>
+                </div>
+            </div>
         </section>
     );
 }
 
 /* 안내 메시지 (수업 예제 components/Message.jsx) — text 가 비어 있으면 아무것도 그리지 않는다 */
 function Message({ text }) {
-    return text ? (
-        <p className="message" role="status">
-            {text}
+    // 문자열 = 오류, notice.info()/notice.success() 로 만든 객체 = 안내/완료
+    const { text: body, tone = "error" } = typeof text === "string" ? { text } : (text ?? {});
+    return body ? (
+        <p className={`message message--${tone}`} role={tone === "error" ? "alert" : "status"}>
+            {body}
         </p>
     ) : null;
 }

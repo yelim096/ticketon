@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../api/store";
-import { api, errorText, formatPhone, formatDateTime } from "../../api/api";
+import { api, errorText, formatPhone, formatDateTime, notice } from "../../api/api";
 import "./Member.css";
 
 /*
@@ -66,7 +66,8 @@ function MyInfo() {
                 selected.map((category) => ({ category }))
             );
             setSelected(data.data.map((p) => p.category));
-            setMessage("선호 장르를 저장했습니다.");
+            setMessage("");
+            alert("선호 장르를 저장했습니다.");
         } catch (e) {
             setMessage(errorText(e));
         } finally {
@@ -76,66 +77,71 @@ function MyInfo() {
 
     if (!info) {
         return (
-            <section className="panel">
-                <Message text={message || "불러오는 중…"} />
+            <section className="panel member">
+                <Message text={message || notice.info("불러오는 중…")} />
             </section>
         );
     }
 
     return (
-        <section className="panel narrow member">
+        <section className="panel wide member">
             <h1>마이페이지</h1>
-            <div className="profile">
-                <span className="avatar" aria-hidden="true">{info.nickname.slice(0, 1)}</span>
-                <div>
-                    <p className="profile-name">{info.nickname}</p>
-                    <p className="muted">
-                        {info.id}
-                        {info.email && ` · ${info.email}`}
-                    </p>
+            <div className="member-grid">
+                <div className="member-card">
+                    <div className="profile">
+                        <span className="avatar" aria-hidden="true">{info.nickname.slice(0, 1)}</span>
+                        <div>
+                            <p className="profile-name">{info.nickname}</p>
+                            <p className="muted">
+                                {info.id}
+                                {info.email && ` · ${info.email}`}
+                            </p>
+                        </div>
+                        <Link className="button secondary" to="/mypage/edit">
+                            회원정보 수정
+                        </Link>
+                    </div>
+                    <dl className="info">
+                        <div>
+                            <dt>보유 포인트</dt>
+                            <dd className="point">{(info.pointBalance ?? 0).toLocaleString()} P</dd>
+                        </div>
+                        <div>
+                            <dt>휴대폰</dt>
+                            <dd>{info.phone ? formatPhone(info.phone) : "미등록"}</dd>
+                        </div>
+                        <div>
+                            <dt>가입일</dt>
+                            <dd>{formatDateTime(info.createdAt)}</dd>
+                        </div>
+                        <div>
+                            <dt>최근 로그인</dt>
+                            <dd>{formatDateTime(info.lastLoginAt)}</dd>
+                        </div>
+                    </dl>
                 </div>
-                <Link className="button secondary" to="/mypage/edit">
-                    회원정보 수정
-                </Link>
-            </div>
-            <dl className="info">
-                <div>
-                    <dt>보유 포인트</dt>
-                    <dd className="point">{(info.pointBalance ?? 0).toLocaleString()} P</dd>
-                </div>
-                <div>
-                    <dt>휴대폰</dt>
-                    <dd>{info.phone ? formatPhone(info.phone) : "미등록"}</dd>
-                </div>
-                <div>
-                    <dt>가입일</dt>
-                    <dd>{formatDateTime(info.createdAt)}</dd>
-                </div>
-                <div>
-                    <dt>최근 로그인</dt>
-                    <dd>{formatDateTime(info.lastLoginAt)}</dd>
-                </div>
-            </dl>
-
-            <h2>선호 장르</h2>
-            <p className="muted">관심 있는 장르를 고르면 맞춤 공연을 추천해 드려요.</p>
-            <div className="chips">
-                {CATEGORIES.map((c) => (
-                    <button
-                        key={c.code}
-                        type="button"
-                        className="chip"
-                        aria-pressed={selected.includes(c.code)}
-                        onClick={() => toggle(c.code)}
-                    >
-                        {c.label}
+                <div className="member-card">
+                    <h2>선호 장르</h2>
+                    <p className="muted">관심 있는 장르를 고르면 맞춤 공연을 추천해 드려요.</p>
+                    <div className="chips">
+                        {CATEGORIES.map((c) => (
+                            <button
+                                key={c.code}
+                                type="button"
+                                className="chip"
+                                aria-pressed={selected.includes(c.code)}
+                                onClick={() => toggle(c.code)}
+                            >
+                                {c.label}
+                            </button>
+                        ))}
+                    </div>
+                    <Message text={message} />
+                    <button className="save" onClick={savePreferences} disabled={busy}>
+                        {busy ? "저장 중…" : "선호 장르 저장"}
                     </button>
-                ))}
+                </div>
             </div>
-            <Message text={message} />
-            <button className="save" onClick={savePreferences} disabled={busy}>
-                {busy ? "저장 중…" : "선호 장르 저장"}
-            </button>
         </section>
     );
 }
@@ -275,9 +281,11 @@ function MemberList() {
 
 /* 안내 메시지 (수업 예제 components/Message.jsx) — text 가 비어 있으면 아무것도 그리지 않는다 */
 function Message({ text }) {
-    return text ? (
-        <p className="message" role="status">
-            {text}
+    // 문자열 = 오류, notice.info()/notice.success() 로 만든 객체 = 안내/완료
+    const { text: body, tone = "error" } = typeof text === "string" ? { text } : (text ?? {});
+    return body ? (
+        <p className={`message message--${tone}`} role={tone === "error" ? "alert" : "status"}>
+            {body}
         </p>
     ) : null;
 }

@@ -24,7 +24,6 @@ import kr.co.ticketon.auth.token.TokenService;
 import kr.co.ticketon.global.response.ApiResponse;
 import kr.co.ticketon.global.util.ValidationPatterns;
 import kr.co.ticketon.member.dto.MemberDto;
-import kr.co.ticketon.member.entity.Role;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -64,7 +63,8 @@ public class AuthController {
     }
 
     /**
-     * 일반 회원 로그인. 요청: { id, password }. 토큰은 HttpOnly 쿠키로, 회원 정보는 본문으로.
+     * 로그인 (일반 회원·관리자 모두 가능, 화면은 응답의 role 로 이동할 곳을 정한다). 요청: { id, password }.
+     * 토큰은 HttpOnly 쿠키로, 회원 정보는 본문으로.
      * 보안문자가 필요한 상태면 X-Captcha-Id, X-Captcha-Answer 헤더를 함께 보낸다.
      */
     @PostMapping("/login")
@@ -72,16 +72,7 @@ public class AuthController {
                                         @RequestHeader(value = "X-Captcha-Id", required = false) String captchaId,
                                         @RequestHeader(value = "X-Captcha-Answer", required = false) String captchaAnswer,
                                         HttpServletResponse response) {
-        return ApiResponse.ok(authService.login(request, Role.USER, captchaId, captchaAnswer, response));
-    }
-
-    /** 관리자 로그인. 요청·응답은 일반 로그인과 같고, role 이 ADMIN 인 회원만 통과한다 */
-    @PostMapping("/admin/login")
-    public ApiResponse<MemberDto> adminLogin(@Validated(MemberDto.Login.class) @RequestBody MemberDto request,
-                                             @RequestHeader(value = "X-Captcha-Id", required = false) String captchaId,
-                                             @RequestHeader(value = "X-Captcha-Answer", required = false) String captchaAnswer,
-                                             HttpServletResponse response) {
-        return ApiResponse.ok(authService.login(request, Role.ADMIN, captchaId, captchaAnswer, response));
+        return ApiResponse.ok(authService.login(request, captchaId, captchaAnswer, response));
     }
 
     /**
