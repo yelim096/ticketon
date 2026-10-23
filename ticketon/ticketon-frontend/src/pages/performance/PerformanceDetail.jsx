@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { performanceService } from '../../services/performanceService';
-import { scheduleService } from '../../services/scheduleService';
+import scheduleService from '../../services/scheduleService';
 import './Performance.css';
 
 export default function PerformanceDetail() {
@@ -11,31 +11,108 @@ export default function PerformanceDetail() {
   const [detail, setDetail] = useState(null);
   const [schedules, setSchedules] = useState([]);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    loadDetail();
-    loadSchedules();
+    let cancelled = false;
+
+    const loadData = async () => {
+      setLoading(true);
+      setError('');
+      setDetail(null);
+      setSchedules([]);
+      setSelectedSchedule(null);
+
+      try {
+        const data = await performanceService.getPerformanceDetail(id);
+
+        if (!cancelled) {
+          setDetail(data);
+        }
+      } catch (err) {
+        console.error('공연 상세 정보 조회 실패:', err);
+
+        if (!cancelled) {
+          setError('공연 정보를 불러오지 못했습니다.');
+        }
+      }
+
+      try {
+        const today = new Date();
+        const nextMonth = new Date();
+        nextMonth.setMonth(nextMonth.getMonth() + 3);
+
+        const toLocalDateTime = (date, endOfDay = false) => {
+          const year = date.getFullYear();
+          const month = String(date.getMonth() + 1).padStart(2, '0');
+          const day = String(date.getDate()).padStart(2, '0');
+          const time = endOfDay ? '23:59:59' : '00:00:00';
+
+          return `${year}-${month}-${day}T${time}`;
+        };
+
+        const data = await scheduleService.getSchedules(
+          id,
+          toLocalDateTime(today),
+          toLocalDateTime(nextMonth, true)
+        );
+
+        if (!cancelled) {
+          setSchedules(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        console.error('회차 정보 조회 실패:', err);
+
+        if (!cancelled) {
+          setSchedules([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadData();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
-  const loadDetail = async () => {
-    try {
-      const data = await performanceService.getPerformanceDetail(id);
-      setDetail(data);
-    } catch (error) {
-      console.error('공연 상세 정보 조회 실패:', error);
+  const formatDate = (value) => {
+    if (!value) return '미정';
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return value.replaceAll('-', '.');
     }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return value;
+
+    return date.toLocaleDateString('ko-KR');
   };
 
-  const loadSchedules = async () => {
-    try {
-      // 오늘부터 한 달간 회차 조회 예시
-      const today = new Date().toISOString().split('T')[0];
-      const nextMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-      const data = await scheduleService.getSchedules(id, today, nextMonth);
-      setSchedules(data || []);
-    } catch (error) {
-      console.error('회차 정보 조회 실패:', error);
+  const formatTime = (value) => {
+    if (!value) return '';
+
+    const match = value.match(/T(\d{2}):(\d{2})/);
+
+    if (match) {
+      return `${match[1]}:${match[2]}`;
     }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return '';
+
+    return date.toLocaleTimeString('ko-KR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
   };
 
   const handleBooking = () => {
@@ -43,60 +120,108 @@ export default function PerformanceDetail() {
       alert('관람하실 회차를 선택해주세요.');
       return;
     }
-    // 3번 팀원(박지민) 파트인 좌석 선택 페이지로 이동
+
     navigate(`/schedules/${selectedSchedule.scheduleId}/seats`);
   };
 
-  if (!detail) return <div className="loading-spinner">로딩 중...</div>;
+  if (loading) {
+    return <div className="loading-spinner">공연 정보를 불러오는 중...</div>;
+  }
+
+  if (error || !detail) {
+    return (
+      <div className="performance-detail-page">
+        <p>{error || '공연 정보를 찾을 수 없습니다.'}</p>
+        <button onClick={() => navigate(-1)}>이전 페이지</button>
+      </div>
+    );
+  }
 
   return (
     <div className="performance-detail-page">
       <div className="detail-top-container">
         <div className="detail-poster-wrapper">
-          {/* detail.posterUrl 이 아니라 백엔드가 보내주는 필드명인 detail.poster 로 수정 */}
           <img
-            src={detail.poster || detail.posterUrl || '/images/default-poster.png'}
-            alt={detail.title}
+            src={detail.poster || '/images/default-poster.png'}
+            alt={detail.prfnm || '공연 포스터'}
             onError={(e) => {
-              e.target.src = '/images/default-poster.png';
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = '/images/default-poster.png';
             }}
           />
         </div>
 
         <div className="detail-info-wrapper">
-          <h1 className="detail-title">{detail.title}</h1>
+          <h1 className="detail-title">
+            {detail.prfnm || '공연명 정보 없음'}
+          </h1>
+
           <dl className="info-dl">
+            <dt>공연 상태</dt>
+            <dd>{detail.prfState || '정보 없음'}</dd>
+
             <dt>장소</dt>
-            {/* venue 객체 안의 name을 안전하게 참조 */}
-            <dd>{detail.venue?.name || '공연장 정보 참조'}</dd>
+            <dd>{detail.venue?.fcltynm || '공연장 정보 없음'}</dd>
+
             <dt>공연기간</dt>
-            <dd>{detail.startDate} ~ {detail.endDate}</dd>
+            <dd>
+              {formatDate(detail.prfpdfrom)} ~ {formatDate(detail.prfpdto)}
+            </dd>
+
+            <dt>장르</dt>
+            <dd>{detail.genrenm || '정보 없음'}</dd>
+
             <dt>관람시간</dt>
-            <dd>{detail.runningTime || '미정'}</dd>
+            <dd>{detail.prfruntime || '미정'}</dd>
+
             <dt>관람연령</dt>
-            <dd>{detail.ageRating || '전체관람가'}</dd>
+            <dd>{detail.prfage || '정보 없음'}</dd>
+
             <dt>가격안내</dt>
-            <dd>{detail.priceGuidance || '상세 내용 참조'}</dd>
+            <dd>{detail.pcseguidance || '상세 내용 참조'}</dd>
+
+            <dt>출연진</dt>
+            <dd>{detail.prfcast?.trim() || '정보 없음'}</dd>
+
+            <dt>공연단체</dt>
+            <dd>{detail.entrpsnmP?.trim() || '정보 없음'}</dd>
+
+            <dt>공연시간 안내</dt>
+            <dd>{detail.dtguidance?.trim() || '정보 없음'}</dd>
           </dl>
         </div>
 
-        {/* 오른쪽 예매 회차 선택 카드 */}
         <div className="booking-sticky-card">
           <h3>관람일 / 회차 선택</h3>
+
           <div className="schedule-list-box">
-            {schedules.map((sch) => (
-              <button
-                key={sch.scheduleId}
-                className={`schedule-btn ${selectedSchedule?.scheduleId === sch.scheduleId ? 'active' : ''}`}
-                onClick={() => setSelectedSchedule(sch)}
-              >
-                <span>{new Date(sch.startAt).toLocaleDateString()}</span>
-                <strong>{new Date(sch.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong>
-              </button>
-            ))}
+            {schedules.length > 0 ? (
+              schedules.map((sch) => (
+                <button
+                  key={sch.scheduleId}
+                  type="button"
+                  className={`schedule-btn ${
+                    selectedSchedule?.scheduleId === sch.scheduleId
+                      ? 'active'
+                      : ''
+                  }`}
+                  onClick={() => setSelectedSchedule(sch)}
+                >
+                  <span>{formatDate(sch.startAt)}</span>
+                  <strong>{formatTime(sch.startAt)}</strong>
+                </button>
+              ))
+            ) : (
+              <p>조회 가능한 회차가 없습니다.</p>
+            )}
           </div>
 
-          <button className="btn-primary-red booking-btn" onClick={handleBooking}>
+          <button
+            type="button"
+            className="btn-primary-red booking-btn"
+            onClick={handleBooking}
+            disabled={schedules.length === 0 || !selectedSchedule}
+          >
             예매하기
           </button>
         </div>
