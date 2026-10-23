@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Size;
 import kr.co.ticketon.support.entity.Faq;
 
 public record FaqRequest(
-
         @NotBlank(message = "카테고리는 필수입니다.")
         @Size(max = 50, message = "카테고리는 50자 이하로 입력해 주세요.")
         String category,    // 카테고리 (예: "예매")
@@ -16,6 +15,7 @@ public record FaqRequest(
         String question,    // 질문
 
         @NotBlank(message = "답변은 필수입니다.")
+        @Size(max = 5000, message = "답변은 5000자 이하로 입력해 주세요.")   // ← 추가
         String answer,      // 답변
 
         @Min(value = 0, message = "정렬 순서는 0 이상이어야 합니다.")
