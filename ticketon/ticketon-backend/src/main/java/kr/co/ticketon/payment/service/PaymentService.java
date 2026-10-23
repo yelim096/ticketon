@@ -25,11 +25,17 @@ public class PaymentService {
     /** 1단계: 결제 준비. 금액은 클라이언트 값이 아니라 서버(booking)의 값을 사용한다. */
     @Transactional
     public PaymentResponse create(Long memberId, PaymentCreateRequest req) {
-        BigDecimal amount = bookingPort.getPayableAmount(req.bookingId(), memberId);
+        BigDecimal amount = bookingPort.preparePaymentAmount(req.bookingId(), memberId, req.usePoints());
         String orderId = "ORDER-" + UUID.randomUUID().toString().replace("-", "");
         Payment payment = paymentRepository.save(
                 Payment.ready(req.bookingId(), amount, orderId, null, req.paymentMethod()));
         return PaymentResponse.from(payment);
+    }
+
+    /** 결제 화면용 예매 요약 (본인 PENDING 예매만) */
+    @Transactional(readOnly = true)
+    public PaymentSummaryResponse getSummary(Long memberId, Long bookingId) {
+        return bookingPort.getPaymentSummary(bookingId, memberId);
     }
 
     /** 2단계: 결제 승인 → PAID → 예매 확정 → 티켓 발급 (한 트랜잭션) */
@@ -47,17 +53,31 @@ public class PaymentService {
             return PaymentResponse.from(payment);
         }
 
-        PortOneV1Client.PaymentSnapshot pgPayment = portOneClient.getPayment(req.paymentKey());
-        if (!req.paymentKey().equals(pgPayment.impUid())
-                || !payment.getOrderId().equals(pgPayment.merchantUid())
-                || payment.getAmount().compareTo(pgPayment.amount()) != 0
-                || !"paid".equalsIgnoreCase(pgPayment.status())) {
-            payment.markFailed("포트원 결제 정보가 주문과 일치하지 않습니다.");
-            return PaymentResponse.from(payment);
+        boolean pointsOnly = payment.getAmount().signum() == 0;
+        if (pointsOnly) {
+            if (req.amount().signum() != 0 || !("POINTS-" + paymentId).equals(req.paymentKey())) {
+                payment.markFailed("포인트 전액 결제 정보가 일치하지 않습니다.");
+                return PaymentResponse.from(payment);
+            }
+        } else {
+            PortOneV1Client.PaymentSnapshot pgPayment = portOneClient.getPayment(req.paymentKey());
+            if (!req.paymentKey().equals(pgPayment.impUid())
+                    || !payment.getOrderId().equals(pgPayment.merchantUid())
+                    || payment.getAmount().compareTo(pgPayment.amount()) != 0
+                    || !"paid".equalsIgnoreCase(pgPayment.status())) {
+                payment.markFailed("포트원 결제 정보가 주문과 일치하지 않습니다.");
+                return PaymentResponse.from(payment);
+            }
         }
 
+        if (!bookingPort.markPaid(payment.getBookingId())) {
+            if (!pointsOnly) {
+                portOneClient.cancelPayment(req.paymentKey(), payment.getAmount(), "포인트 잔액 확인 실패");
+            }
+            payment.markFailed("사용 포인트 잔액이 변경되어 결제를 취소했습니다. 다시 시도해 주세요.");
+            return PaymentResponse.from(payment);
+        }
         payment.markPaid(req.paymentKey(), payment.getPaymentMethod());
-        bookingPort.markPaid(payment.getBookingId());
         ticketService.issueTickets(bookingPort.getBookingSeatIds(payment.getBookingId()));
         return PaymentResponse.from(payment);
     }
@@ -72,11 +92,14 @@ public class PaymentService {
      * 환불액 = 결제금액 - 취소수수료. 취소수수료는 booking.cancel_fee 값을 받아 온다.
      */
     @Transactional
-    public void refund(Long bookingId, BigDecimal cancelFee) {
+    public void refund(Long bookingId, BigDecimal cancelFee, String reason) {
         Payment payment = latest(bookingId);
         BigDecimal refundAmount = payment.getAmount().subtract(cancelFee).max(BigDecimal.ZERO);
-        // TODO: PG 환불 API 호출
+        if (payment.getAmount().signum() > 0) {
+            portOneClient.cancelPayment(payment.getPaymentKey(), refundAmount, reason);
+        }
         payment.markRefunded(refundAmount);
+        bookingPort.restoreUsedPoints(bookingId);
         ticketService.cancelTickets(bookingPort.getBookingSeatIds(bookingId));
     }
 

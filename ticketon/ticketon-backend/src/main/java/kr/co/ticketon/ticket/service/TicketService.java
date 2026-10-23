@@ -53,6 +53,16 @@ public class TicketService {
     /** 현장 입장 처리(관리자/스태프용, 5번과 협의) */
     @Transactional
     public void useByQr(String qrToken) {
-        // TODO: qrToken 으로 조회 후 ticket.use()
+        Ticket ticket = ticketRepository.findByQrToken(qrToken)
+                .orElseThrow(() -> new BusinessException(ErrorCode.TICKET_NOT_FOUND));
+        ticket.use();
+    }
+
+    @Transactional
+    public TicketResponse verifyAndUseByQr(String qrToken) {
+        Ticket ticket = ticketRepository.findByQrToken(qrToken)
+                .orElseThrow(() -> new BusinessException(ErrorCode.TICKET_NOT_FOUND));
+        ticket.use();
+        return TicketResponse.from(ticket);
     }
 }

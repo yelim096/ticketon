@@ -115,6 +115,14 @@ public class ScheduleSeat {
         this.holdExpiresAt = null;
     }
 
+    /** 확정 예매가 환불 취소된 좌석을 다시 판매 가능하게 한다. */
+    public void releaseBookedSeat() {
+        if (this.status != ScheduleSeatStatus.BOOKED) {
+            throw new IllegalStateException("예매 완료 상태의 좌석만 취소할 수 있습니다.");
+        }
+        releaseHold();
+    }
+
     public Long getScheduleSeatId() {
         return scheduleSeatId;
     }

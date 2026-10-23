@@ -32,22 +32,8 @@ public class PortOneV1Client {
     }
 
     public PaymentSnapshot getPayment(String impUid) {
-        // 서버 설정 누락은 사용자 잘못이 아니므로 500(INTERNAL_ERROR)으로 둔다.
-        if (apiKey.isBlank() || apiSecret.isBlank()) {
-            throw new IllegalStateException("PortOne V1 API 자격 정보가 설정되지 않았습니다.");
-        }
-
         try {
-            Map<String, Object> tokenResult = restClient.post()
-                    .uri("/users/getToken")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("imp_key", apiKey, "imp_secret", apiSecret))
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<>() {});
-            String token = stringValue(response(tokenResult).get("access_token"));
-            if (token.isBlank()) {
-                throw new IllegalStateException("PortOne 액세스 토큰을 발급받지 못했습니다.");
-            }
+            String token = issueAccessToken();
 
             Map<String, Object> paymentResult = restClient.get()
                     .uri("/payments/{impUid}", impUid)
@@ -65,6 +51,39 @@ public class PortOneV1Client {
             log.warn("PortOne API 호출 실패: {}", e.getMessage());
             throw new BusinessException(ErrorCode.PG_REQUEST_FAILED);
         }
+    }
+
+    /** 승인된 결제를 전액 또는 부분 취소한다. PG 응답 code가 0인 경우에만 성공으로 본다. */
+    public void cancelPayment(String impUid, BigDecimal amount, String reason) {
+        try {
+            String token = issueAccessToken();
+            Map<String, Object> result = restClient.post()
+                    .uri("/payments/cancel")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("Authorization", token)
+                    .body(Map.of("imp_uid", impUid, "amount", amount, "reason", reason))
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            response(result);
+        } catch (RestClientException e) {
+            log.warn("PortOne 결제 취소 API 호출 실패: {}", e.getMessage());
+            throw new BusinessException(ErrorCode.PG_REQUEST_FAILED);
+        }
+    }
+
+    private String issueAccessToken() {
+        if (apiKey.isBlank() || apiSecret.isBlank()) {
+            throw new IllegalStateException("PortOne V1 API 자격 정보가 설정되지 않았습니다.");
+        }
+        Map<String, Object> tokenResult = restClient.post()
+                .uri("/users/getToken")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("imp_key", apiKey, "imp_secret", apiSecret))
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        String token = stringValue(response(tokenResult).get("access_token"));
+        if (token.isBlank()) throw new IllegalStateException("PortOne 액세스 토큰을 발급받지 못했습니다.");
+        return token;
     }
 
     @SuppressWarnings("unchecked")

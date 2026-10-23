@@ -8,4 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface TicketRepository extends JpaRepository<Ticket, Long> {
     List<Ticket> findByBookingSeatIdIn(Collection<Long> bookingSeatIds);
     boolean existsByBookingSeatId(Long bookingSeatId);
+    java.util.Optional<Ticket> findByQrToken(String qrToken);
 }
