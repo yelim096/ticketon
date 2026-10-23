@@ -16,6 +16,7 @@ import kr.co.ticketon.booking.entity.BookingSeat;
 import kr.co.ticketon.booking.entity.BookingStatus;
 import kr.co.ticketon.booking.repository.BookingRepository;
 import kr.co.ticketon.booking.repository.BookingSeatRepository;
+import kr.co.ticketon.payment.service.PaymentService;
 import kr.co.ticketon.seat.entity.ScheduleSeat;
 import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
 
@@ -25,20 +26,21 @@ public class BookingCancelService {
     private final BookingRepository bookingRepository;
     private final BookingSeatRepository bookingSeatRepository;
     private final ScheduleSeatRepository scheduleSeatRepository;
+    private final PaymentService paymentService;
 
     public BookingCancelService(
             BookingRepository bookingRepository,
             BookingSeatRepository bookingSeatRepository,
-            ScheduleSeatRepository scheduleSeatRepository
+            ScheduleSeatRepository scheduleSeatRepository,
+            PaymentService paymentService
     ) {
         this.bookingRepository = bookingRepository;
         this.bookingSeatRepository = bookingSeatRepository;
         this.scheduleSeatRepository = scheduleSeatRepository;
+        this.paymentService = paymentService;
     }
 
-    /**
-     * 회원 본인의 결제 대기 예매를 취소한다.
-     */
+    /** 회원 본인의 결제 대기 예매를 취소하거나, 확정 예매를 PG 환불 후 취소한다. */
     @Transactional
     public BookingResponse cancelMyBooking(
             Long bookingId,
@@ -61,11 +63,12 @@ public class BookingCancelService {
                         "예매 내역을 찾을 수 없습니다."
                 ));
 
-        // 결제 대기 상태만 취소할 수 있다.
-        if (booking.getStatus() != BookingStatus.PENDING) {
+        boolean pending = booking.getStatus() == BookingStatus.PENDING;
+        boolean confirmed = booking.getStatus() == BookingStatus.CONFIRMED;
+        if (!pending && !confirmed) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "결제 대기 상태의 예매만 취소할 수 있습니다."
+                    "취소할 수 있는 예매 상태가 아닙니다."
             );
         }
 
@@ -97,8 +100,20 @@ public class BookingCancelService {
             }
 
             for (ScheduleSeat seat : scheduleSeats) {
-                seat.releaseHoldByMember(memberId);
+                if (pending) {
+                    seat.releaseHoldByMember(memberId);
+                } else {
+                    seat.releaseBookedSeat();
+                }
             }
+        }
+
+        if (confirmed) {
+            BigDecimal cancelFee = booking.getCancelFee() == null ? BigDecimal.ZERO : booking.getCancelFee();
+            paymentService.refund(bookingId, cancelFee,
+                    reason == null || reason.isBlank() ? "예매 취소" : reason);
+            booking.cancel("MEMBER", cancelFee);
+            return BookingResponse.from(booking);
         }
 
         if (paymentExpired) {

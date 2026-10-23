@@ -33,7 +33,16 @@ export default function PaymentPage() {
   useEffect(() => {
     let active = true;
     fetchPaymentSummary(bookingId)
-      .then((res) => { if (active) setSummary(res.data); })
+      .then((res) => {
+        if (!active) return;
+        setSummary(res.data);
+        setUsePoints(Number(res.data.appliedPoints || 0) > 0);
+        // 서버가 내려준 결제 마감 시각 기준으로 남은 시간을 맞춘다. (목업은 값이 없어 기본값 유지)
+        if (res.data.paymentDueAt) {
+          const left = Math.floor((new Date(res.data.paymentDueAt).getTime() - Date.now()) / 1000);
+          setRemaining(Math.max(0, left));
+        }
+      })
       .catch(() => { if (active) setError('예매 정보를 불러오지 못했습니다.'); });
     return () => { active = false; };
   }, [bookingId]);
@@ -60,7 +69,7 @@ export default function PaymentPage() {
     setSubmitting(true);
     setError('');
     try {
-      const { data: payment } = await createPayment({ bookingId: Number(bookingId), paymentMethod: method }, finalAmount);
+      const { data: payment } = await createPayment({ bookingId: Number(bookingId), paymentMethod: method, usePoints }, finalAmount);
       const snapshot = { ...summary, finalAmount: Number(payment.amount), paymentMethod: method, paymentId: payment.paymentId, orderId: payment.orderId, isMock: USE_MOCK };
       sessionStorage.setItem(`ticketon-payment-${payment.paymentId}`, JSON.stringify(snapshot));
 
@@ -70,6 +79,16 @@ export default function PaymentPage() {
           amount: payment.amount,
         });
         if (confirmed.status !== 'PAID') throw new Error(confirmed.failReason || '테스트 결제를 완료하지 못했습니다.');
+        navigate(`/payment/result?status=success&paymentId=${payment.paymentId}`, { replace: true });
+        return;
+      }
+
+      if (Number(payment.amount) === 0) {
+        const { data: confirmed } = await confirmPayment(payment.paymentId, {
+          paymentKey: `POINTS-${payment.paymentId}`,
+          amount: 0,
+        });
+        if (confirmed.status !== 'PAID') throw new Error(confirmed.failReason || '포인트 결제를 완료하지 못했습니다.');
         navigate(`/payment/result?status=success&paymentId=${payment.paymentId}`, { replace: true });
         return;
       }

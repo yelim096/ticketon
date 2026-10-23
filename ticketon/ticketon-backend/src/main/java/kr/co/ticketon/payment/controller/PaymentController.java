@@ -16,6 +16,13 @@ public class PaymentController {
 
     private final PaymentService paymentService;
 
+    /** 결제 화면 요약: 공연·일시·좌석·금액. {paymentId} 매핑보다 먼저 선언해 "summary" 가 id 로 해석되지 않게 한다. */
+    @GetMapping("/summary")
+    public ApiResponse<PaymentSummaryResponse> summary(@AuthenticationPrincipal MemberPrincipal principal,
+                                                       @RequestParam Long bookingId) {
+        return ApiResponse.ok(paymentService.getSummary(principal.getMemberId(), bookingId));
+    }
+
     /** 결제 준비: 로그인한 회원의 예매 기준으로 서버가 금액을 계산해 결제 건을 만든다. */
     @PostMapping
     public ApiResponse<PaymentResponse> create(@AuthenticationPrincipal MemberPrincipal principal,
