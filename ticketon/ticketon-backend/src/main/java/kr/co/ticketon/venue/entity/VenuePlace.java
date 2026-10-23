@@ -1,4 +1,3 @@
-
 package kr.co.ticketon.venue.entity;
 
 import jakarta.persistence.Column;

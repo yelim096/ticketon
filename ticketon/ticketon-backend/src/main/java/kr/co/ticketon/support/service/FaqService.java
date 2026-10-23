@@ -10,6 +10,7 @@ import kr.co.ticketon.support.repository.FaqRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Sort;
 
 import java.util.List;
 
@@ -19,16 +20,17 @@ import java.util.List;
 public class FaqService {
     private final FaqRepository faqRepository;
 
-    public List<FaqResponse> getActiveFaqs(){
-        return faqRepository.findByStatusOrderBySortOrderAsc(FaqStatus.ACTIVE)
+    //사용자용
+    public List<FaqResponse> getActiveFaqs() {
+        return faqRepository.findByStatusOrderBySortOrderAscIdAsc(FaqStatus.ACTIVE)
                 .stream()
                 .map(FaqResponse::from)
                 .toList();
     }
 
     //관리자용
-    public List<FaqResponse> getAllFaqs(){
-        return faqRepository.findAll()
+    public List<FaqResponse> getAllFaqs() {
+        return faqRepository.findAll(Sort.by("sortOrder", "id"))
                 .stream()
                 .map(FaqResponse::from)
                 .toList();
@@ -42,10 +44,7 @@ public class FaqService {
 
     @Transactional
     public Long createFaq(FaqRequest request) {
-        System.out.println("FaqService 서비스 createFaq 실행");
-        Faq faq = request.toEntity();
-        Faq saved = faqRepository.save(faq);
-        return saved.getId();
+        return faqRepository.save(request.toEntity()).getId();
     }
 
     @Transactional

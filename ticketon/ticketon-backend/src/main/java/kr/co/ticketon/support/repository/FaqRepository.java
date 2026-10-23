@@ -8,5 +8,5 @@ import java.util.List;
 
 public interface FaqRepository extends JpaRepository<Faq, Long> {
 
-    List<Faq> findByStatusOrderBySortOrderAsc(FaqStatus status);
+    List<Faq> findByStatusOrderBySortOrderAscIdAsc(FaqStatus status);
 }

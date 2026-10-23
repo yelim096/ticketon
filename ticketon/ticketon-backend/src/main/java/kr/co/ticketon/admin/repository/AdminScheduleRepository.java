@@ -2,6 +2,7 @@ package kr.co.ticketon.admin.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Collection;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -87,4 +88,14 @@ public interface AdminScheduleRepository extends JpaRepository<PerformanceSchedu
             @Param("scheduleId") Long scheduleId,
             @Param("cancelledStatus") String cancelledStatus
     );
+
+    /* 여러 회차 + 공연 + 공연장을 한 번에 (예매 목록·상세에서 공연명·공연장 표시용) */
+    @Query("""
+            select s
+            from PerformanceSchedule s
+            join fetch s.performance
+            join fetch s.venue
+            where s.scheduleId in :scheduleIds
+            """)
+    List<PerformanceSchedule> findWithPerformanceByIdIn(@Param("scheduleIds") Collection<Long> scheduleIds);
 }

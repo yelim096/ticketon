@@ -1,4 +1,3 @@
-
 package kr.co.ticketon.venue.repository;
 
 import kr.co.ticketon.venue.entity.VenuePlace;

@@ -7,16 +7,19 @@ import {
   hideFaq,
   showFaq,
 } from '../../services/adminService';
+import './Admin.css';
 
 // 폼의 빈 상태 (등록할 때 사용)
 const EMPTY_FORM = { category: '', question: '', answer: '', sortOrder: 0 };
+
+const ANSWER_MAX = 5000; // 백엔드 FaqRequest.answer @Size(max = 5000) 과 같게
+
 const firstFieldError = (e) => {
   const fields = e.response?.data?.data;
   return fields && typeof fields === 'object' && !Array.isArray(fields)
     ? Object.values(fields)[0]
     : null;
 };
-
 
 export default function FaqManage() {
   const [faqs, setFaqs] = useState([]);          // FAQ 목록
@@ -33,9 +36,8 @@ export default function FaqManage() {
     try {
       setLoading(true);
       setError('');
-      const data = await getAdminFaqs();
-      // 정렬 순서 → id 순으로 정렬
-      setFaqs([...data].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id));
+      // 정렬(순서 → id)은 서버(FaqService.getAllFaqs)에서 해서 내려준다
+      setFaqs(await getAdminFaqs());
     } catch (e) {
       setError('FAQ 목록을 불러오지 못했습니다. ' + errorText(e));
     } finally {
@@ -102,14 +104,14 @@ export default function FaqManage() {
       if (editingId === null) {
         await createFaq(payload);
       } else {
-        await updateFaq(editingId, payload); 
+        await updateFaq(editingId, payload);
       }
       setSaving(false);
       setIsFormOpen(false);
       await loadFaqs(); // 저장 후 목록 새로고침
-     } catch (e) {
+    } catch (e) {
       alert('저장에 실패했습니다. ' + (firstFieldError(e) ?? errorText(e)));
-     } finally {
+    } finally {
       setSaving(false);
     }
   };
@@ -138,57 +140,67 @@ export default function FaqManage() {
   // ===== 화면 =====
   return (
     <section className="admin-page">
+      <p className="admin-breadcrumb">관리자 › 고객센터 › FAQ 관리</p>
       <div className="admin-page-header">
         <h1>FAQ 관리</h1>
-        <button type="button" className="admin-btn admin-btn-primary" onClick={openCreateForm}>
+        <button type="button" className="admin-btn admin-btn-primary admin-btn-lg" onClick={openCreateForm}>
           + FAQ 등록
         </button>
       </div>
 
-      {loading && <p className="admin-message">불러오는 중...</p>}
-      {error && <p className="admin-message admin-error">{error}</p>}
+      <div className="admin-card">
+        <div className="admin-card-header">
+          <h2 className="admin-card-title">총 {faqs.length}건</h2>
+          <span className="admin-card-hint">순서가 작을수록 사용자 화면 위쪽에 표시됩니다</span>
+        </div>
 
-      {!loading && !error && (
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th style={{ width: '4rem' }}>순서</th>
-              <th style={{ width: '7rem' }}>카테고리</th>
-              <th>질문</th>
-              <th style={{ width: '5rem' }}>상태</th>
-              <th style={{ width: '9rem' }}>관리</th>
-            </tr>
-          </thead>
-          <tbody>
-            {faqs.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="admin-empty">등록된 FAQ가 없습니다.</td>
-              </tr>
-            ) : (
-              faqs.map((faq) => (
-                <tr key={faq.id} className={faq.status === 'HIDDEN' ? 'is-hidden' : ''}>
-                  <td className="text-center">{faq.sortOrder}</td>
-                  <td className="text-center">{faq.category}</td>
-                  <td>{faq.question}</td>
-                  <td className="text-center">
-                    <span className={`admin-badge ${faq.status === 'ACTIVE' ? 'badge-active' : 'badge-hidden'}`}>
-                      {faq.status === 'ACTIVE' ? '노출' : '숨김'}
-                    </span>
-                  </td>
-                  <td className="text-center">
-                    <button type="button" className="admin-btn" onClick={() => openEditForm(faq)}>
-                      수정
-                    </button>
-                    <button type="button" className="admin-btn" onClick={() => handleToggleStatus(faq)}>
-                      {faq.status === 'ACTIVE' ? '숨김' : '노출'}
-                    </button>
-                  </td>
+        {loading && <p className="admin-empty">불러오는 중...</p>}
+        {error && <p className="admin-empty admin-error">{error}</p>}
+
+        {!loading && !error && (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th className="text-center" style={{ width: '4rem' }}>순서</th>
+                  <th style={{ width: '8rem' }}>카테고리</th>
+                  <th>질문</th>
+                  <th className="text-center" style={{ width: '5rem' }}>상태</th>
+                  <th className="text-center" style={{ width: '9rem' }}>관리</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      )}
+              </thead>
+              <tbody>
+                {faqs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="admin-empty">등록된 FAQ가 없습니다.</td>
+                  </tr>
+                ) : (
+                  faqs.map((faq) => (
+                    <tr key={faq.id} className={faq.status === 'HIDDEN' ? 'is-hidden' : ''}>
+                      <td className="text-center">{faq.sortOrder}</td>
+                      <td>{faq.category}</td>
+                      <td>{faq.question}</td>
+                      <td className="text-center">
+                        <span className={`admin-badge ${faq.status === 'ACTIVE' ? 'badge-active' : 'badge-hidden'}`}>
+                          {faq.status === 'ACTIVE' ? '노출' : '숨김'}
+                        </span>
+                      </td>
+                      <td className="text-center nowrap">
+                        <button type="button" className="admin-btn" onClick={() => openEditForm(faq)}>
+                          수정
+                        </button>
+                        <button type="button" className="admin-btn" onClick={() => handleToggleStatus(faq)}>
+                          {faq.status === 'ACTIVE' ? '숨김' : '노출'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       {/* 등록·수정 폼 (모달) */}
       {isFormOpen && (
@@ -198,16 +210,29 @@ export default function FaqManage() {
             <h2>{editingId === null ? 'FAQ 등록' : 'FAQ 수정'}</h2>
 
             <form onSubmit={handleSubmit} className="admin-form">
-              <label>
-                카테고리
-                <input
-                  name="category"
-                  value={form.category}
-                  onChange={handleChange}
-                  maxLength={50}
-                  placeholder="예: 예매, 결제, 회원"
-                />
-              </label>
+              <div className="admin-form-row">
+                <label>
+                  카테고리
+                  <input
+                    name="category"
+                    value={form.category}
+                    onChange={handleChange}
+                    maxLength={50}
+                    placeholder="예: 예매, 결제, 회원"
+                  />
+                </label>
+
+                <label>
+                  정렬 순서
+                  <input
+                    type="number"
+                    name="sortOrder"
+                    value={form.sortOrder}
+                    onChange={handleChange}
+                    min={0}
+                  />
+                </label>
+              </div>
 
               <label>
                 질문
@@ -225,19 +250,12 @@ export default function FaqManage() {
                   name="answer"
                   value={form.answer}
                   onChange={handleChange}
-                  rows={6}
+                  rows={7}
+                  maxLength={ANSWER_MAX}
                 />
-              </label>
-
-              <label>
-                정렬 순서 (작을수록 위에 표시)
-                <input
-                  type="number"
-                  name="sortOrder"
-                  value={form.sortOrder}
-                  onChange={handleChange}
-                  min={0}
-                />
+                <span className="admin-form-help">
+                  {form.answer.length.toLocaleString()} / {ANSWER_MAX.toLocaleString()}자
+                </span>
               </label>
 
               <div className="admin-form-actions">
