@@ -69,6 +69,7 @@ public enum ErrorCode {
     INVALID_SCHEDULE_TIME(HttpStatus.BAD_REQUEST),       // 시작·종료·예매 시간 순서 오류
     SCHEDULE_TIME_OVERLAP(HttpStatus.CONFLICT),          // 같은 공연장에 시간이 겹치는 회차
     SCHEDULE_ALREADY_CANCELLED(HttpStatus.CONFLICT),     // 이미 취소된 회차
+    SCHEDULE_HAS_RESERVATIONS(HttpStatus.CONFLICT),     // 예매·선점이 있어 수정·취소 불가
     // 고객센터
     FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
@@ -85,8 +86,10 @@ public enum ErrorCode {
     // 티켓
     TICKET_NOT_FOUND(HttpStatus.NOT_FOUND),
     TICKET_NOT_USABLE(HttpStatus.CONFLICT),
-    TICKET_ALREADY_USED(HttpStatus.CONFLICT);
+    TICKET_ALREADY_USED(HttpStatus.CONFLICT),
 
+    // 예매 (관리자)
+    BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND);
 
     private final HttpStatus status;
 

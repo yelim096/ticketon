@@ -1,50 +1,52 @@
 package kr.co.ticketon.admin.repository;
 
+import java.time.LocalDate;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import kr.co.ticketon.admin.dto.AdminPerformanceListResponse;
 import kr.co.ticketon.performance.entity.Performance;
 
 /*
  * 관리자 전용 공연 조회 Repository.
- * 최현이 님의 PerformanceRepository와 별개로, 관리자 화면에 필요한 쿼리만 둔다.
+ * 최현이 님의 PerformanceRepository는 건드리지 않고, 관리자 검색만 둔다.
+ * - 장르·상태·공연명: 빈 문자열("")이면 조건 무시
+ * - 기간(from~to): null이면 조건 무시. 공연 기간이 검색 기간과 하루라도 겹치면 포함
+ *   겹침 조건: 공연 종료일 >= from  AND  공연 시작일 <= to
  */
 public interface AdminPerformanceRepository extends JpaRepository<Performance, String> {
 
-    /*
-     * 공연 목록 + 공연장명 + 회차 수를 한 번의 쿼리로 가져온다.
-     * DTO로 바로 받기 때문에 venue, images LAZY 로딩으로 인한 N+1이 생기지 않는다.
-     */
-    @Query(value = """
-            select new kr.co.ticketon.admin.dto.AdminPerformanceListResponse(
-                p.performanceId,
-                p.prfnm,
-                v.fcltynm,
-                p.prfpdfrom,
-                p.prfpdto,
-                p.prfState,
-                p.genrenm,
-                (select count(s) from PerformanceSchedule s where s.performance = p)
-            )
-            from Performance p
-            left join p.venue v
-            where (:keyword is null or p.prfnm like concat('%', :keyword, '%'))
-              and (:state is null or p.prfState = :state)
-            order by p.prfpdfrom desc, p.performanceId
-            """,
+    @EntityGraph(attributePaths = "venue")   // 공연장 이름을 같이 가져와 N+1 방지
+    @Query(
+            value = """
+                    select p
+                    from Performance p
+                    where (:genre = '' or p.genrenm = :genre)
+                      and (:state = '' or p.prfState = :state)
+                      and (:keyword = '' or p.prfnm like concat('%', :keyword, '%'))
+                      and (:from is null or p.prfpdto >= :from)
+                      and (:to is null or p.prfpdfrom <= :to)
+                    """,
             countQuery = """
-            select count(p)
-            from Performance p
-            where (:keyword is null or p.prfnm like concat('%', :keyword, '%'))
-              and (:state is null or p.prfState = :state)
-            """)
-    Page<AdminPerformanceListResponse> search(
-            @Param("keyword") String keyword,
+                    select count(p)
+                    from Performance p
+                    where (:genre = '' or p.genrenm = :genre)
+                      and (:state = '' or p.prfState = :state)
+                      and (:keyword = '' or p.prfnm like concat('%', :keyword, '%'))
+                      and (:from is null or p.prfpdto >= :from)
+                      and (:to is null or p.prfpdfrom <= :to)
+                    """
+    )
+    Page<Performance> search(
+            @Param("genre") String genre,
             @Param("state") String state,
+            @Param("keyword") String keyword,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
             Pageable pageable
     );
 }

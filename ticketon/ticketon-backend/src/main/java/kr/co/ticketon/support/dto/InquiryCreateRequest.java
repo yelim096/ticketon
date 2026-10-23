@@ -10,6 +10,7 @@ public record InquiryCreateRequest(
         String title,
 
         @NotBlank(message = "문의 내용을 입력해 주세요.")
+        @Size(max = 5000, message = "문의 내용은 5000자 이하로 입력해 주세요.")
         String content
 ) {
 }

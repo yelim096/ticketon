@@ -7,9 +7,8 @@ import kr.co.ticketon.schedule.entity.PerformanceSchedule;
 /*
  * 관리자 회차 목록/상세 응답.
  * totalSeats: 이 회차에 생성된 좌석 수
- * availableSeats: 아직 예매·선점되지 않은 좌석 수
+ * availableSeats: 지금 선점·예매 가능한 좌석 수
  */
-//TODO(좌석 연동): totalSeats(전체 좌석 수), availableSeats(남은 좌석 수) 추가
 public record AdminScheduleResponse(
         Long scheduleId,
         String performanceId,
@@ -18,10 +17,13 @@ public record AdminScheduleResponse(
         LocalDateTime endAt,
         LocalDateTime bookingOpenAt,
         LocalDateTime bookingCloseAt,
-        String status
+        String status,
+        long totalSeats,
+        long availableSeats
 ) {
 
-    public static AdminScheduleResponse from(PerformanceSchedule schedule) {
+    /* seatCount가 null이면 좌석이 없는 회차 (좌석 연동 전에 등록된 회차 등) → 0 */
+    public static AdminScheduleResponse from(PerformanceSchedule schedule, AdminScheduleSeatCount seatCount) {
         return new AdminScheduleResponse(
                 schedule.getScheduleId(),
                 // LAZY 연관이지만 ID만 꺼내므로 추가 쿼리가 나가지 않는다
@@ -31,7 +33,9 @@ public record AdminScheduleResponse(
                 schedule.getEndAt(),
                 schedule.getBookingOpenAt(),
                 schedule.getBookingCloseAt(),
-                schedule.getStatus()
+                schedule.getStatus(),
+                seatCount != null ? seatCount.totalSeats() : 0L,
+                seatCount != null ? seatCount.availableSeats() : 0L
         );
     }
 }

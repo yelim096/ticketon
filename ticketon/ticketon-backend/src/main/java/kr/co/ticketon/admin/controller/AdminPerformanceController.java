@@ -8,6 +8,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+
 @RestController
 @RequestMapping("/api/admin/performances")
 @RequiredArgsConstructor
@@ -18,10 +23,15 @@ public class AdminPerformanceController {
     @GetMapping
     public ApiResponse<PagedModel<AdminPerformanceResponse>> getPerformances(
             @RequestParam(defaultValue = "") String genre,
+            @RequestParam(defaultValue = "") String state,
             @RequestParam(defaultValue = "") String q,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ApiResponse.ok(new PagedModel<>(adminPerformanceService.getPerformances(genre, q, page, size)));
+            // 기간: 2026-11-01 형식, 없으면 조건 무시
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return ApiResponse.ok(new PagedModel<>(
+                adminPerformanceService.getPerformances(genre, state, q, from, to, page, size)));
     }
 
     // 공연 상세

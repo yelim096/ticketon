@@ -1,6 +1,9 @@
 package kr.co.ticketon.admin.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+
 import kr.co.ticketon.global.response.ApiResponse;
 import kr.co.ticketon.support.dto.AdminInquiryResponse;
 import kr.co.ticketon.support.dto.InquiryAnswerRequest;
@@ -21,8 +24,8 @@ public class AdminInquiryController {
     @GetMapping
     public ApiResponse<PagedModel<AdminInquiryResponse>> getInquiries(
             @RequestParam(required = false) InquiryStatus status,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ApiResponse.ok(new PagedModel<>(inquiryService.getInquiries(status, page, size)));
     }
 

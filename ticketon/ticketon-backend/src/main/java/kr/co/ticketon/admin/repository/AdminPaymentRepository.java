@@ -1,0 +1,51 @@
+package kr.co.ticketon.admin.repository;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Collection;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import kr.co.ticketon.payment.entity.Payment;
+import kr.co.ticketon.payment.entity.PaymentStatus;
+import kr.co.ticketon.admin.dto.AdminPaymentRow;
+
+/*
+ * 관리자 전용 결제 조회 Repository.
+ */
+public interface AdminPaymentRepository extends JpaRepository<Payment, Long> {
+
+    /* 기간 안에 결제 완료된 금액 합계 (결제가 없으면 0) */
+    @Query("""
+            select coalesce(sum(p.amount), 0)
+            from Payment p
+            where p.status in :statuses
+              and p.paidAt >= :from
+              and p.paidAt < :to
+            """)
+    BigDecimal sumPaidAmountBetween(
+            @Param("statuses") List<PaymentStatus> statuses,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
+
+    /* 기간 안에 결제된 건의 결제 시각·금액 목록 (일별 합계는 서비스에서 묶음) */
+    @Query("""
+            select new kr.co.ticketon.admin.dto.AdminPaymentRow(p.paidAt, p.amount)
+            from Payment p
+            where p.status in :statuses
+              and p.paidAt >= :from
+              and p.paidAt < :to
+            """)
+    List<AdminPaymentRow> findPaidBetween(
+            @Param("statuses") List<PaymentStatus> statuses,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
+
+    /* 여러 예매의 결제 목록 (id 오름차순 → 같은 예매에 결제가 여러 건이면 마지막 것이 최신) */
+    List<Payment> findByBookingIdInOrderByIdAsc(Collection<Long> bookingIds);
+}

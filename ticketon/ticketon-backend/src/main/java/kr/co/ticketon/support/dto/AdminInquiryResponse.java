@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 public record AdminInquiryResponse(
         Long id,
         Long memberId,
+        String loginId,
         String nickname,
         String email,
         String title,
@@ -22,6 +23,7 @@ public record AdminInquiryResponse(
         return new AdminInquiryResponse(
                 inquiry.getId(),
                 inquiry.getMember().getId(),
+                inquiry.getMember().getLoginId(),
                 inquiry.getMember().getNickname(),
                 inquiry.getMember().getEmail(),
                 inquiry.getTitle(),

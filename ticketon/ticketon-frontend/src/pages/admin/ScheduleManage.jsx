@@ -8,6 +8,7 @@ import {
   updateSchedule,
   cancelSchedule,
 } from '../../services/adminService';
+import './Admin.css';
 
 // 폼의 빈 상태 (등록할 때 사용)
 const EMPTY_FORM = { startAt: '', endAt: '', bookingOpenAt: '', bookingCloseAt: '' };
@@ -26,6 +27,14 @@ const firstFieldError = (e) => {
   return fields && typeof fields === 'object' && !Array.isArray(fields)
     ? Object.values(fields)[0]
     : null;
+};
+
+// 좌석 수 표시: 좌석이 아직 없으면(좌석 생성 전) '좌석 없음', 있으면 '남은 / 전체'
+const formatSeats = (schedule) => {
+  const total = schedule.totalSeats ?? 0;
+  const available = schedule.availableSeats ?? 0;
+  if (total === 0) return '좌석 없음';
+  return `${available.toLocaleString()} / ${total.toLocaleString()}`;
 };
 
 export default function ScheduleManage() {
@@ -121,7 +130,7 @@ export default function ScheduleManage() {
       setIsFormOpen(false);
       await loadAll();
     } catch (e) {
-      // 시간 순서·겹침 등은 서버가 이유를 message에 담아 준다
+      // 시간 순서·겹침·예매 존재 등은 서버가 이유를 message에 담아 준다
       alert('저장에 실패했습니다. ' + (firstFieldError(e) ?? errorText(e)));
     } finally {
       setSaving(false);
@@ -140,6 +149,7 @@ export default function ScheduleManage() {
       await cancelSchedule(schedule.scheduleId);
       await loadAll();
     } catch (e) {
+      // 예매·선점된 좌석이 있으면 서버가 SCHEDULE_HAS_RESERVATIONS 메시지를 준다
       alert('취소에 실패했습니다. ' + errorText(e));
     } finally {
       setSaving(false);
@@ -159,130 +169,151 @@ export default function ScheduleManage() {
         <h1>회차 관리</h1>
         <button
           type="button"
-          className="admin-btn admin-btn-primary"
+          className="admin-btn admin-btn-primary admin-btn-lg"
           onClick={openCreateForm}
           disabled={!hasVenue || saving}
         >
-          + 회차 등록
+          + 회차 추가
         </button>
       </div>
 
       {/* 공연 정보 */}
       {performance && (
-        <div className="admin-summary">
-          <h2>{performance.title}</h2>
-          <p>
-            {performance.performanceId} · 공연장: {performance.venueName ?? '-'} · 기간:{' '}
-            {performance.startDate ?? '?'} ~ {performance.endDate ?? '?'}
-          </p>
-          {!hasVenue && (
-            <p className="admin-message admin-error">
-              공연장 정보가 없는 공연이라 회차를 등록할 수 없습니다.
+        <div className="admin-card">
+          <div className="admin-card-body">
+            <h2 className="admin-card-title">{performance.title}</h2>
+            <p className="admin-card-hint">
+              {performance.performanceId} · 공연장: {performance.venueName ?? '-'} · 기간:{' '}
+              {performance.startDate ?? '?'} ~ {performance.endDate ?? '?'}
             </p>
-          )}
+            {!hasVenue && (
+              <p className="admin-message admin-error">
+                공연장 정보가 없는 공연이라 회차를 등록할 수 없습니다.
+              </p>
+            )}
+          </div>
         </div>
       )}
 
-      {loading && <p className="admin-message">불러오는 중...</p>}
-      {error && <p className="admin-message admin-error">{error}</p>}
+      {/* 회차 목록 */}
+      <div className="admin-card">
+        <div className="admin-card-header">
+          <h2 className="admin-card-title">회차 목록 · {schedules.length}건</h2>
+          <span className="admin-card-hint">취소한 회차는 흐리게 표시됩니다</span>
+        </div>
 
-      {!loading && !error && (
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>번호</th>
-              <th>공연 시작</th>
-              <th>공연 종료</th>
-              <th>예매 오픈</th>
-              <th>예매 마감</th>
-              <th>상태</th>
-              <th>관리</th>
-            </tr>
-          </thead>
-          <tbody>
-            {schedules.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="admin-empty">등록된 회차가 없습니다.</td>
-              </tr>
-            ) : (
-              schedules.map((s) => {
-                const cancelled = s.status === 'CANCELLED';
-                return (
-                  <tr key={s.scheduleId} className={cancelled ? 'is-hidden' : ''}>
-                    <td className="text-center">{s.scheduleId}</td>
-                    <td>{formatDateTime(s.startAt)}</td>
-                    <td>{formatDateTime(s.endAt)}</td>
-                    <td>{formatDateTime(s.bookingOpenAt)}</td>
-                    <td>{formatDateTime(s.bookingCloseAt)}</td>
-                    <td className="text-center">{STATUS_LABEL[s.status] ?? s.status}</td>
-                    <td className="text-center">
-                      {cancelled ? (
-                        '-'
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            className="admin-btn"
-                            onClick={() => openEditForm(s)}
-                            disabled={saving}
-                          >
-                            수정
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-btn"
-                            onClick={() => handleCancel(s)}
-                            disabled={saving}
-                          >
-                            취소
-                          </button>
-                        </>
-                      )}
-                    </td>
+        {loading && <p className="admin-empty">불러오는 중...</p>}
+        {error && <p className="admin-empty admin-error">{error}</p>}
+
+        {!loading && !error && (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>회차 ID</th>
+                  <th>공연 시작</th>
+                  <th>공연 종료</th>
+                  <th>예매 오픈</th>
+                  <th>예매 마감</th>
+                  <th className="text-center">잔여 / 전체</th>
+                  <th className="text-center">상태</th>
+                  <th className="text-center">관리</th>
+                </tr>
+              </thead>
+              <tbody>
+                {schedules.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="admin-empty">등록된 회차가 없습니다.</td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      )}
+                ) : (
+                  schedules.map((s) => {
+                    const cancelled = s.status === 'CANCELLED';
+                    return (
+                      <tr key={s.scheduleId} className={cancelled ? 'is-hidden' : ''}>
+                        <td>{s.scheduleId}</td>
+                        <td className="nowrap">{formatDateTime(s.startAt)}</td>
+                        <td className="nowrap">{formatDateTime(s.endAt)}</td>
+                        <td className="nowrap">{formatDateTime(s.bookingOpenAt)}</td>
+                        <td className="nowrap">{formatDateTime(s.bookingCloseAt)}</td>
+                        <td className="text-center nowrap">{formatSeats(s)}</td>
+                        <td className="text-center">
+                          <span className={`status-badge status-${s.status.toLowerCase()}`}>
+                            {STATUS_LABEL[s.status] ?? s.status}
+                          </span>
+                        </td>
+                        <td className="text-center nowrap">
+                          {cancelled ? (
+                            '-'
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="admin-btn"
+                                onClick={() => openEditForm(s)}
+                                disabled={saving}
+                              >
+                                수정
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-btn"
+                                onClick={() => handleCancel(s)}
+                                disabled={saving}
+                              >
+                                취소
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       {/* 등록·수정 폼 (모달) */}
       {isFormOpen && (
         <div className="admin-modal-backdrop" onClick={closeForm}>
           <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{editingId === null ? '회차 등록' : '회차 수정'}</h2>
+            <h2>{editingId === null ? '회차 추가' : '회차 수정'}</h2>
 
             <form onSubmit={handleSubmit} className="admin-form">
-              <label>
-                공연 시작
-                <input type="datetime-local" name="startAt" value={form.startAt} onChange={handleChange} />
-              </label>
+              <div className="admin-form-row">
+                <label>
+                  공연 시작
+                  <input type="datetime-local" name="startAt" value={form.startAt} onChange={handleChange} />
+                </label>
+                <label>
+                  공연 종료
+                  <input type="datetime-local" name="endAt" value={form.endAt} onChange={handleChange} />
+                </label>
+              </div>
 
-              <label>
-                공연 종료
-                <input type="datetime-local" name="endAt" value={form.endAt} onChange={handleChange} />
-              </label>
-
-              <label>
-                예매 오픈
-                <input
-                  type="datetime-local"
-                  name="bookingOpenAt"
-                  value={form.bookingOpenAt}
-                  onChange={handleChange}
-                />
-              </label>
-
-              <label>
-                예매 마감 (공연 시작 이전)
-                <input
-                  type="datetime-local"
-                  name="bookingCloseAt"
-                  value={form.bookingCloseAt}
-                  onChange={handleChange}
-                />
-              </label>
+              <div className="admin-form-row">
+                <label>
+                  예매 오픈
+                  <input
+                    type="datetime-local"
+                    name="bookingOpenAt"
+                    value={form.bookingOpenAt}
+                    onChange={handleChange}
+                  />
+                </label>
+                <label>
+                  예매 마감
+                  <input
+                    type="datetime-local"
+                    name="bookingCloseAt"
+                    value={form.bookingCloseAt}
+                    onChange={handleChange}
+                  />
+                </label>
+              </div>
+              <p className="admin-form-help">예매 마감은 공연 시작 이전이어야 합니다.</p>
 
               <div className="admin-form-actions">
                 <button type="button" className="admin-btn" onClick={closeForm} disabled={saving}>

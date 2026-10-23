@@ -50,12 +50,16 @@ export const getDashboard = async () => {
 };
 
 // ===== 공연 관리 =====
-// 공연 목록 
-export const getAdminPerformances = async ({ genre = '', q = '', page = 0, size = 10 } = {}) => {
-  const { data } = await api.get('/admin/performances', { params: { genre, q, page, size } });
+// 공연 목록 (장르·상태·공연명·기간 검색)
+
+export const getAdminPerformances = async ({ genre = '', state = '', q = '', from = '', to = '', page = 0, size = 10 } = {}) => {
+  const params = { genre, state, q, page, size };
+  // 날짜는 고른 경우에만 보낸다 (빈 문자열을 보내면 서버에서 날짜 변환 오류)
+  if (from) params.from = from;
+  if (to) params.to = to;
+  const { data } = await api.get('/admin/performances', { params });
   return data.data; // { content: [...], page: { ... } }
 };
-
 // 공연 상세 
 export const getAdminPerformance = async (id) => {
   const { data } = await api.get(`/admin/performances/${id}`);
@@ -84,5 +88,23 @@ export const updateSchedule = async (scheduleId, schedule) => {
 // 회차 취소
 export const cancelSchedule = async (scheduleId) => {
   const { data } = await api.patch(`/admin/schedules/${scheduleId}/cancel`);
+  return data.data;
+};
+
+// ===== 예매 관리 =====
+// 예매 목록 (기간·예매 상태·결제 상태·검색어). 값이 비어 있는 조건은 보내지 않는다
+export const getAdminBookings = async ({ from = '', to = '', status = '', paymentStatus = '', q = '', page = 0, size = 10 } = {}) => {
+  const params = { q, page, size };
+  if (from) params.from = from;
+  if (to) params.to = to;
+  if (status) params.status = status;
+  if (paymentStatus) params.paymentStatus = paymentStatus;
+  const { data } = await api.get('/admin/bookings', { params });
+  return data.data; // { content: [...], page: { ... } }
+};
+
+// 예매 상세
+export const getAdminBooking = async (bookingId) => {
+  const { data } = await api.get(`/admin/bookings/${bookingId}`);
   return data.data;
 };
