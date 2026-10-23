@@ -127,9 +127,19 @@ public class VerificationService {
      */
     @Transactional
     public VerificationDto send(Purpose purpose, VerificationDto request) {
+        return send(purpose, request, null);
+    }
+
+    /**
+     * 인증번호 발송 (비밀번호 찾기에서 아이디를 함께 받는 경우).
+     *
+     * @param loginId 비밀번호 찾기의 아이디 (없으면 null) — 그 아이디에 등록된 이메일·휴대폰인지 확인한다
+     */
+    @Transactional
+    public VerificationDto send(Purpose purpose, VerificationDto request, String loginId) {
         VerificationType type = request.getVerificationType();
         String target = normalizeTarget(type, request.getVerificationTarget());
-        validatePurpose(purpose, type, target);
+        validatePurpose(purpose, type, target, loginId);
 
         LocalDateTime now = LocalDateTime.now();
         String code = RandomUtil.numericCode(CODE_LENGTH);
@@ -205,6 +215,16 @@ public class VerificationService {
      */
     @Transactional
     public void consumeVerified(VerificationType type, String normalizedTarget) {
+        requireVerified(type, normalizedTarget);
+        verificationRepository.deleteAllByTypeAndTarget(type, normalizedTarget);
+    }
+
+    /**
+     * 인증을 마쳤는지(verifiedValidity 이내)만 확인한다. 행은 지우지 않으므로 이후 consumeVerified 로 사용 처리한다.
+     * (비밀번호 찾기에서 "현재 비밀번호와 같음"을 알려 줄 때, 인증한 사람에게만 알려 주고 다시 인증하지 않게 하려고 사용)
+     */
+    @Transactional
+    public void requireVerified(VerificationType type, String normalizedTarget) {
         LocalDateTime now = LocalDateTime.now();
         boolean verified = verificationRepository
                 .findTopByVerificationTypeAndVerificationTargetOrderByIdDesc(type, normalizedTarget)
@@ -216,7 +236,6 @@ public class VerificationService {
                     ? ErrorCode.EMAIL_VERIFICATION_REQUIRED
                     : ErrorCode.PHONE_VERIFICATION_REQUIRED);
         }
-        verificationRepository.deleteAllByTypeAndTarget(type, normalizedTarget);
     }
 
     /** 매일 04:00 만료 후 하루 지난 인증 행 정리 */
@@ -242,7 +261,7 @@ public class VerificationService {
         return phone;
     }
 
-    private void validatePurpose(Purpose purpose, VerificationType type, String target) {
+    private void validatePurpose(Purpose purpose, VerificationType type, String target, String loginId) {
         if (!purpose.supports(type)) {
             throw new BusinessException(ErrorCode.VERIFICATION_PURPOSE_MISMATCH);
         }
@@ -251,12 +270,37 @@ public class VerificationService {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
         if (purpose == Purpose.PASSWORD_RESET) {
+            if (loginId != null && !loginId.isBlank()) {
+                validateResetTarget(NormalizeUtil.loginId(loginId), type, target);
+                return;
+            }
             boolean activeMember = type == VerificationType.EMAIL
                     ? memberRepository.findByEmail(target).map(Member::isActive).orElse(false)
                     : memberRepository.existsByPhoneAndStatus(target, MemberStatus.ACTIVE);
             if (!activeMember) {
-                throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
+                throw new BusinessException(ErrorCode.RESET_INFO_MISMATCH);
             }
+        }
+    }
+
+    /**
+     * 비밀번호 찾기: 아이디에 등록된 이메일·휴대폰과 입력값이 같은지 확인하고, 다르면 상황에 맞게 안내한다.
+     * - 이메일을 골랐는데 그 아이디에 이메일이 없음(휴대폰으로 가입) → RESET_USE_PHONE
+     * - 휴대폰을 골랐는데 그 아이디에 휴대폰이 없음(이메일로 가입)   → RESET_USE_EMAIL
+     * - 아이디가 없거나, 등록된 값과 다름                           → RESET_INFO_MISMATCH
+     */
+    private void validateResetTarget(String loginId, VerificationType type, String target) {
+        Member member = memberRepository.findByLoginId(loginId)
+                .filter(Member::isActive)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESET_INFO_MISMATCH));
+        String registered = type == VerificationType.EMAIL ? member.getEmail() : member.getPhone();
+        if (registered == null) {
+            throw new BusinessException(type == VerificationType.EMAIL
+                    ? ErrorCode.RESET_USE_PHONE
+                    : ErrorCode.RESET_USE_EMAIL);
+        }
+        if (!registered.equals(target)) {
+            throw new BusinessException(ErrorCode.RESET_INFO_MISMATCH);
         }
     }
 

@@ -123,11 +123,12 @@ export async function logout() {
 purpose: "signup" | "password-reset" | "phone-change"   (password-reset 은 EMAIL·SMS 모두 가능)
 type   : "EMAIL" | "SMS"
 */
-export async function sendCode(purpose, type, target) {
+// params: 쿼리 파라미터 (비밀번호 찾기는 { id: 아이디 } 를 함께 보내 아이디에 등록된 정보인지 확인)
+export async function sendCode(purpose, type, target, params) {
     const { data } = await api.post(`/auth/verifications/${purpose}`, {
         verificationType: type,
         verificationTarget: target,
-    });
+    }, params ? { params } : undefined);
     return data.data; // { expiresAt, resendCount, ... }
 }
 
@@ -145,6 +146,26 @@ export const errorText = (e) =>
     (e.response ? `요청을 처리하지 못했습니다. (HTTP ${e.response.status})` : null) ||
     (!e.isAxiosError && e.message) ||
     "서버 연결을 확인해주세요.";
+
+/*
+안내 메시지 종류 — <Message text={...} /> 에 문자열을 넘기면 오류(빨강), 아래 함수로 감싸면 다른 색으로 표시
+  notice.info("인증번호를 보냈습니다.")      → 회색 안내
+  notice.success("사용할 수 있는 아이디입니다.") → 초록 완료
+*/
+export const notice = {
+    info: (text) => ({ text, tone: "info" }),
+    success: (text) => ({ text, tone: "success" }),
+};
+
+// 인증번호를 보내기 전에 이메일·휴대폰 형식을 확인하고, 틀리면 칸에 맞는 안내 문구를 돌려준다 (맞으면 "")
+export function contactFormatError(type, value) {
+    if (type === "EMAIL") {
+        return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((value ?? "").trim())
+            ? "" : "이메일 주소를 정확히 입력해주세요. (예: name@example.com)";
+    }
+    return /^01[0-9]{8,9}$/.test((value ?? "").replace(/\D/g, ""))
+        ? "" : "휴대폰 번호를 정확히 입력해주세요. (예: 010-1234-5678)";
+}
 
 /* 입력값 규칙 (백엔드 검증과 같음) — input 의 pattern 속성에 사용 */
 // 아이디: 영문으로 시작, 영문·숫자·밑줄(_) 4~20자 (서버에서 소문자로 저장)
