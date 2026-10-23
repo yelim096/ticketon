@@ -21,7 +21,7 @@ public class PerformanceImage {
     private String performanceId;
 
     @Column(name = "image_type", nullable = false, length = 20)
-    private String imageType; // "POSTER", "INTRO" 등
+    private String imageType;
 
     @Column(name = "image_url", nullable = false, length = 1000)
     private String imageUrl;
@@ -30,10 +30,33 @@ public class PerformanceImage {
     private Integer displayOrder;
 
     @Builder
-    public PerformanceImage(String performanceId, String imageType, String imageUrl, Integer displayOrder) {
+    public PerformanceImage(
+            String performanceId,
+            String imageType,
+            String imageUrl,
+            Integer displayOrder
+    ) {
         this.performanceId = performanceId;
         this.imageType = imageType;
         this.imageUrl = imageUrl;
         this.displayOrder = displayOrder != null ? displayOrder : 1;
+    }
+
+    /**
+     * 기존 이미지 URL 갱신
+     */
+    public void updateImageUrl(String imageUrl) {
+        if (imageUrl != null && !imageUrl.isBlank()) {
+            this.imageUrl = imageUrl;
+        }
+    }
+
+    /**
+     * 이미지 표시 순서 갱신
+     */
+    public void updateDisplayOrder(Integer displayOrder) {
+        if (displayOrder != null) {
+            this.displayOrder = displayOrder;
+        }
     }
 }
