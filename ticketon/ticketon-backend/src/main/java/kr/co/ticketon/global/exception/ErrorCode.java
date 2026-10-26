@@ -47,6 +47,9 @@ public enum ErrorCode {
     MEMBER_ALREADY_WITHDRAWN(HttpStatus.BAD_REQUEST),
     INVALID_MEMBER_STATUS(HttpStatus.BAD_REQUEST),   // 관리자 수정에서 허용하지 않는 상태(WITHDRAWN 등)
     PREFERENCE_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST),
+    RESET_INFO_MISMATCH(HttpStatus.BAD_REQUEST),     // 비밀번호 찾기: 아이디와 이메일·휴대폰이 맞지 않음
+    RESET_USE_PHONE(HttpStatus.BAD_REQUEST),         // 비밀번호 찾기: 이메일이 없는 아이디 → 휴대폰 인증 안내
+    RESET_USE_EMAIL(HttpStatus.BAD_REQUEST),         // 비밀번호 찾기: 휴대폰이 없는 아이디 → 이메일 인증 안내
 
     // 이메일·문자 인증
     INVALID_VERIFICATION_TARGET(HttpStatus.BAD_REQUEST),
@@ -89,7 +92,9 @@ public enum ErrorCode {
     TICKET_ALREADY_USED(HttpStatus.CONFLICT),
 
     // 예매 (관리자)
-    BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND);
+    BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND),
+
+    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND);
 
     private final HttpStatus status;
 
