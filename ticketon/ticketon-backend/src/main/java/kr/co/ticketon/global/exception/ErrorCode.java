@@ -39,6 +39,9 @@ public enum ErrorCode {
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),
     CONTACT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
     LAST_CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),   // 이메일이 없는 회원이 휴대폰 번호를 지우려 함
+    RESET_INFO_MISMATCH(HttpStatus.BAD_REQUEST),     // 비밀번호 찾기: 아이디와 이메일·휴대폰이 맞지 않음
+    RESET_USE_PHONE(HttpStatus.BAD_REQUEST),         // 비밀번호 찾기: 이메일이 없는 아이디 → 휴대폰 인증 안내
+    RESET_USE_EMAIL(HttpStatus.BAD_REQUEST),         // 비밀번호 찾기: 휴대폰이 없는 아이디 → 이메일 인증 안내
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST),
     SAME_PASSWORD(HttpStatus.BAD_REQUEST),
     ADMIN_SELF_CHANGE(HttpStatus.BAD_REQUEST),       // 관리자가 자기 권한·상태를 바꾸려 함

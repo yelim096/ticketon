@@ -55,7 +55,7 @@ export default function Header() {
               {user.role === 'ADMIN' ? (
                 <>
                   <Link to="/admin">대시보드</Link>
-		  <Link to="/mypage/edit">내 정보 수정</Link>
+		              <Link to="/mypage/edit">내 정보 수정</Link>
                   <Link to="/admin/performances">공연 관리</Link>
                   <Link to="/admin/members">회원 관리</Link>
                   <Link to="/admin/faqs">FAQ 관리</Link>
@@ -77,8 +77,6 @@ export default function Header() {
             <>
               <Link to="/login">로그인</Link>
               <Link to="/signup" className="signup-link">회원가입</Link>
-              {/* 개발 중 테스트용. 배포 시 숨기거나 관리자 주소로만 접근 */}
-              <Link to="/admin/login">관리자 로그인</Link>
             </>
           )}
         </div>

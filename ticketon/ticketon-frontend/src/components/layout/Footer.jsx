@@ -5,7 +5,7 @@ export default function Footer() {
   return (
     <footer className="site-footer">
       <div className="footer-inner">
-        <p className="footer-logo">ticketOn</p>
+        <p className="footer-logo"></p>
         <p className="footer-info">
           [ticketOn] | 이 사이트는 교육용으로 제작되었습니다. 실제 사용하실 수 없습니다. <br />
           팀장 / 부팀장 : 곽예림, 박지민<br />
