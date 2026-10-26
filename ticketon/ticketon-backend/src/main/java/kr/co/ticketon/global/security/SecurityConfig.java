@@ -38,7 +38,6 @@ public class SecurityConfig {
             "/api/performances/ranking",  // 👈 추가 (랭킹 조회)
             "/api/venues/**",
             "/api/notices/**",
-            "/api/kopis/**",
             "/api/faqs/**"
     };
 
@@ -83,6 +82,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         // 관리자 (회원 관리 등)
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // 관리자 ( KOPIS 데이터 적재 )
+                        .requestMatchers(HttpMethod.POST,"/api/kopis/sync").hasRole("ADMIN")
                         // 공개 조회
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATTERNS).permitAll()
                         // 그 밖의 API 는 로그인 필요 (회원정보, 예매, 결제 등)

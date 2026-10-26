@@ -1,0 +1,239 @@
+
+.ticket-sales-page {
+  color: #222;
+  background: #fff;
+}
+
+.ticket-sales-container {
+  width: min(1120px, calc(100% - 48px));
+  margin: 0 auto;
+}
+
+.ticket-sales-hero {
+  padding: 100px 0 90px;
+  background: #000;
+}
+
+.ticket-sales-eyebrow,
+.ticket-sales-section-label {
+  margin: 0 0 16px;
+  color: red;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.ticket-sales-hero h1 {
+  margin: 0;
+  font-size: clamp(34px, 5vw, 56px);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -2px;
+  color: #fff;
+}
+
+.ticket-sales-hero-description {
+  margin: 24px 0 0;
+  color: #666;
+  font-size: 16px;
+  line-height: 1.9;
+  word-break: keep-all;
+}
+
+.ticket-sales-status {
+  display: inline-block;
+  margin-top: 28px;
+  padding: 10px 14px;
+  border: 1px solid #e5defb;
+  border-radius: 8px;
+  background: #faf8ff;
+  color: #6548c6;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ticket-sales-section {
+  padding: 80px 0;
+}
+
+.ticket-sales-section h2,
+.ticket-sales-requirements-heading h2,
+.ticket-sales-notice-section h2 {
+  margin: 0;
+  font-size: clamp(25px, 3vw, 34px);
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+
+.ticket-sales-description {
+  margin: 18px 0 0;
+  color: #666;
+  font-size: 15px;
+  line-height: 1.9;
+  word-break: keep-all;
+}
+
+.ticket-sales-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 40px;
+}
+
+.ticket-sales-step {
+  min-width: 0;
+  padding: 26px 22px;
+  border: 1px solid #e9e6f1;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.ticket-sales-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #f0ebff;
+  color: #7657dc;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.ticket-sales-step h3 {
+  margin: 22px 0 12px;
+  font-size: 18px;
+  letter-spacing: -0.5px;
+}
+
+.ticket-sales-step p {
+  margin: 0;
+  color: #777;
+  font-size: 14px;
+  line-height: 1.9;
+  word-break: keep-all;
+}
+
+.ticket-sales-requirements-section {
+  padding: 76px 0;
+  background: #f8f8fa;
+}
+
+.ticket-sales-checklist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticket-sales-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid #e9e9ed;
+  border-radius: 10px;
+  background: #fff;
+  color: #444;
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+
+.ticket-sales-check-icon {
+  flex-shrink: 0;
+  color: #7657dc;
+  font-weight: 800;
+}
+
+.ticket-sales-notice-section {
+  padding: 64px 0;
+  background: #211c32;
+  color: #fff;
+}
+
+.ticket-sales-notice-section h2 {
+  font-size: 25px;
+}
+
+.ticket-sales-notice-section p {
+  max-width: 850px;
+  margin: 18px 0 0;
+  color: #d0cbdc;
+  font-size: 14px;
+  line-height: 2;
+  word-break: keep-all;
+}
+
+.ticket-sales-home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 28px;
+  padding: 12px 18px;
+  border: 1px solid #62577c;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 14px;
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+}
+
+.ticket-sales-home-link:hover {
+  background: #39304f;
+}
+
+@media (max-width: 900px) {
+  .ticket-sales-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .ticket-sales-container {
+    width: calc(100% - 36px);
+  }
+
+  .ticket-sales-hero {
+    padding: 68px 0;
+  }
+
+  .ticket-sales-hero-description {
+    font-size: 14px;
+  }
+
+  .ticket-sales-desktop-break {
+    display: none;
+  }
+
+  .ticket-sales-section,
+  .ticket-sales-requirements-section {
+    padding: 56px 0;
+  }
+
+  .ticket-sales-steps {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 28px;
+  }
+
+  .ticket-sales-step {
+    padding: 22px;
+  }
+
+  .ticket-sales-step h3 {
+    margin-top: 16px;
+  }
+
+  .ticket-sales-checklist {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .ticket-sales-notice-section {
+    padding: 48px 0;
+  }
+}
