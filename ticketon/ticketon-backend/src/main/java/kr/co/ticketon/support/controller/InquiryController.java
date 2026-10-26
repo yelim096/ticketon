@@ -1,6 +1,7 @@
 package kr.co.ticketon.support.controller;
 
 import jakarta.validation.Valid;
+
 import kr.co.ticketon.global.response.ApiResponse;
 import kr.co.ticketon.global.security.MemberPrincipal;
 import kr.co.ticketon.support.dto.InquiryCreateRequest;
@@ -38,4 +39,5 @@ public class InquiryController {
                                                      @PathVariable Long id) {
         return ApiResponse.ok(inquiryService.getMyInquiry(principal.getMemberId(), id));
     }
+
 }

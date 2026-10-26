@@ -47,6 +47,9 @@ public enum ErrorCode {
     MEMBER_ALREADY_WITHDRAWN(HttpStatus.BAD_REQUEST),
     INVALID_MEMBER_STATUS(HttpStatus.BAD_REQUEST),   // 관리자 수정에서 허용하지 않는 상태(WITHDRAWN 등)
     PREFERENCE_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST),
+    RESET_INFO_MISMATCH(HttpStatus.BAD_REQUEST),     // 비밀번호 찾기: 아이디와 이메일·휴대폰이 맞지 않음
+    RESET_USE_PHONE(HttpStatus.BAD_REQUEST),         // 비밀번호 찾기: 이메일이 없는 아이디 → 휴대폰 인증 안내
+    RESET_USE_EMAIL(HttpStatus.BAD_REQUEST),         // 비밀번호 찾기: 휴대폰이 없는 아이디 → 이메일 인증 안내
 
     // 이메일·문자 인증
     INVALID_VERIFICATION_TARGET(HttpStatus.BAD_REQUEST),
@@ -63,6 +66,8 @@ public enum ErrorCode {
 
     //공연
     PERFORMANCE_NOT_FOUND(HttpStatus.NOT_FOUND),
+    INVALID_PERFORMANCE_PERIOD(HttpStatus.BAD_REQUEST),  // 공연 종료일이 시작일보다 앞
+    VENUE_NOT_FOUND(HttpStatus.NOT_FOUND),              // 없는 공연장
     // 회차 (관리자)
     SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND),
     SCHEDULE_VENUE_REQUIRED(HttpStatus.BAD_REQUEST),     // 공연에 공연장이 없음
@@ -74,6 +79,7 @@ public enum ErrorCode {
     FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN),
+    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND),
 
     // 결제
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT),
