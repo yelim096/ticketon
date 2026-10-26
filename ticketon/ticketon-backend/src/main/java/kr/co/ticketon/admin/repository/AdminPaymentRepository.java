@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import kr.co.ticketon.payment.entity.Payment;
 import kr.co.ticketon.payment.entity.PaymentStatus;
 import kr.co.ticketon.admin.dto.AdminPaymentRow;
+import kr.co.ticketon.admin.dto.AdminSalesRow;
 
 /*
  * 관리자 전용 결제 조회 Repository.
@@ -48,4 +49,26 @@ public interface AdminPaymentRepository extends JpaRepository<Payment, Long> {
 
     /* 여러 예매의 결제 목록 (id 오름차순 → 같은 예매에 결제가 여러 건이면 마지막 것이 최신) */
     List<Payment> findByBookingIdInOrderByIdAsc(Collection<Long> bookingIds);
+
+    /*
+     * 매출 통계: 기간 안에 결제된 건 + 예매 상태 + 공연 정보.
+     * Payment·Booking은 서로 id 값만 갖고 있어서 on 조건으로 직접 연결한다 (AdminBookingRepository.countByGenre와 같은 방식)
+     */
+    @Query("""
+            select new kr.co.ticketon.admin.dto.AdminSalesRow(
+                    p.bookingId, p.paidAt, p.amount, p.refundAmount, p.status, p.paymentMethod,
+                    b.status, perf.performanceId, perf.prfnm, perf.genrenm)
+            from Payment p
+            join Booking b on b.bookingId = p.bookingId
+            join PerformanceSchedule s on s.scheduleId = b.scheduleId
+            join s.performance perf
+            where p.status in :statuses
+              and p.paidAt >= :from
+              and p.paidAt < :to
+            """)
+    List<AdminSalesRow> findSalesRowsBetween(
+            @Param("statuses") List<PaymentStatus> statuses,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
 }

@@ -63,15 +63,12 @@ public class InquiryService {
 
     //====관리자====
 
-    //문의 목록
-    public Page<AdminInquiryResponse> getInquiries(InquiryStatus status, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size);
-
-        Page<Inquiry> inquiries = (status == null)
-                ? inquiryRepository.findAllByOrderByIdDesc(pageable)
-                : inquiryRepository.findByStatusOrderByIdDesc(status, pageable);
-
-        return inquiries.map(AdminInquiryResponse::from);
+    //문의 목록 (상태·검색어는 선택. 검색어가 비어 있으면 전체)
+    public Page<AdminInquiryResponse> getInquiries(InquiryStatus status, String keyword, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);   // 정렬은 쿼리의 order by i.id desc
+        String trimmed = keyword == null ? "" : keyword.trim();
+        return inquiryRepository.search(status, trimmed, pageable)
+                .map(AdminInquiryResponse::from);
     }
 
     // 문의 상세
