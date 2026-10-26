@@ -1,0 +1,197 @@
+
+.youth-policy-page {
+  color: #222;
+  background: #fff;
+}
+
+.youth-policy-container {
+  width: min(1000px, calc(100% - 48px));
+  margin: 0 auto;
+}
+
+.youth-policy-hero {
+  padding: 72px 0;
+  background: #000;
+}
+
+.youth-policy-eyebrow {
+  margin: 0 0 14px;
+  color: red;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.youth-policy-hero h1 {
+  margin: 0;
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 800;
+  letter-spacing: -1.5px;
+  color: #fff;
+}
+
+.youth-policy-hero > .youth-policy-container > p:last-child {
+  margin: 18px 0 0;
+  color: #666;
+  font-size: 15px;
+  line-height: 1.8;
+  word-break: keep-all;
+}
+
+.youth-policy-content-section {
+  padding: 56px 0 80px;
+}
+
+.youth-policy-notice {
+  margin-bottom: 36px;
+  padding: 22px 24px;
+  border: 1px solid #fff;
+  border-radius: 12px;
+  background: #f7f7f9;
+}
+
+.youth-policy-notice strong {
+  display: block;
+  margin-bottom: 8px;
+  color: red;
+  font-size: 15px;
+}
+
+.youth-policy-notice p {
+  margin: 0;
+  color: #666;
+  font-size: 14px;
+  line-height: 1.8;
+  word-break: keep-all;
+}
+
+.youth-policy-article {
+  padding: 28px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.youth-policy-article h2 {
+  margin: 0 0 16px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.youth-policy-article p,
+.youth-policy-article li {
+  color: #555;
+  font-size: 14px;
+  line-height: 2;
+  word-break: keep-all;
+}
+
+.youth-policy-article p {
+  margin: 8px 0;
+}
+
+.youth-policy-article ul {
+  margin: 12px 0;
+  padding-left: 22px;
+}
+
+.youth-policy-contact {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 36px;
+  padding: 28px;
+  border-radius: 14px;
+  background: #f7f7f9;
+  color: #fff;
+}
+
+.youth-policy-contact-label {
+  color: red;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.youth-policy-contact h2 {
+  margin: 10px 0;
+  font-size: 20px;
+  color: #000;
+}
+
+.youth-policy-contact p {
+  margin: 0;
+  color: #d0cbdc;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.youth-policy-contact-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid red;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 14px;
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+  background-color: red;
+}
+
+.youth-policy-contact-link:hover {
+  background: rgb(255, 129, 129);
+}
+
+.youth-policy-footer-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 28px;
+  padding: 18px 20px;
+  border-radius: 8px;
+  background: #f7f7f9;
+  font-size: 13px;
+}
+
+.youth-policy-footer-note span {
+  color: #777;
+}
+
+.youth-policy-footer-note strong {
+  color: #444;
+}
+
+@media (max-width: 768px) {
+  .youth-policy-container {
+    width: calc(100% - 36px);
+  }
+
+  .youth-policy-hero {
+    padding: 54px 0;
+  }
+
+  .youth-policy-content-section {
+    padding: 36px 0 56px;
+  }
+
+  .youth-policy-notice {
+    padding: 18px;
+  }
+
+  .youth-policy-article {
+    padding: 24px 0;
+  }
+
+  .youth-policy-article h2 {
+    font-size: 17px;
+  }
+
+  .youth-policy-contact {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 22px;
+  }
+}

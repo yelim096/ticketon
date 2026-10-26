@@ -14,6 +14,19 @@ const EMPTY_FORM = { category: '', question: '', answer: '', sortOrder: 0 };
 
 const ANSWER_MAX = 5000; // 백엔드 FaqRequest.answer @Size(max = 5000) 과 같게
 
+// FAQ 카테고리 목록 (등록·수정 select와 검색 select에 같이 사용)
+// → 사용자 FAQ 화면(FaqPage)의 탭은 DB에 있는 카테고리로 만들어지므로 여기 이름과 같게 써야 탭이 하나로 묶인다
+const FAQ_CATEGORIES = ['예매', '결제', '취소/환불', '회원', '티켓', '기타'];
+
+const STATUS_OPTIONS = [
+  { value: '', label: '전체' },
+  { value: 'ACTIVE', label: '노출' },
+  { value: 'HIDDEN', label: '숨김' },
+];
+
+// 검색 조건의 빈 상태
+const EMPTY_FILTER = { category: '', status: '', q: '' };
+
 const firstFieldError = (e) => {
   const fields = e.response?.data?.data;
   return fields && typeof fields === 'object' && !Array.isArray(fields)
@@ -30,6 +43,10 @@ export default function FaqManage() {
   const [editingId, setEditingId] = useState(null);    // null이면 등록, 숫자면 수정
   const [form, setForm] = useState(EMPTY_FORM);        // 폼 입력값
   const [saving, setSaving] = useState(false);         // 저장 중인지 (중복 클릭 방지)
+
+  // 검색: 카테고리·상태는 고르면 바로 반영, 질문 검색어는 [조회]를 눌렀을 때 반영
+  const [filter, setFilter] = useState(EMPTY_FILTER);  // 실제로 적용된 조건
+  const [keyword, setKeyword] = useState('');          // 입력 중인 검색어
 
   // ===== 목록 불러오기 =====
   const loadFaqs = async () => {
@@ -95,7 +112,7 @@ export default function FaqManage() {
     };
 
     if (!payload.category || !payload.question || !payload.answer) {
-      alert('카테고리, 질문, 답변을 모두 입력해 주세요.');
+      alert('카테고리를 선택하고 질문, 답변을 모두 입력해 주세요.');
       return;
     }
 
@@ -137,10 +154,45 @@ export default function FaqManage() {
     }
   };
 
+  // ===== 검색 =====
+  const changeFilter = (name, value) => {
+    setFilter((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    changeFilter('q', keyword.trim());
+  };
+
+  const handleReset = () => {
+    setKeyword('');
+    setFilter(EMPTY_FILTER);
+  };
+
+  // 검색 select의 카테고리: 정해 둔 목록 + DB에만 있는 예전 카테고리도 보이게
+  const filterCategories = [...new Set([...FAQ_CATEGORIES, ...faqs.map((faq) => faq.category)])];
+
+  // 등록·수정 select의 카테고리: 정해 둔 목록
+  // (수정하려는 FAQ가 목록에 없는 예전 카테고리면 그 값도 넣어 둬서 select가 비지 않게)
+  const formCategories =
+    form.category && !FAQ_CATEGORIES.includes(form.category)
+      ? [...FAQ_CATEGORIES, form.category]
+      : FAQ_CATEGORIES;
+
+  // FAQ는 전체를 한 번에 받아오므로 검색은 화면에서 거른다 (백엔드 수정 없음)
+  const q = filter.q.toLowerCase();
+  const filteredFaqs = faqs.filter(
+    (faq) =>
+      (!filter.category || faq.category === filter.category) &&
+      (!filter.status || faq.status === filter.status) &&
+      (!q || faq.question.toLowerCase().includes(q))
+  );
+  const isFiltered = filter.category || filter.status || filter.q;
+
   // ===== 화면 =====
   return (
     <section className="admin-page">
-      <p className="admin-breadcrumb">관리자 › 고객센터 › FAQ 관리</p>
+      <p className="admin-breadcrumb">관리자 › FAQ 관리</p>
       <div className="admin-page-header">
         <h1>FAQ 관리</h1>
         <button type="button" className="admin-btn admin-btn-primary admin-btn-lg" onClick={openCreateForm}>
@@ -148,9 +200,49 @@ export default function FaqManage() {
         </button>
       </div>
 
+      {/* 검색 */}
+      <div className="admin-card">
+        <form onSubmit={handleSearch} className="admin-card-body admin-filter">
+          <label className="admin-field">
+            카테고리
+            <select value={filter.category} onChange={(e) => changeFilter('category', e.target.value)}>
+              <option value="">전체</option>
+              {filterCategories.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="admin-field">
+            상태
+            <select value={filter.status} onChange={(e) => changeFilter('status', e.target.value)}>
+              {STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="admin-field admin-field-grow">
+            질문
+            <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="질문 검색" />
+          </label>
+          <button type="submit" className="admin-btn admin-btn-outline admin-btn-lg">
+            조회
+          </button>
+          <button type="button" className="admin-btn admin-btn-text admin-btn-lg" onClick={handleReset}>
+            초기화
+          </button>
+        </form>
+      </div>
+
       <div className="admin-card">
         <div className="admin-card-header">
-          <h2 className="admin-card-title">총 {faqs.length}건</h2>
+          <h2 className="admin-card-title">
+            총 {filteredFaqs.length}건
+            {isFiltered && <small> / 전체 {faqs.length}건</small>}
+          </h2>
           <span className="admin-card-hint">순서가 작을수록 사용자 화면 위쪽에 표시됩니다</span>
         </div>
 
@@ -170,12 +262,14 @@ export default function FaqManage() {
                 </tr>
               </thead>
               <tbody>
-                {faqs.length === 0 ? (
+                {filteredFaqs.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="admin-empty">등록된 FAQ가 없습니다.</td>
+                    <td colSpan={5} className="admin-empty">
+                      {faqs.length === 0 ? '등록된 FAQ가 없습니다.' : '조건에 맞는 FAQ가 없습니다.'}
+                    </td>
                   </tr>
                 ) : (
-                  faqs.map((faq) => (
+                  filteredFaqs.map((faq) => (
                     <tr key={faq.id} className={faq.status === 'HIDDEN' ? 'is-hidden' : ''}>
                       <td className="text-center">{faq.sortOrder}</td>
                       <td>{faq.category}</td>
@@ -213,13 +307,16 @@ export default function FaqManage() {
               <div className="admin-form-row">
                 <label>
                   카테고리
-                  <input
-                    name="category"
-                    value={form.category}
-                    onChange={handleChange}
-                    maxLength={50}
-                    placeholder="예: 예매, 결제, 회원"
-                  />
+                  <select name="category" value={form.category} onChange={handleChange}>
+                    <option value="" disabled>
+                      카테고리 선택
+                    </option>
+                    {formCategories.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
                 </label>
 
                 <label>

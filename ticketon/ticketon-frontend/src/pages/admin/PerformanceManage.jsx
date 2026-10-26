@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getAdminPerformances, getAdminPerformance } from '../../services/adminService';
+import {
+  getAdminPerformances,
+  getAdminPerformance,
+  getAdminVenues,
+  createAdminPerformance,
+} from '../../services/adminService';
 import { errorText } from '../../api/api';
 import AdminPagination from './AdminPagination';
 import './Admin.css';
@@ -9,9 +14,59 @@ const PAGE_SIZE = 10;
 
 // KOPIS 장르 이름 (DB의 genrenm 값과 같아야 함)
 const GENRES = ['', '연극', '뮤지컬', '서양음악(클래식)', '한국음악(국악)', '대중음악', '무용', '대중무용', '서커스/마술', '복합'];
-// KOPIS 공연 상태 (DB의 prfstate 값과 같아야 함)
-const STATES = ['', '공연예정', '공연중', '공연완료'];
+// 공연 상태: DB(prfstate)에는 KOPIS와 같은 코드(01/02/03)로 저장된다
+const STATES = [
+  { value: '', label: '전체' },
+  { value: '01', label: '공연예정' },
+  { value: '02', label: '공연중' },
+  { value: '03', label: '공연완료' },
+];
+const STATE_NAME = { '01': '공연예정', '02': '공연중', '03': '공연완료' };
+// 예전 데이터처럼 한글('공연중')로 저장된 값도 코드로 바꿔서 같은 모양으로 보여준다
+const STATE_CODE = { 공연예정: '01', 공연중: '02', 공연완료: '03' };
+const toStateCode = (state) => STATE_CODE[state] ?? state;
+const stateLabel = (state) => STATE_NAME[toStateCode(state)] ?? state ?? '-';
+// 상태 뱃지 색 (공연예정은 기본 모양)
+const STATE_BADGE = { '02': 'status-perf-ongoing', '03': 'status-perf-done' };
+
 const EMPTY_SEARCH = { genre: '', state: '', q: '', from: '', to: '' };
+
+// 공연 등록 폼의 빈 상태
+const EMPTY_CREATE = {
+  title: '',
+  genre: '',
+  venueId: '',
+  startDate: '',
+  endDate: '',
+  runtime: '',
+  age: '',
+  cast: '',
+  producer: '',
+  priceGuidance: '',
+  timeGuidance: '',
+  posterUrl: '',
+};
+
+// 오늘 날짜 'YYYY-MM-DD' (내 컴퓨터 시간 기준)
+const todayText = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// 등록 폼에서 미리 보여줄 상태 (서버도 같은 규칙으로 정함: 시작 전 01 / 기간 중 02 / 끝남 03)
+const previewState = (startDate, endDate) => {
+  if (!startDate || !endDate) return null;
+  const today = todayText();
+  if (today < startDate) return '01';
+  if (today > endDate) return '03';
+  return '02';
+};
+
+// 서버 검증 오류({ 필드명: 메시지 }) 중 첫 번째 메시지
+const firstFieldError = (e) => {
+  const fields = e.response?.data?.data;
+  return fields && typeof fields === 'object' && !Array.isArray(fields) ? Object.values(fields)[0] : null;
+};
 
 export default function PerformanceManage() {
   // 검색 조건: 입력 중인 값(form)과 실제로 조회에 쓰는 값(search)을 나눔
@@ -25,11 +80,11 @@ export default function PerformanceManage() {
 
   const [detail, setDetail] = useState(null); // 선택한 공연 상세
 
-  // 공연 상태 → 뱃지 색 클래스 (공연예정은 기본 모양)
-  const STATE_BADGE = {
-    공연중: 'status-perf-ongoing',
-    공연완료: 'status-perf-done',
-  };
+  // 공연 등록 (모달)
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState(EMPTY_CREATE);
+  const [venues, setVenues] = useState([]);   // 공연장 select 목록 (처음 열 때 한 번만 불러옴)
+  const [saving, setSaving] = useState(false);
 
   // 페이지를 빠르게 넘길 때 늦게 도착한 예전 응답이 화면을 덮어쓰지 않도록 (다른 관리자 화면과 같은 방식)
   const requestIdRef = useRef(0);
@@ -86,13 +141,73 @@ export default function PerformanceManage() {
     }
   };
 
+  // ===== 공연 등록 =====
+  const openCreate = async () => {
+    setCreateForm(EMPTY_CREATE);
+    setIsCreateOpen(true);
+    if (venues.length > 0) return;
+    try {
+      setVenues(await getAdminVenues());
+    } catch (e) {
+      alert('공연장 목록을 불러오지 못했습니다. ' + errorText(e));
+    }
+  };
+
+  const closeCreate = () => {
+    if (saving) return;
+    setIsCreateOpen(false);
+  };
+
+  const handleCreateChange = (e) => {
+    const { name, value } = e.target;
+    setCreateForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+
+    const f = createForm;
+    if (!f.title.trim() || !f.genre || !f.venueId || !f.startDate || !f.endDate) {
+      alert('공연명, 장르, 공연장, 공연 기간은 필수입니다.');
+      return;
+    }
+    if (f.endDate < f.startDate) {
+      alert('공연 종료일은 시작일과 같거나 뒤여야 합니다.');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      const newId = await createAdminPerformance(f);
+      setSaving(false);
+      setIsCreateOpen(false);
+      alert(`공연이 등록되었습니다. (${newId})\n이어서 회차를 등록해 주세요.`);
+
+      // 검색 조건을 비우고 1페이지부터 다시 불러오면 새 공연이 맨 위에 보인다 (등록일 최신순)
+      setForm(EMPTY_SEARCH);
+      setSearch({ ...EMPTY_SEARCH });
+      setPage(0);
+      openDetail(newId);
+    } catch (err) {
+      alert('등록에 실패했습니다. ' + (firstFieldError(err) ?? errorText(err)));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const createState = previewState(createForm.startDate, createForm.endDate);
+
   const { content: performances, page: pageInfo } = result;
 
   return (
     <section className="admin-page">
-      <p className="admin-breadcrumb">관리자 › 공연 › 공연 관리</p>
+      <p className="admin-breadcrumb">관리자 › 공연 관리</p>
       <div className="admin-page-header">
         <h1>공연 관리</h1>
+        <button type="button" className="admin-btn admin-btn-primary admin-btn-lg" onClick={openCreate}>
+          + 공연 등록
+        </button>
       </div>
 
       {/* 검색 */}
@@ -112,8 +227,8 @@ export default function PerformanceManage() {
             상태
             <select value={form.state} onChange={(e) => changeFilter('state', e.target.value)}>
               {STATES.map((s) => (
-                <option key={s} value={s}>
-                  {s === '' ? '전체' : s}
+                <option key={s.value} value={s.value}>
+                  {s.label}
                 </option>
               ))}
             </select>
@@ -205,7 +320,9 @@ export default function PerformanceManage() {
                           {p.startDate ?? '?'} ~ {p.endDate ?? '?'}
                         </td>
                         <td className="text-center">
-                          <span className={`admin-badge ${STATE_BADGE[p.prfState] ?? ''}`}>{p.prfState ?? '-'}</span>
+                          <span className={`admin-badge ${STATE_BADGE[toStateCode(p.prfState)] ?? ''}`}>
+                            {stateLabel(p.prfState)}
+                          </span>
                         </td>
                         <td className="text-center nowrap">
                           {/* 줄 클릭(상세 열기)과 겹치지 않게 이벤트 전달을 막는다 */}
@@ -246,7 +363,7 @@ export default function PerformanceManage() {
                 {detail.startDate ?? '?'} ~ {detail.endDate ?? '?'}
               </dd>
               <dt>상태</dt>
-              <dd>{detail.prfState ?? '-'}</dd>
+              <dd>{stateLabel(detail.prfState)}</dd>
             </dl>
 
             <h3 className="admin-section-title">이미지</h3>
@@ -279,6 +396,161 @@ export default function PerformanceManage() {
           </aside>
         )}
       </div>
+
+      {/* 공연 등록 (모달) */}
+      {isCreateOpen && (
+        <div className="admin-modal-backdrop" onClick={closeCreate}>
+          {/* 모달 안쪽을 클릭해도 닫히지 않도록 */}
+          <div className="admin-modal admin-modal-lg" onClick={(e) => e.stopPropagation()}>
+            <h2>공연 등록</h2>
+
+            <form onSubmit={handleCreate} className="admin-form">
+              <label>
+                공연명 *
+                <input name="title" value={createForm.title} onChange={handleCreateChange} maxLength={200} />
+              </label>
+
+              <div className="admin-form-row">
+                <label>
+                  장르 *
+                  <select name="genre" value={createForm.genre} onChange={handleCreateChange}>
+                    <option value="" disabled>
+                      장르 선택
+                    </option>
+                    {GENRES.filter((g) => g !== '').map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  공연장 *
+                  <select name="venueId" value={createForm.venueId} onChange={handleCreateChange}>
+                    <option value="" disabled>
+                      {venues.length === 0 ? '공연장 불러오는 중...' : '공연장 선택'}
+                    </option>
+                    {venues.map((v) => (
+                      <option key={v.venueId} value={v.venueId}>
+                        {v.name}
+                        {v.area ? ` (${v.area})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="admin-form-row">
+                <label>
+                  공연 시작일 *
+                  <input
+                    type="date"
+                    name="startDate"
+                    value={createForm.startDate}
+                    max={createForm.endDate || undefined}
+                    onChange={handleCreateChange}
+                  />
+                </label>
+                <label>
+                  공연 종료일 *
+                  <input
+                    type="date"
+                    name="endDate"
+                    value={createForm.endDate}
+                    min={createForm.startDate || undefined}
+                    onChange={handleCreateChange}
+                  />
+                </label>
+              </div>
+              <p className="admin-form-help">
+                상태는 기간으로 자동 정해집니다
+                {createState && (
+                  <>
+                    {' '}→ <span className={`admin-badge ${STATE_BADGE[createState] ?? ''}`}>{STATE_NAME[createState]}</span>
+                  </>
+                )}
+              </p>
+
+              <div className="admin-form-row">
+                <label>
+                  관람 시간
+                  <input
+                    name="runtime"
+                    value={createForm.runtime}
+                    onChange={handleCreateChange}
+                    maxLength={50}
+                    placeholder="예: 2시간 30분"
+                  />
+                </label>
+                <label>
+                  관람 연령
+                  <input
+                    name="age"
+                    value={createForm.age}
+                    onChange={handleCreateChange}
+                    maxLength={100}
+                    placeholder="예: 만 8세 이상"
+                  />
+                </label>
+              </div>
+
+              <div className="admin-form-row">
+                <label>
+                  출연진
+                  <input name="cast" value={createForm.cast} onChange={handleCreateChange} maxLength={2000} />
+                </label>
+                <label>
+                  제작사
+                  <input name="producer" value={createForm.producer} onChange={handleCreateChange} maxLength={200} />
+                </label>
+              </div>
+
+              <label>
+                가격 안내
+                <input
+                  name="priceGuidance"
+                  value={createForm.priceGuidance}
+                  onChange={handleCreateChange}
+                  maxLength={500}
+                  placeholder="예: VIP석 150,000원, R석 120,000원"
+                />
+              </label>
+
+              <label>
+                공연 시간 안내
+                <input
+                  name="timeGuidance"
+                  value={createForm.timeGuidance}
+                  onChange={handleCreateChange}
+                  maxLength={1000}
+                  placeholder="예: 화~금 19:30, 토·일 14:00"
+                />
+              </label>
+
+              <label>
+                포스터 이미지 주소
+                <input
+                  type="url"
+                  name="posterUrl"
+                  value={createForm.posterUrl}
+                  onChange={handleCreateChange}
+                  maxLength={1000}
+                  placeholder="https://..."
+                />
+              </label>
+
+              <div className="admin-form-actions">
+                <button type="button" className="admin-btn" onClick={closeCreate} disabled={saving}>
+                  취소
+                </button>
+                <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
+                  {saving ? '등록 중...' : '등록'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

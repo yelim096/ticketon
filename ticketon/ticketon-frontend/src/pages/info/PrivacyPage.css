@@ -1,0 +1,140 @@
+.privacy-page {
+    color: #222;
+    background: #fff;
+}
+
+.privacy-container {
+    width: min(1000px, calc(100% - 48px));
+    margin: 0 auto;
+}
+
+.privacy-hero {
+    padding: 72px 0;
+    background: #000;
+}
+
+.privacy-eyebrow {
+    margin: 0 0 14px;
+    color: red;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 2px;
+}
+
+.privacy-hero h1 {
+    margin: 0;
+    font-size: clamp(30px, 4vw, 44px);
+    font-weight: 800;
+    letter-spacing: -1.5px;
+    color: #fff;
+}
+
+.privacy-hero p:last-child {
+    margin: 18px 0 0;
+    color: #666;
+    font-size: 15px;
+    line-height: 1.8;
+    word-break: keep-all;
+}
+
+.privacy-content-section {
+    padding: 56px 0 80px;
+}
+
+.privacy-notice {
+    margin-bottom: 36px;
+    padding: 22px 24px;
+    border: 1px solid #fff;
+    border-radius: 12px;
+    background: #f7f7f9;
+}
+
+.privacy-notice strong {
+    display: block;
+    margin-bottom: 8px;
+    color: red;
+    font-size: 15px;
+}
+
+.privacy-notice p {
+    margin: 0;
+    color: #666;
+    font-size: 14px;
+    line-height: 1.8;
+    word-break: keep-all;
+}
+
+.privacy-article {
+    padding: 28px 0;
+    border-bottom: 1px solid #eee;
+}
+
+.privacy-article h2 {
+    margin: 0 0 16px;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+}
+
+.privacy-article p,
+.privacy-article li {
+    color: #555;
+    font-size: 14px;
+    line-height: 2;
+    word-break: keep-all;
+}
+
+.privacy-article p {
+    margin: 8px 0;
+}
+
+.privacy-article ul {
+    margin: 12px 0;
+    padding-left: 22px;
+}
+
+.privacy-footer-note {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    margin-top: 28px;
+    padding: 18px 20px;
+    border-radius: 8px;
+    background: #f7f7f9;
+    font-size: 13px;
+}
+
+.privacy-footer-note span {
+    color: #777;
+}
+
+.privacy-footer-note strong {
+    color: #444;
+}
+
+@media (max-width: 768px) {
+    .privacy-container {
+        width: calc(100% - 36px);
+    }
+
+    .privacy-hero {
+        padding: 54px 0;
+    }
+
+    .privacy-content-section {
+        padding: 36px 0 56px;
+    }
+
+    .privacy-notice {
+        padding: 18px;
+    }
+
+    .privacy-article {
+        padding: 24px 0;
+    }
+
+    .privacy-article h2 {
+        font-size: 17px;
+    }
+}

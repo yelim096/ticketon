@@ -385,6 +385,16 @@
   vertical-align: middle;
 }
 
+.admin-table th:first-child,
+.admin-table td:first-child {
+  padding-left: 24px;
+}
+
+.admin-table th:last-child,
+.admin-table td:last-child {
+  padding-right: 24px;
+}
+
 .admin-table tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -461,9 +471,10 @@
   white-space: nowrap;
 }
 
-/* 처리가 필요한 상태 → 빨간 테두리 (답변 대기, 결제 대기) */
+/* 빨간 테두리: 처리가 필요한 상태 (답변 대기, 결제 대기) + 사용자에게 보이는 FAQ (노출) */
 .status-waiting,
-.status-pending {
+.status-pending,
+.badge-active {
   border-color: var(--admin-primary);
   color: var(--admin-primary);
 }
@@ -552,6 +563,11 @@
   margin: 0 0 18px;
   font-size: 18px;
   font-weight: 700;
+}
+
+/* 넓은 모달 (공연 등록처럼 입력칸이 많은 폼) */
+.admin-modal.admin-modal-lg {
+  width: min(720px, 100%);
 }
 
 /* ===================== 폼 (모달·상세 패널 공용) ===================== */
@@ -991,6 +1007,10 @@
   border: 0;
 }
 
+/* 표(table)는 width: 1px 를 무시하고 내용만큼 넓어져서 좁은 화면에 가로 스크롤이 생김 → 블록으로 바꿔 크기 고정 */
+table.sr-only {
+  display: block;
+}
 
 /* ===================== 예매 관리 ===================== */
 
@@ -1092,6 +1112,87 @@
   color: var(--admin-text);
   font-size: 15px;
   font-weight: 700;
+}
+
+/* ===================== 공지사항 관리 ===================== */
+
+/* 제목 앞 '고정' 표시 (빨간 바탕) */
+.admin-badge.badge-pinned {
+  margin-right: 6px;
+  border-color: var(--admin-primary);
+  background: var(--admin-primary);
+  color: #fff;
+}
+
+/* 폼 안 체크박스 한 줄 (.admin-form label 은 세로 정렬이라 가로로 덮어씀) */
+.admin-form label.admin-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.admin-form label.admin-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--admin-primary);
+}
+
+/* ===================== 매출 통계 ===================== */
+
+/* 추이 차트는 가로 한 줄 전체 */
+.admin-sales-trend {
+  margin-bottom: 20px;
+}
+
+/* 매출 추이 차트 높이 (SalesCharts.jsx 의 H 와 같게) */
+.admin-sales-chart {
+  min-height: 220px;
+}
+
+/* 기간을 바꿔 다시 조회하는 동안 이전 결과를 흐리게 */
+.admin-sales-loading {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+/* 장르별 / 결제수단별 사이 구분선 */
+.admin-sales-share + .admin-sales-share {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--admin-line);
+}
+
+.admin-sales-subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--admin-text);
+}
+
+.admin-sales-empty {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--admin-sub);
+}
+
+/* 공연 순위 표: 공연명 아래 장르 */
+.admin-sales-genre {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--admin-sub);
+}
+
+/* 빠른 기간 선택 탭: 좁은 화면에서는 글자를 꺾지 않고 탭을 다음 줄로 */
+.admin-sales-presets {
+  flex-wrap: wrap;
+}
+
+.admin-sales-presets .admin-tab {
+  white-space: nowrap;
 }
 
 /* ===================== 좁은 화면 ===================== */

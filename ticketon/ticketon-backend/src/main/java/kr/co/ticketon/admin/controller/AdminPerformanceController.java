@@ -4,6 +4,8 @@ import kr.co.ticketon.admin.dto.AdminPerformanceDetailResponse;
 import kr.co.ticketon.admin.dto.AdminPerformanceResponse;
 import kr.co.ticketon.admin.service.AdminPerformanceService;
 import kr.co.ticketon.global.response.ApiResponse;
+import kr.co.ticketon.admin.dto.AdminPerformanceCreateRequest;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.web.bind.annotation.*;
@@ -12,6 +14,7 @@ import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/admin/performances")
@@ -38,5 +41,11 @@ public class AdminPerformanceController {
     @GetMapping("/{id}")
     public ApiResponse<AdminPerformanceDetailResponse> getPerformance(@PathVariable String id) {
         return ApiResponse.ok(adminPerformanceService.getPerformance(id));
+    }
+
+    // 공연 등록
+    @PostMapping
+    public ApiResponse<String> createPerformance(@Valid @RequestBody AdminPerformanceCreateRequest request) {
+        return ApiResponse.ok(adminPerformanceService.createPerformance(request));
     }
 }

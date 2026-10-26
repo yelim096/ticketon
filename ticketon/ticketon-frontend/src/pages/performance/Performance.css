@@ -1,182 +1,1280 @@
-.main-page, .performance-list-page, .performance-detail-page {
+/* ========================================
+   공통 페이지
+======================================== */
+
+.main-page,
+.performance-list-page,
+.performance-detail-page {
+  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 40px 24px;
+  padding: 0px 24px 48px;
+  box-sizing: border-box;
+  color: #222;
+}
+
+.main-page *,
+.performance-list-page *,
+.performance-detail-page * {
+  box-sizing: border-box;
+}
+
+/* ========================================
+   메인 페이지 - 메인 배너
+======================================== */
+
+.main-banner-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100vw;
+  margin-bottom: 30px;
 }
 
 .main-banner-card {
-  background-color: #111;
-  color: #fff;
-  padding: 48px;
+  position: relative;
+  display: flex;
+  min-height: 300px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 32px;
+  overflow: hidden;
+  border: 1px solid #dedede;
   border-radius: 8px;
-  margin-bottom: 48px;
+  background-color: #e8e8e6;
+  color: #222;
 }
 
 .main-banner-card h2 {
-  font-size: 28px;
-  color: #fb0929;
-  margin-bottom: 12px;
+  margin: 0 0 10px;
+  color: #222;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.4;
 }
+
+.main-banner-card p {
+  margin: 0;
+  color: #666;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.main-banner-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 650px;
+}
+
+.main-banner-kicker {
+  display: inline-block;
+  margin-bottom: 14px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.main-banner-card h1 {
+  margin: 0 0 12px;
+  color: #222;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.main-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.main-banner-primary,
+.main-banner-secondary {
+  min-height: 42px;
+  margin-top: 18px;
+  padding: 11px 18px;
+  border: 1px solid #fb0929;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.main-banner-primary {
+  background-color: #fb0929;
+  color: #fff;
+}
+
+.main-banner-primary:hover {
+  border-color: #df0020;
+  background-color: #df0020;
+}
+
+.main-banner-secondary {
+  background-color: #fff;
+  color: #fb0929;
+}
+
+.main-banner-secondary:hover {
+  background-color: #fff5f6;
+}
+
+/* 이미지가 있는 공연 배너 */
+
+.main-banner-card.image-banner {
+  position: relative;
+  display: flex;
+  min-height: 360px;
+  justify-content: center;
+  overflow: hidden;
+  isolation: isolate;
+  border: 0;
+  border-radius: 0;
+  background-color: #333;
+  color: #fff;
+}
+
+.main-banner-image {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+  transform: scale(1.01);
+}
+
+.main-banner-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg,
+      rgba(20, 20, 20, 0.88) 0%,
+      rgba(20, 20, 20, 0.66) 40%,
+      rgba(20, 20, 20, 0.12) 100%);
+  pointer-events: none;
+}
+
+.main-banner-card.image-banner .main-banner-content {
+  max-width: 700px;
+  margin-right: auto;
+  padding: 44px 40px;
+  margin-top: 50px;
+}
+
+.main-banner-card.image-banner .main-banner-kicker {
+  margin-bottom: 16px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.main-banner-card.image-banner h1 {
+  max-width: 650px;
+  margin: 0 0 16px;
+  color: #fff;
+  font-size: clamp(25px, 3vw, 36px);
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.main-banner-card.image-banner .main-banner-venue,
+.main-banner-card.image-banner .main-banner-period {
+  margin: 5px 0;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.main-banner-card.image-banner .main-banner-period {
+  opacity: 0.85;
+}
+
+/* 배너 좌우 버튼과 현재 순서 */
+
+.main-banner-controls {
+  position: absolute;
+  right: 20px;
+  bottom: 18px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.banner-arrow {
+  display: flex;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 50%;
+  background-color: rgba(0, 0, 0, 0.25);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.banner-arrow:hover {
+  background-color: #fb0929;
+}
+
+.banner-counter {
+  color: #fff;
+  font-size: 30px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.banner-counter span {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* 포스터가 없을 때 표시하는 기본 배너 */
+
+.main-banner-card.banner-fallback {
+  min-height: 300px;
+  justify-content: center;
+  background-color: #f2f2f2;
+}
+
+.main-banner-card.banner-fallback .main-banner-content {
+  padding: 32px;
+}
+
+.main-banner-card.banner-fallback h1 {
+  margin: 0 0 12px;
+  color: #222;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.main-banner-card.banner-fallback p {
+  color: #666;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* 배너 장식 요소가 존재하는 경우 */
+
+.main-banner-visual {
+  position: absolute;
+  top: 50%;
+  right: 7%;
+  z-index: 0;
+  display: flex;
+  width: 200px;
+  height: 200px;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.banner-visual-mark {
+  color: #fb0929;
+  font-size: 76px;
+  font-weight: 900;
+  letter-spacing: -0.12em;
+}
+
+.banner-visual-label {
+  position: absolute;
+  right: 0;
+  bottom: 15px;
+  color: #777;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+/* ========================================
+   메인 페이지 - 장르 아이콘
+======================================== */
 
 .genre-icon-section {
   display: flex;
-  justify-content: space-between;
-  margin-bottom: 56px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 50px;
 }
 
 .genre-icon-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  padding: 12px 12px;
+  border: 1px solid #eee;
+  border-radius: 20px;
+  background: #fff;
+  color: #333;
+  font-size: 16px;
+  font-weight: 600;
   cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.genre-icon-item span {
+  line-height: 1.5;
 }
 
 .icon-circle {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background-color: #f1f1f1;
   display: flex;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  border: 1px solid #e0e0de;
+  border-radius: 50%;
+  background-color: #e8e8e6;
+  color: #555;
+  font-size: 12px;
   font-weight: 700;
-  margin-bottom: 8px;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
 }
 
+.genre-icon-item:hover {
+  border-color: #fb0929;
+  color: #fb0929;
+  background: #fff5f6;
+}
+
+.genre-icon-item:hover .icon-circle {
+  border-color: #fb0929;
+  background-color: #fb0929;
+  color: #fff;
+}
+
+.genre-icon-item:focus-visible,
+.performance-card:focus-visible {
+  outline: 2px solid #fb0929;
+  outline-offset: 4px;
+}
+
+/* ========================================
+   공통 섹션 제목
+======================================== */
+
 .main-section {
-  margin-bottom: 56px;
+  min-width: 0;
+  margin-bottom: 48px;
 }
 
 .section-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.section-title-group {
+  min-width: 0;
 }
 
 .section-header h2 {
-  font-size: 22px;
+  margin: 0;
+  color: #222;
+  font-size: 21px;
   font-weight: 800;
-  color: #111;
+  line-height: 1.45;
+}
+
+.section-title-group .section-description {
+  margin: 5px 0 0;
+  color: #777;
+  font-size: 16px;
+  line-height: 1.6;
 }
 
 .more-link {
-  font-size: 14px;
-  color: #666;
+  min-height: 42px;
+  margin-top: 18px;
+  padding: 11px 18px;
+  border: 1px solid #fb0929;
+  border-radius: 5px;
+  background-color: #fb0929;
+  color : #FFFFFF;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
   cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
 }
+
+.more-link:hover {
+  color: #fb0929;
+}
+
+.main-section-status {
+  display: flex;
+  min-height: 120px;
+  align-items: center;
+  justify-content: center;
+  color: #777;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ========================================
+   메인 페이지 - 랭킹 장르 선택
+======================================== */
 
 .genre-chips {
   display: flex;
-  gap: 8px;
-  margin-bottom: 24px;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 18px;
 }
 
 .chip {
-  padding: 8px 16px;
-  border-radius: 20px;
-  border: 1px solid #ddd;
-  background: #fff;
+  min-height: 32px;
+  padding: 7px 13px;
+  border: 1px solid #d8d8d8;
+  border-radius: 18px;
+  background-color: #fff;
+  color: #444;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
   cursor: pointer;
-  font-weight: 600;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
 }
 
-.chip.active {
-  background: #fb0929;
-  color: #fff;
+.chip:hover {
   border-color: #fb0929;
 }
 
+.chip.active {
+  border-color: #fb0929;
+  background-color: #fb0929;
+  color: #fff;
+}
+
+/* ========================================
+   공통 공연 카드 그리드
+======================================== */
+
 .poster-grid {
   display: grid;
-  gap: 20px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: start;
+  gap: 24px 16px;
+}
+
+.poster-grid>* {
+  min-width: 0;
 }
 
 .poster-grid.six-cols {
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .poster-grid.five-cols {
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+
+/* ========================================
+   메인 페이지 - 랭킹 카드
+======================================== */
+
+.ranking-card-wrapper {
+  position: relative;
+  min-width: 0;
+}
+
+.ranking-card-wrapper .performance-card {
+  height: 100%;
+}
+
+.rank-number {
+  position: absolute;
+  bottom: 64px;
+  left: 7px;
+  z-index: 2;
+  color: #222;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.7);
+}
+
+.rank-number.top-rank {
+  font-size: 34px;
+}
+
+.ranking-grid .ranking-card-wrapper .rank-number {
+  bottom: 64px;
+  left: 8px;
+}
+
+/* ========================================
+   공연 목록 페이지
+======================================== */
+
+.page-title {
+  margin: 0 0 8px;
+  color: #222;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.search-result-info {
+  margin: 8px 0 22px;
+  color: #777;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.search-result-info strong {
+  color: #222;
+  font-weight: 700;
+}
+
+/* 필터 및 정렬 */
+
+.filter-sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  margin: 24px 0;
+  padding: 16px;
+  border: 1px solid #dedede;
+  border-radius: 10px;
+  background-color: #fff;
+}
+
+.region-select,
+.sort-select {
+  min-width: 140px;
+  min-height: 38px;
+  padding: 8px 32px 8px 12px;
+  border: 1px solid #dedede;
+  border-radius: 6px;
+  background-color: #fff;
+  color: #333;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+.region-select:focus,
+.sort-select:focus {
+  border-color: #fb0929;
+}
+
+.filter-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #777;
+  font-size: 12px;
+}
+
+.filter-control select {
+  font-family: inherit;
+}
+
+/* 검색 결과 없음 */
+
+.empty-result {
+  display: flex;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+  margin: 24px 0;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  background-color: #fafafa;
+  color: #888;
+  font-size: 14px;
+}
+
+/* 더보기 */
+
+.more-button-wrapper {
+  display: flex;
+  justify-content: center;
+  margin-top: 34px;
+}
+
+.btn-more-pill {
+  min-width: 130px;
+  min-height: 42px;
+  padding: 10px 24px;
+  border: 1px solid #888;
+  border-radius: 24px;
+  background-color: #fff;
+  color: #333;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.btn-more-pill:hover {
+  border-color: #fb0929;
+  color: #fb0929;
+}
+
+.btn-more-pill:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ========================================
+   공연 상세 페이지
+======================================== */
 
 .detail-top-container {
   display: grid;
-  grid-template-columns: 320px 1fr 360px;
-  gap: 40px;
+  grid-template-columns: 216px minmax(0, 1fr) 300px;
   align-items: start;
+  gap: 22px;
+  margin-bottom: 24px;
+}
+
+.detail-poster-wrapper {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #dedede;
+  border-radius: 8px;
+  background-color: #e8e8e6;
 }
 
 .detail-poster-wrapper img {
+  display: block;
   width: 100%;
-  border-radius: 8px;
+  aspect-ratio: 3 / 4;
+  border-radius: inherit;
   object-fit: cover;
+  object-position: center;
+}
+
+/* 공연 정보 */
+
+.detail-info-wrapper {
+  min-width: 0;
 }
 
 .detail-title {
-  font-size: 26px;
+  margin: 12px 0 20px;
+  color: #222;
+  font-size: 25px;
   font-weight: 800;
-  margin-bottom: 20px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .info-dl {
   display: grid;
-  grid-template-columns: 80px 1fr;
-  gap: 12px;
-  font-size: 15px;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 11px 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .info-dl dt {
   color: #888;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .info-dl dd {
-  color: #111;
+  min-width: 0;
   margin: 0;
+  color: #222;
+  overflow-wrap: anywhere;
 }
 
+/* 회차 및 예매 패널 */
+
 .booking-sticky-card {
-  background: #fdfdfd;
-  border: 1px solid #e5e5e5;
-  padding: 24px;
-  border-radius: 8px;
   position: sticky;
-  top: 100px;
+  top: 24px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #dedede;
+  border-radius: 12px;
+  background-color: #fff;
 }
 
 .booking-sticky-card h3 {
-  font-size: 16px;
-  font-weight: 700;
-  margin-bottom: 16px;
+  margin: 0 0 18px;
+  color: #222;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.5;
 }
 
 .schedule-list-box {
   display: flex;
+  max-height: 320px;
   flex-direction: column;
   gap: 8px;
-  max-height: 240px;
+  margin-bottom: 18px;
   overflow-y: auto;
-  margin-bottom: 20px;
+  overscroll-behavior: contain;
+}
+
+.schedule-list-box>p {
+  margin: 0;
+  padding: 18px 8px;
+  color: #888;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
 }
 
 .schedule-btn {
-  padding: 12px;
-  border: 1px solid #ddd;
-  background: #fff;
-  border-radius: 4px;
   display: flex;
+  min-height: 42px;
+  align-items: center;
   justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #dedede;
+  border-radius: 7px;
+  background-color: #fff;
+  color: #333;
+  font-size: 12px;
+  text-align: left;
   cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.schedule-btn span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.schedule-btn strong {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.schedule-btn:hover {
+  border-color: #fb0929;
 }
 
 .schedule-btn.active {
-  border-color: #fb0929;
+  border: 1.5px solid #fb0929;
   background-color: #fff5f6;
+  color: #222;
 }
 
+/* 예매 버튼 */
+
 .booking-btn {
+  display: block;
   width: 100%;
-  padding: 14px;
-  font-size: 16px;
+  min-height: 44px;
+  padding: 12px 16px;
+  border: 1px solid #fb0929;
+  border-radius: 8px;
+  background-color: #fb0929;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.booking-btn:hover:not(:disabled) {
+  background-color: #df0020;
+}
+
+.booking-btn:disabled {
+  border-color: #ccc;
+  background-color: #ccc;
+  color: #fff;
+  cursor: not-allowed;
+}
+
+/* ========================================
+   로딩 및 오류
+======================================== */
+
+.loading-spinner {
+  display: flex;
+  min-height: 300px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: #777;
+  font-size: 14px;
+  text-align: center;
+}
+
+.performance-detail-page>p {
+  color: #777;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.performance-detail-page>button {
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid #dedede;
+  border-radius: 6px;
+  background: #fff;
+  color: #333;
+  cursor: pointer;
+}
+
+/* ========================================
+   메인 배너 좌우 이동 버튼
+======================================== */
+
+.main-banner-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  padding: 0 24px;
+  pointer-events: none;
+}
+
+.main-banner-controls .banner-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  height: 46px;
+  padding: 0;
+
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 30%);
+
+  color: #fff;
+  font-size: 60px;
+  line-height: 1;
+
+  cursor: pointer;
+  pointer-events: auto;
+
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.main-banner-controls .banner-arrow:hover {
+  background: rgb(0 0 0 / 65%);
+  transform: scale(1.05);
+}
+
+.main-banner-controls .banner-arrow {
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+.main-banner-controls .banner-arrow {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+.main-banner-controls .banner-arrow:hover,
+.main-banner-controls .banner-arrow:focus,
+.main-banner-controls .banner-arrow:active {
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+/* 페이지 번호는 배너 가운데 */
+
+.main-banner-counter {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 11;
+
+  transform: translate(-50%, -50%);
+
+  padding: 8px 15px;
+  border-radius: 20px;
+
+  background: rgb(0 0 0 / 45%);
+  color: #fff;
+
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+
+.main-page .main-banner-section {
+  position: relative;
+  width: 100vw;
+  max-width: none;
+  margin-left: calc(50% - 50vw);
+  box-sizing: border-box;
+}
+
+
+
+/* ========================================
+   태블릿
+======================================== */
+
+@media (max-width: 1024px) {
+
+  .main-page,
+  .performance-list-page,
+  .performance-detail-page {
+    padding: 0px 20px 40px;
+  }
+
+  .poster-grid.six-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .poster-grid.five-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .detail-top-container {
+    grid-template-columns: 180px minmax(0, 1fr) 260px;
+    gap: 16px;
+  }
+
+  .booking-sticky-card {
+    padding: 15px;
+  }
+
+  .rank-number {
+    bottom: 62px;
+    font-size: 27px;
+  }
+
+  .rank-number.top-rank {
+    font-size: 30px;
+  }
+
+  .main-banner-card.image-banner {
+    min-height: 340px;
+  }
+}
+
+/* ========================================
+   모바일
+======================================== */
+
+@media (max-width: 800px) {
+
+  .main-page,
+  .performance-list-page,
+  .performance-detail-page {
+    padding: 0px 16px 32px;
+  }
+
+  /* 메인 배너 */
+
+  .main-banner-card {
+    min-height: 250px;
+    padding: 22px;
+  }
+
+  .main-banner-card h2 {
+    font-size: 21px;
+  }
+
+  .main-banner-card p {
+    font-size: 12px;
+  }
+
+  .main-banner-card h1 {
+    font-size: 22px;
+  }
+
+  .main-banner-card.image-banner {
+    min-height: 300px;
+  }
+
+  .main-banner-card.image-banner .main-banner-content {
+    max-width: 100%;
+    margin-top: 40px;
+    padding: 90px 40px 72px;
+  }
+
+  .main-banner-card.image-banner h1 {
+    max-width: 100%;
+    font-size: 24px;
+  }
+
+  .main-banner-card.image-banner .main-banner-venue,
+  .main-banner-card.image-banner .main-banner-period {
+    font-size: 11px;
+  }
+
+  .main-banner-controls {
+    right: 14px;
+    bottom: 14px;
+  }
+
+  .banner-arrow {
+    width: 30px;
+    height: 30px;
+  }
+
+  .main-banner-card.banner-fallback {
+    min-height: 240px;
+  }
+
+  .main-banner-card.banner-fallback .main-banner-content {
+    padding: 22px;
+  }
+
+  .main-banner-card.banner-fallback h1 {
+    font-size: 22px;
+  }
+
+  .main-banner-visual {
+    right: 5%;
+    width: 100px;
+    height: 100px;
+    opacity: 0.18;
+  }
+
+  .banner-visual-mark {
+    font-size: 52px;
+  }
+
+  /* 장르 아이콘 가로 스크롤 */
+
+  .genre-icon-section {
+    justify-content: flex-start;
+    gap: 16px;
+    margin: 24px 0 38px;
+    padding-bottom: 8px;
+    overflow-x: auto;
+  }
+
+  .genre-icon-item {
+    flex: 1 0 68px;
+    font-size: 16px;
+  }
+
+  .icon-circle {
+    width: 46px;
+    height: 46px;
+    font-size: 11px;
+  }
+
+  /* 섹션 제목 */
+
+  .main-section {
+    margin-bottom: 38px;
+  }
+
+  .section-header {
+    margin-bottom: 14px;
+  }
+
+  .section-header h2 {
+    font-size: 18px;
+  }
+
+  .section-title-group .section-description {
+    font-size: 16px;
+  }
+
+  /* 랭킹 장르 칩 가로 스크롤 */
+
+  .genre-chips {
+    flex-wrap: nowrap;
+    padding-bottom: 6px;
+    overflow-x: auto;
+  }
+
+  .chip {
+    flex-shrink: 0;
+  }
+
+  /* 공연 포스터 2열 */
+
+  .poster-grid,
+  .poster-grid.six-cols,
+  .poster-grid.five-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 12px;
+  }
+
+  .rank-number {
+    bottom: 61px;
+    left: 5px;
+    font-size: 25px;
+  }
+
+  .rank-number.top-rank {
+    font-size: 28px;
+  }
+
+  .ranking-grid .ranking-card-wrapper .rank-number {
+    bottom: 61px;
+    left: 5px;
+  }
+
+  /* 공연 목록 */
+
+  .page-title {
+    font-size: 24px;
+  }
+
+  .filter-sort-bar {
+    gap: 8px;
+    margin: 18px 0;
+    padding: 12px;
+  }
+
+  .region-select,
+  .sort-select {
+    min-width: 0;
+    flex: 1;
+    padding-right: 24px;
+    font-size: 11px;
+  }
+
+  .filter-control {
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+
+  .more-button-wrapper {
+    margin-top: 28px;
+  }
+
+  /* 공연 상세 세로 배치 */
+
+  .detail-top-container {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .detail-poster-wrapper {
+    width: min(65%, 260px);
+  }
+
+  .detail-title {
+    margin: 0 0 18px;
+    font-size: 22px;
+  }
+
+  .info-dl {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 9px 10px;
+    font-size: 12px;
+  }
+
+  .booking-sticky-card {
+    position: static;
+    padding: 16px;
+  }
+
+  .schedule-list-box {
+    max-height: 260px;
+  }
+}
+
+@media (max-width: 600px) {
+  .main-banner-controls {
+    padding: 0 12px;
+  }
+
+  .main-banner-controls .banner-arrow {
+    height: 36px;
+    font-size: 50px;
+  }
+}
+
+/* ========================================
+   작은 모바일
+======================================== */
+
+@media (max-width: 400px) {
+
+  .main-page,
+  .performance-list-page,
+  .performance-detail-page {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .poster-grid,
+  .poster-grid.six-cols,
+  .poster-grid.five-cols {
+    gap: 18px 9px;
+  }
+
+  .detail-poster-wrapper {
+    width: 75%;
+  }
+
+  .filter-sort-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .region-select,
+  .sort-select {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .main-banner-card.image-banner h1 {
+    font-size: 21px;
+  }
 }

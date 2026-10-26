@@ -33,6 +33,9 @@ export default function InquiryManage() {
   const status = STATUS_TABS.some((tab) => tab.value === statusParam) ? statusParam : '';
 
   const [page, setPage] = useState(0);
+  const [keyword, setKeyword] = useState('');
+  const [search, setSearch] = useState('');
+
   const [result, setResult] = useState({ content: [], page: { number: 0, totalPages: 0, totalElements: 0 } });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -45,13 +48,13 @@ export default function InquiryManage() {
   // 요청마다 번호를 붙이고 가장 마지막 요청의 응답만 반영한다.
   const requestIdRef = useRef(0);
 
-  const loadInquiries = async (nextStatus = status, nextPage = page) => {
+  const loadInquiries = async (nextStatus = status, nextPage = page, nextSearch = search) => {
     const requestId = ++requestIdRef.current;   // 이번 요청 번호
     const isLatest = () => requestId === requestIdRef.current;
     try {
       setLoading(true);
       setError('');
-      const data = await getAdminInquiries({ status: nextStatus, page: nextPage, size: PAGE_SIZE });
+      const data = await getAdminInquiries({ status: nextStatus, q: nextSearch, page: nextPage, size: PAGE_SIZE });
       if (!isLatest()) return;
 
       // 마지막 페이지의 마지막 문의에 답변해서 목록이 비면 앞 페이지로 이동
@@ -74,11 +77,27 @@ export default function InquiryManage() {
 
   // 상태 탭이나 페이지가 바뀌면 다시 불러오기
   useEffect(() => {
-    loadInquiries(status, page);
-  }, [status, page]);
+    loadInquiries(status, page, search);
+  }, [status, page, search]);
+
 
   const changeStatus = (value) => {
     setSearchParams(value ? { status: value } : {});
+  };
+
+  // 검색: 상태 탭은 그대로 두고 검색어만 바꿔서 1페이지부터
+  const handleSearch = (e) => {
+    e.preventDefault();
+    setSearch(keyword.trim());
+    setPage(0);
+    setSelected(null);
+  };
+
+  const handleReset = () => {
+    setKeyword('');
+    setSearch('');
+    setPage(0);
+    setSelected(null);
   };
 
   const selectInquiry = (inquiry) => {
@@ -117,7 +136,7 @@ export default function InquiryManage() {
 
   return (
     <section className="admin-page">
-      <p className="admin-breadcrumb">관리자 › 고객센터 › 1:1 문의 관리</p>
+      <p className="admin-breadcrumb">관리자 › 1:1 문의 관리</p>
       <div className="admin-page-header">
         <h1>1:1 문의 관리</h1>
 
@@ -138,10 +157,34 @@ export default function InquiryManage() {
         </div>
       </div>
 
+      {/* 검색 */}
+      <div className="admin-card">
+        <form onSubmit={handleSearch} className="admin-card-body admin-filter">
+          <label className="admin-field admin-field-grow">
+            제목 / 내용 / 아이디 / 닉네임 / 이메일
+            <input
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="검색어 입력"
+              maxLength={100}
+            />
+          </label>
+          <button type="submit" className="admin-btn admin-btn-outline admin-btn-lg">
+            검색
+          </button>
+          <button type="button" className="admin-btn admin-btn-text admin-btn-lg" onClick={handleReset}>
+            초기화
+          </button>
+        </form>
+      </div>
+
       {/* 목록 */}
       <div className="admin-card">
         <div className="admin-card-header">
-          <h2 className="admin-card-title">총 {pageInfo.totalElements.toLocaleString()}건</h2>
+          <h2 className="admin-card-title">
+            총 {pageInfo.totalElements.toLocaleString()}건
+            {search && <small> · '{search}' 검색 결과</small>}
+          </h2>
           <span className="admin-card-hint">줄을 누르면 문의 내용을 보고 답변할 수 있습니다</span>
         </div>
 
@@ -163,7 +206,9 @@ export default function InquiryManage() {
               <tbody>
                 {inquiries.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="admin-empty">문의가 없습니다.</td>
+                    <td colSpan={5} className="admin-empty">
+                      {search ? '검색 결과가 없습니다.' : '문의가 없습니다.'}
+                    </td>
                   </tr>
                 ) : (
                   inquiries.map((inquiry) => (
