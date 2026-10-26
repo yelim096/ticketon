@@ -96,7 +96,9 @@ public enum ErrorCode {
     TICKET_ALREADY_USED(HttpStatus.CONFLICT),
 
     // 예매 (관리자)
-    BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND);
+    BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND),
+
+    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND);
 
     private final HttpStatus status;
 

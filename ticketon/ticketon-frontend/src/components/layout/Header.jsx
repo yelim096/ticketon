@@ -103,6 +103,7 @@ export default function Header() {
                   <Link to="/admin/sales">매출 통계</Link>
                   <Link to="/admin/bookings">예매 관리</Link>
                   <Link to="/admin">대시보드</Link>
+
                   <Link to="/mypage/edit">내 정보 수정</Link>
                   <Link to="/admin/performances">공연 관리</Link>
                   <Link to="/admin/members">회원 관리</Link>
@@ -116,6 +117,7 @@ export default function Header() {
               ) : (
                 <>
                   <Link to="/mypage">마이페이지</Link>
+
                   <Link to="/support/notices">공지사항</Link>
                   <Link to="/support/faq">FAQ</Link>
                   <Link to="/support/inquiries">1:1 문의</Link>
