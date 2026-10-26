@@ -8,6 +8,7 @@ import kr.co.ticketon.schedule.repository.ScheduleRepository;
 import kr.co.ticketon.venue.entity.Venue;
 import kr.co.ticketon.venue.repository.VenueRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -197,23 +199,84 @@ public class PerformanceService {
                 );
     }
 
+
     // 5. 공연 랭킹 조회
     public List<Performance> getRankings(String genre) {
+        long startedAt = System.nanoTime();
+
         String normalizedGenre =
                 (genre == null || genre.isBlank())
-                        ? null : genre.trim();
+                        ? null
+                        : genre.trim();
 
-        if (normalizedGenre != null) {
-            return performanceRepository
-                    .findTop10ByGenrenmAndPrfStateOrderByCreatedAtDesc(
-                            normalizedGenre,
-                            "공연중"
-                    );
-        }
+        log.info(
+                "[RANKING-SERVICE] 조회 시작 | genre={}, thread={}",
+                normalizedGenre == null ? "(전체)" : normalizedGenre,
+                Thread.currentThread().getName()
+        );
 
-        return performanceRepository
-                .findTop10ByPrfStateInOrderByCreatedAtDesc(
-                        Collections.singletonList("공연중")
+        try {
+            List<Performance> result;
+
+            if (normalizedGenre != null) {
+                log.info(
+                        "[RANKING-SERVICE] 장르별 Repository 호출 시작 | genre={}",
+                        normalizedGenre
                 );
+
+                long repositoryStartedAt = System.nanoTime();
+
+                result = performanceRepository
+                        .findTop10ByGenrenmAndPrfStateOrderByCreatedAtDesc(
+                                normalizedGenre,
+                                "공연중"
+                        );
+
+                log.info(
+                        "[RANKING-SERVICE] 장르별 Repository 호출 완료 | count={}, elapsedMs={}",
+                        result.size(),
+                        (System.nanoTime() - repositoryStartedAt) / 1_000_000
+                );
+            } else {
+                log.info(
+                        "[RANKING-SERVICE] 전체 랭킹 Repository 호출 시작 | states={}",
+                        "공연중"
+                );
+
+                long repositoryStartedAt = System.nanoTime();
+
+                result = performanceRepository
+                        .findTop10ByPrfStateInOrderByCreatedAtDesc(
+                                Collections.singletonList("공연중")
+                        );
+
+                log.info(
+                        "[RANKING-SERVICE] 전체 랭킹 Repository 호출 완료 | count={}, elapsedMs={}",
+                        result.size(),
+                        (System.nanoTime() - repositoryStartedAt) / 1_000_000
+                );
+            }
+
+            log.info(
+                    "[RANKING-SERVICE] 조회 완료 | genre={}, count={}, totalElapsedMs={}",
+                    normalizedGenre == null ? "(전체)" : normalizedGenre,
+                    result.size(),
+                    (System.nanoTime() - startedAt) / 1_000_000
+            );
+
+            return result;
+
+        } catch (Exception e) {
+            log.error(
+                    "[RANKING-SERVICE] 조회 실패 | genre={}, elapsedMs={}, message={}",
+                    normalizedGenre == null ? "(전체)" : normalizedGenre,
+                    (System.nanoTime() - startedAt) / 1_000_000,
+                    e.getMessage(),
+                    e
+            );
+
+            throw e;
+        }
     }
+
 }

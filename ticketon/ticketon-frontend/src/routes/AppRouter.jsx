@@ -4,6 +4,11 @@ import { restoreLogin } from '../api/api';
 
 // Layout
 import MainLayout from '../components/layout/MainLayout';
+import CompanyPage from '../pages/info/CompanyPage';
+import TermsPage from '../pages/info/TermsPage';
+import PrivacyPage from '../pages/info/PrivacyPage';
+import YouthPolicyPage from '../pages/info/YouthPolicyPage';
+import TicketSalesPage from '../pages/info/TicketSalesPage';
 
 // 접근 제한 (로그인 회원 / 관리자)
 import PrivateRoute from './PrivateRoute';
@@ -43,6 +48,9 @@ import InquiryManage from '../pages/admin/InquiryManage';
 import FaqPage from '../pages/support/FaqPage';
 import InquiryPage from '../pages/support/InquiryPage';
 
+// import BookingManage from '../pages/admin/BookingManage';
+// import SalesStats from '../pages/admin/SalesStats';
+
 
 import ScheduleManage from '../pages/admin/ScheduleManage';
 
@@ -65,6 +73,11 @@ export default function AppRouter() {
           <Route path="/" element={<MainPage />} />
           <Route path="/performances" element={<PerformanceList />} />
           <Route path="/performances/:id" element={<PerformanceDetail />} />
+          <Route path="/company" element={<CompanyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/youth-policy" element={<YouthPolicyPage />} />
+          <Route path="/ticket-sales" element={<TicketSalesPage />} />
 
           {/* 인증 및 마이페이지 */}
           <Route path="/login" element={<Login />} />
@@ -98,9 +111,11 @@ export default function AppRouter() {
           {/* 관리자 (관리자 전용 레이아웃이 생기면 이 묶음을 그대로 옮긴다) */}
           <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
           <Route path="/admin/performances" element={<AdminRoute><PerformanceManage /></AdminRoute>} />
-          <Route path="/admin/performances/:performanceId/schedules"element={<AdminRoute><ScheduleManage /></AdminRoute>}/>
+          <Route path="/admin/performances/:performanceId/schedules" element={<AdminRoute><ScheduleManage /></AdminRoute>} />
           <Route path="/admin/faqs" element={<AdminRoute><FaqManage /></AdminRoute>} />
           <Route path="/admin/inquiries" element={<AdminRoute><InquiryManage /></AdminRoute>} />
+          {/* <Route path="/admin/sales" element={<AdminRoute><SalesStats /></AdminRoute>} />
+          <Route path="/admin/bookings" element={<AdminRoute><BookingManage /></AdminRoute>} /> */}
         </Route>
 
         {/* 관리자 전용 영역 */}

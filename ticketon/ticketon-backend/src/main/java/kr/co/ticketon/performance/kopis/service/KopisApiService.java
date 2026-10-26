@@ -1,10 +1,11 @@
-
 package kr.co.ticketon.performance.kopis.service;
 
 import kr.co.ticketon.performance.entity.Performance;
 import kr.co.ticketon.performance.entity.PerformanceImage;
 import kr.co.ticketon.performance.repository.PerformanceImageRepository;
 import kr.co.ticketon.performance.repository.PerformanceRepository;
+import kr.co.ticketon.schedule.entity.PerformanceSchedule;
+import kr.co.ticketon.schedule.repository.ScheduleRepository;
 import kr.co.ticketon.venue.entity.Venue;
 import kr.co.ticketon.venue.entity.VenuePlace;
 import kr.co.ticketon.venue.repository.VenuePlaceRepository;
@@ -26,6 +27,8 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
+import java.time.ZoneId;
+
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
@@ -34,12 +37,19 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.DayOfWeek;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -55,6 +65,7 @@ public class KopisApiService {
     private final VenueRepository venueRepository;
     private final VenuePlaceRepository venuePlaceRepository;
     private final PerformanceImageRepository performanceImageRepository;
+    private final ScheduleRepository scheduleRepository;
     private final JdbcTemplate jdbcTemplate;
 
     private final RestTemplate restTemplate = new RestTemplate();
@@ -64,7 +75,7 @@ public class KopisApiService {
     private static final List<String> TARGET_STATES = List.of("01", "02");
 
     /*
-     * KOPIS 공연 상태
+     * KOPIS 공연 상태 코드
      * 01: 공연 예정
      * 02: 공연 중
      * 03: 공연 완료
@@ -76,6 +87,12 @@ public class KopisApiService {
             STATE_SCHEDULED,
             STATE_RUNNING
     );
+
+    /*
+     * DB 저장용 한글 공연 상태명
+     */
+    private static final String STATE_NAME_SCHEDULED = "공연예정";
+    private static final String STATE_NAME_RUNNING = "공연중";
 
     /*
      * FC000001에 속한 세부 공연장 코드
@@ -225,7 +242,7 @@ public class KopisApiService {
     }
 
     /*
-     * 기본 URL 끝의 / 제거
+     * 기본 URL 정리
      */
     private String getCleanBaseUrl() {
 
@@ -235,7 +252,18 @@ public class KopisApiService {
             );
         }
 
-        return baseUrl.replaceAll("/+$", "");
+        String clean = baseUrl.trim().replaceAll("/+$", "");
+
+        clean = clean.replaceFirst(
+                "(?i)^(https?://)www\\.(kopis\\.or\\.kr)",
+                "$1$2"
+        );
+
+        if (clean.startsWith("http://kopis.or.kr")) {
+            clean = clean.replaceFirst("(?i)^http://", "https://");
+        }
+
+        return clean;
     }
 
     /*
@@ -251,6 +279,14 @@ public class KopisApiService {
                         getCleanBaseUrl() + endpoint
                 );
 
+        System.out.println("KOPIS API KEY 설정 여부: "
+                + (apiKey != null && !apiKey.isBlank()));
+
+        System.out.println("KOPIS API KEY 길이: "
+                + (apiKey == null ? 0 : apiKey.length()));
+
+        System.out.println("KOPIS BASE URL: " + baseUrl);
+
         builder.queryParam("service", apiKey);
 
         for (Map.Entry<String, String> entry : params.entrySet()) {
@@ -262,9 +298,6 @@ public class KopisApiService {
 
     /*
      * API 응답을 byte[]로 받아 UTF-8로 디코딩한다.
-     *
-     * String.class로 바로 받으면 응답 헤더의 문자셋에 따라
-     * 한글이 깨질 수 있으므로 원본 바이트를 직접 처리한다.
      */
     private String requestXml(
             URI uri,
@@ -413,7 +446,7 @@ public class KopisApiService {
     }
 
     /*
-     * XML 요소가 가진 직접 하위 태그 이름과 값을 출력한다.
+     * XML 요소의 직접 하위 태그 이름과 값을 출력
      */
     private void logElementTags(
             String stage,
@@ -501,10 +534,10 @@ public class KopisApiService {
     }
 
     /*
-     * 상태 코드 정규화
+     * KOPIS 원본 상태를 내부 상태 코드로 정규화
      *
-     * KOPIS 응답에 코드가 오거나 한글 상태명이 오더라도
-     * 내부적으로 01, 02, 03으로 변환한다.
+     * 이 메서드는 상태 필터링을 위해 코드값을 반환한다.
+     * DB에 저장할 때는 convertPerformanceStateName()을 사용한다.
      */
     private String convertPerformanceState(String apiState) {
 
@@ -541,6 +574,22 @@ public class KopisApiService {
         }
 
         System.out.println("[상태 변환 실패] 매핑되지 않은 상태: " + state);
+
+        return "";
+    }
+
+    /*
+     * 내부 상태 코드를 DB 저장용 한글 상태명으로 변환
+     */
+    private String convertPerformanceStateName(String stateCode) {
+
+        if (STATE_SCHEDULED.equals(stateCode)) {
+            return STATE_NAME_SCHEDULED;
+        }
+
+        if (STATE_RUNNING.equals(stateCode)) {
+            return STATE_NAME_RUNNING;
+        }
 
         return "";
     }
@@ -627,26 +676,25 @@ public class KopisApiService {
             return 0;
         }
 
-        /*
-         * 기존 실패 이력 재시도
-         */
         System.out.println();
         System.out.println("[3단계] 실패 이력 재시도 시작");
 
         retryFailedDetails(cleanBaseUrl, targetVenues, stats);
 
-        /*
-         * 오늘 기준 1년 전부터 1년 후까지 조회
-         */
-        LocalDate startDate = LocalDate.now().minusYears(1);
-        LocalDate endDate = LocalDate.now().plusYears(1);
+        ZoneId zoneId = ZoneId.of("Asia/Seoul");
+        LocalDate today = LocalDate.now(zoneId);
+
+        LocalDate startDate = today;
+        LocalDate endDate = today.plusYears(1);
 
         System.out.println();
-        System.out.println("[4단계] 공연 목록 조회 시작");
-        System.out.println("조회 시작일: " + startDate);
-        System.out.println("조회 종료일: " + endDate);
-        System.out.println("조회 단위  : 최대 31일");
-        System.out.println("대상 공연장: " + TARGET_PLACE_CODES);
+        System.out.println("========== [조회 날짜 계산 확인] ==========");
+        System.out.println("한국 기준 현재 날짜: " + today);
+        System.out.println("조회 시작일        : " + startDate);
+        System.out.println("조회 종료일        : " + endDate);
+        System.out.println("조회 시작일 문자열 : " + startDate.format(API_DATE_FORMAT));
+        System.out.println("조회 종료일 문자열 : " + endDate.format(API_DATE_FORMAT));
+        System.out.println("==========================================");
 
         LocalDate chunkStart = startDate;
 
@@ -671,7 +719,7 @@ public class KopisApiService {
             System.out.println("----------------------------------------------");
 
             for (String placeCode : TARGET_PLACE_CODES) {
-                for (String stateCode : TARGET_STATES) {
+                for (String stateCode : List.of("01", "02")) {
                     fetchListForPlaceAndDate(
                             cleanBaseUrl,
                             placeCode,
@@ -709,6 +757,14 @@ public class KopisApiService {
         Map<String, String> targetVenues = new LinkedHashMap<>();
 
         String endpoint = "/prfplc/" + TARGET_MT10ID;
+
+        System.out.println("KOPIS API KEY 설정 여부: "
+                + (apiKey != null && !apiKey.isBlank()));
+
+        System.out.println("KOPIS API KEY 길이: "
+                + (apiKey == null ? 0 : apiKey.length()));
+
+        System.out.println("KOPIS BASE URL: " + baseUrl);
 
         URI uri = UriComponentsBuilder
                 .fromUriString(base + endpoint)
@@ -767,11 +823,11 @@ public class KopisApiService {
 
         String mt10id = getTagValue("mt10id", facility);
         String fcltynm = getTagValue("fcltynm", facility);
-        String area = getTagValue("sidonm", facility);
-
-        if (area.isBlank()) {
-            area = getTagValue("area", facility);
-        }
+        String area = resolveArea(
+                getTagValue("sidonm", facility),
+                getTagValue("area", facility),
+                getTagValue("adres", facility)
+        );
 
         System.out.println("[시설 파싱 결과]");
         System.out.println("mt10id  : " + mt10id);
@@ -800,6 +856,52 @@ public class KopisApiService {
     }
 
     /*
+     * KOPIS 응답의 지역 정보를 정규화
+     */
+    private String resolveArea(String sidoName, String areaName, String address) {
+
+        String candidate = firstNonBlank(sidoName, areaName, address);
+
+        if (candidate.isBlank()) {
+            System.err.println("[지역 확인 불가] KOPIS 응답에 시도/지역/주소가 없습니다.");
+            return "";
+        }
+
+        String value = candidate.replaceAll("\\s+", " ").trim();
+
+        if (value.startsWith("서울")) return "서울";
+        if (value.startsWith("부산")) return "부산";
+        if (value.startsWith("대구")) return "대구";
+        if (value.startsWith("인천")) return "인천";
+        if (value.startsWith("광주")) return "광주";
+        if (value.startsWith("대전")) return "대전";
+        if (value.startsWith("울산")) return "울산";
+        if (value.startsWith("세종")) return "세종";
+        if (value.startsWith("경기")) return "경기";
+        if (value.startsWith("강원")) return "강원";
+        if (value.startsWith("충청북") || value.startsWith("충북")) return "충북";
+        if (value.startsWith("충청남") || value.startsWith("충남")) return "충남";
+        if (value.startsWith("전라북") || value.startsWith("전북")) return "전북";
+        if (value.startsWith("전라남") || value.startsWith("전남")) return "전남";
+        if (value.startsWith("경상북") || value.startsWith("경북")) return "경북";
+        if (value.startsWith("경상남") || value.startsWith("경남")) return "경남";
+        if (value.startsWith("제주")) return "제주";
+
+        System.err.println("[지역 정규화 확인 필요] 원본 값: " + candidate);
+
+        return value;
+    }
+
+    private String firstNonBlank(String... values) {
+
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value.trim();
+        }
+
+        return "";
+    }
+
+    /*
      * 시설 신규 등록 또는 갱신
      */
     public void saveOrUpdateVenue(
@@ -816,6 +918,28 @@ public class KopisApiService {
 
         Venue venue = venueRepository.findById(mt10id)
                 .orElse(null);
+
+        if (area == null || area.isBlank()) {
+
+            if (venue != null
+                    && venue.getArea() != null
+                    && !venue.getArea().isBlank()) {
+
+                area = venue.getArea();
+
+                System.err.println(
+                        "[지역 보정 생략] API 지역 값이 없어 기존 지역을 유지합니다: "
+                                + area
+                );
+
+            } else {
+
+                throw new IllegalStateException(
+                        "시설 지역을 확인할 수 없어 잘못된 지역으로 저장하지 않습니다. mt10id="
+                                + mt10id
+                );
+            }
+        }
 
         if (venue == null) {
 
@@ -846,9 +970,7 @@ public class KopisApiService {
     /*
      * 대상 시설의 세부 공연장 목록 조회 및 저장
      */
-    private int fetchAndSaveAllVenuePlaces(
-            String base
-    ) throws Exception {
+    private int fetchAndSaveAllVenuePlaces(String base) throws Exception {
 
         String endpoint = "/prfplc/" + TARGET_MT10ID;
 
@@ -873,45 +995,41 @@ public class KopisApiService {
 
         Document document = parseXml(response);
 
-        NodeList nodes = document.getElementsByTagName("mt13s");
+        NodeList nodes = document.getElementsByTagName("mt13");
 
         System.out.println(
-                "[세부 공연장 응답] mt13s 개수: " + nodes.getLength()
+                "[세부 공연장 응답] mt13 레코드 수: " + nodes.getLength()
         );
 
         int saved = 0;
+        Set<String> processedCodes = new HashSet<>();
 
         for (int i = 0; i < nodes.getLength(); i++) {
 
-            if (!(nodes.item(i) instanceof Element)) {
+            if (!(nodes.item(i) instanceof Element element)) {
                 continue;
             }
 
-            Element element = (Element) nodes.item(i);
-
-            logElementTags("세부 공연장 " + (i + 1), element);
-
-            String mt13id = getTagValue("mt13id", element);
-            String prfplcnm = getTagValue("prfplcnm", element);
+            String mt13id = getTagValue("mt13id", element).trim();
+            String prfplcnm = getTagValue("prfplcnm", element).trim();
 
             System.out.println(
-                    "[세부 공연장 파싱] "
-                            + (i + 1) + "/" + nodes.getLength()
+                    "[세부 공연장 확인] "
+                            + mt13id + " / " + prfplcnm
             );
-            System.out.println("mt13id   : " + mt13id);
-            System.out.println("prfplcnm : " + prfplcnm);
 
-            if (mt13id.isBlank()) {
-                System.err.println(
-                        "[세부 공연장 제외] mt13id가 비어 있습니다."
-                );
+            if (mt13id.isBlank() || prfplcnm.isBlank()) {
                 continue;
             }
 
             if (!TARGET_PLACE_CODES.contains(mt13id)) {
                 System.out.println(
-                        "[세부 공연장 제외] 대상 코드가 아닙니다: " + mt13id
+                        "[세부 공연장 제외] 허용 목록 외 코드: " + mt13id
                 );
+                continue;
+            }
+
+            if (!processedCodes.add(mt13id)) {
                 continue;
             }
 
@@ -922,6 +1040,11 @@ public class KopisApiService {
             );
 
             saved++;
+
+            System.out.println(
+                    "[세부 공연장 저장 완료] "
+                            + mt13id + " / " + prfplcnm
+            );
         }
 
         System.out.println(
@@ -1144,12 +1267,6 @@ public class KopisApiService {
                         continue;
                     }
 
-                    /*
-                     * 목록에 공연장 코드가 내려오는 경우에만
-                     * 요청한 코드와 일치하는지 확인한다.
-                     *
-                     * 목록 XML에 prfplccd가 없으면 상세 API에서 확인한다.
-                     */
                     if (!prfplccd.isBlank()
                             && !placeCode.equals(prfplccd)) {
 
@@ -1162,9 +1279,6 @@ public class KopisApiService {
                         continue;
                     }
 
-                    /*
-                     * 동일 공연의 중복 상세 조회 방지
-                     */
                     if (!processedIds.add(mt20id)) {
 
                         System.out.println(
@@ -1248,6 +1362,14 @@ public class KopisApiService {
         System.out.println("[요청 공연장 코드] " + requestedPlaceCode);
         System.out.println("==================================================");
 
+        System.out.println("KOPIS API KEY 설정 여부: "
+                + (apiKey != null && !apiKey.isBlank()));
+
+        System.out.println("KOPIS API KEY 길이: "
+                + (apiKey == null ? 0 : apiKey.length()));
+
+        System.out.println("KOPIS BASE URL: " + baseUrl);
+
         URI uri = UriComponentsBuilder
                 .fromUriString(base + "/pblprfr/" + mt20id)
                 .queryParam("service", apiKey)
@@ -1327,12 +1449,6 @@ public class KopisApiService {
             String dtguidance = getTagValue("dtguidance", detail);
             String posterUrl = getTagValue("poster", detail);
 
-            /*
-             * 세부 공연장 코드는 상세 응답에서 확인할 수 있는 태그를
-             * 모두 출력하여 실제 KOPIS 응답 구조를 확인한다.
-             *
-             * prfplccd와 mt13id가 없다면 이 로그에서 빈 값으로 확인된다.
-             */
             String prfplccd = getTagValue("prfplccd", detail);
             String mt13id = getTagValue("mt13id", detail);
             String prfplc = getTagValue("prfplc", detail);
@@ -1402,9 +1518,7 @@ public class KopisApiService {
 
             /*
              * 2. 상태 필터
-             *
-             * 공연 예정(01), 공연 중(02)만 허용한다.
-             * 공연 완료(03), 빈 상태, 알 수 없는 상태는 제외한다.
+             * DB 저장용 한글 변환 전, 기존 코드로 필터링한다.
              */
             if (!ALLOWED_STATE_CODES.contains(stateCode)) {
 
@@ -1422,11 +1536,28 @@ public class KopisApiService {
                 return DetailResult.FILTERED_BY_STATE;
             }
 
+            /*
+             * 상태 코드를 DB 저장용 한글 상태명으로 변환한다.
+             */
+            String stateName = convertPerformanceStateName(stateCode);
+
+            if (stateName.isBlank()) {
+
+                String error = "DB 저장용 공연 상태명 변환에 실패했습니다: " + stateCode;
+
+                System.err.println("[공연 상태 변환 실패] " + error);
+
+                recordFailure(mt20id, error);
+
+                return DetailResult.FAILED;
+            }
+
             System.out.println();
             System.out.println("[공연 상태 필터링 - 통과]");
-            System.out.println("공연 ID   : " + mt20id);
-            System.out.println("공연명    : " + prfnm);
-            System.out.println("상태 코드 : " + stateCode);
+            System.out.println("공연 ID       : " + mt20id);
+            System.out.println("공연명        : " + prfnm);
+            System.out.println("상태 코드     : " + stateCode);
+            System.out.println("DB 저장 상태명: " + stateName);
 
             if (prfnm.isBlank()) {
 
@@ -1442,51 +1573,43 @@ public class KopisApiService {
             }
 
             /*
-             * 3. 세부 공연장 코드 확인
-             *
-             * 현재 상세 응답에 prfplccd 또는 mt13id가 있는 경우
-             * 허용된 FC000001-01 ~ FC000001-11인지 검사한다.
-             *
-             * 두 태그가 모두 응답에 없으면 이 단계에서는
-             * 코드 일치 여부를 확정할 수 없으므로 로그를 남긴다.
+             * 3. 세부 공연장 코드 검증
              */
-            String actualPlaceCode = !prfplccd.isBlank()
-                    ? prfplccd
-                    : mt13id;
+            System.out.println();
+            System.out.println("[세부 공연장 검증 시작]");
+            System.out.println("공연 ID             : " + mt20id);
+            System.out.println("목록 요청 공연장 코드: " + requestedPlaceCode);
+            System.out.println("상세 응답 공연장 ID  : " + mt13id);
 
-            if (!actualPlaceCode.isBlank()) {
+            if (mt13id == null || mt13id.isBlank()) {
 
-                if (!TARGET_PLACE_CODES.contains(actualPlaceCode)) {
+                String error =
+                        "상세 응답에 mt13id가 없어 실제 공연장을 확인할 수 없습니다.";
 
-                    System.out.println("[세부 공연장 코드 필터링 - 제외]");
-                    System.out.println("공연 ID: " + mt20id);
-                    System.out.println("공연명 : " + prfnm);
-                    System.out.println("응답 코드: " + actualPlaceCode);
-                    System.out.println("허용 코드: " + TARGET_PLACE_CODES);
+                System.err.println("[공연 저장 차단] " + error);
+                System.err.println("공연 ID: " + mt20id);
 
-                    clearFailure(mt20id);
+                recordFailure(mt20id, error);
 
-                    return DetailResult.FILTERED;
-                }
-
-                System.out.println("[세부 공연장 코드 필터링 - 통과]");
-                System.out.println("공연 ID: " + mt20id);
-                System.out.println("공연장 코드: " + actualPlaceCode);
-
-            } else {
-
-                System.out.println(
-                        "[세부 공연장 코드 확인 불가] 상세 XML에 "
-                                + "prfplccd와 mt13id가 없습니다."
-                );
-
-                System.out.println(
-                        "[주의] 요청 파라미터 prfplccd="
-                                + requestedPlaceCode
-                                + "가 실제로 필터링에 적용됐는지는 "
-                                + "KOPIS 목록 응답과 API 문서로 확인해야 합니다."
-                );
+                return DetailResult.FAILED;
             }
+
+            if (!TARGET_PLACE_CODES.contains(mt13id)) {
+
+                System.out.println("[세부 공연장 검증 실패 - 저장 제외]");
+                System.out.println("공연 ID       : " + mt20id);
+                System.out.println("공연명        : " + prfnm);
+                System.out.println("실제 공연장 ID: " + mt13id);
+                System.out.println("허용 공연장 ID: " + TARGET_PLACE_CODES);
+
+                clearFailure(mt20id);
+
+                return DetailResult.FILTERED;
+            }
+
+            System.out.println("[세부 공연장 검증 통과]");
+            System.out.println("공연 ID       : " + mt20id);
+            System.out.println("실제 공연장 ID: " + mt13id);
 
             /*
              * 4. DB 시설 조회
@@ -1519,10 +1642,10 @@ public class KopisApiService {
 
             /*
              * 5. 공연 INSERT 또는 UPDATE
+             * prfstate에는 stateCode가 아닌 stateName을 저장한다.
              */
             System.out.println();
             System.out.println("[DB 공연 저장 시작] " + mt20id);
-
             System.out.println("[DB 공연 조회 시작] " + actualMt20id);
 
             Performance existing = performanceRepository
@@ -1540,7 +1663,7 @@ public class KopisApiService {
                         .prfpdfrom(startDate)
                         .prfpdto(endDate)
                         .genrenm(genrenm)
-                        .prfState(stateCode)
+                        .prfState(stateName)
                         .prfcast(prfcast)
                         .prfcrew(prfcrew)
                         .prfruntime(prfruntime)
@@ -1566,7 +1689,7 @@ public class KopisApiService {
                         startDate,
                         endDate,
                         genrenm,
-                        stateCode,
+                        stateName,
                         prfcast,
                         prfcrew,
                         prfruntime,
@@ -1643,16 +1766,31 @@ public class KopisApiService {
             }
 
             /*
-             * 7. 실패 이력 삭제
+             * 7. dtguidance의 요일별 실제 안내 시각을 날짜별 회차로 저장한다.
+             */
+            Performance savedPerformance = performanceRepository.findById(actualMt20id)
+                    .orElse(null);
+
+            if (savedPerformance != null && startDate != null && endDate != null) {
+                saveSchedulesFromGuidance(
+                        savedPerformance, venue, startDate, endDate, dtguidance, prfruntime
+                );
+            } else {
+                System.out.println("[회차 저장 생략] 공연 날짜 또는 저장된 공연 정보가 없습니다.");
+            }
+
+            /*
+             * 8. 실패 이력 삭제
              */
             clearFailure(actualMt20id);
 
             System.out.println();
             System.out.println("========== [공연 상세 처리 성공] ==========");
-            System.out.println("공연 ID   : " + actualMt20id);
-            System.out.println("공연명    : " + prfnm);
-            System.out.println("상태 코드 : " + stateCode);
-            System.out.println("시설 ID   : " + mt10id);
+            System.out.println("공연 ID       : " + actualMt20id);
+            System.out.println("공연명        : " + prfnm);
+            System.out.println("상태 코드     : " + stateCode);
+            System.out.println("DB 저장 상태명: " + stateName);
+            System.out.println("시설 ID       : " + mt10id);
             System.out.println("============================================");
 
             return DetailResult.SUCCESS;
@@ -1678,8 +1816,6 @@ public class KopisApiService {
 
         Map<String, String> targetVenues = new LinkedHashMap<>();
         targetVenues.put(TARGET_MT10ID, TARGET_AREA);
-
-        RunStats stats = new RunStats();
 
         return processDetail(
                 cleanBaseUrl,
@@ -1708,10 +1844,217 @@ public class KopisApiService {
     }
 
     /*
+     * dtguidance를 날짜별 회차로 저장
+     */
+    private int saveSchedulesFromGuidance(
+            Performance performance,
+            Venue venue,
+            LocalDate startDate,
+            LocalDate endDate,
+            String dtguidance,
+            String runtimeText
+    ) {
+
+        if (dtguidance == null || dtguidance.isBlank() || startDate.isAfter(endDate)) {
+            System.out.println("[회차 저장 생략] 공연 기간 또는 dtguidance가 비어 있습니다.");
+            return 0;
+        }
+
+        Integer runtimeMinutes = parseRuntimeMinutes(runtimeText);
+
+        if (runtimeMinutes == null || runtimeMinutes <= 0) {
+            System.out.println("[회차 저장 생략] 종료 시각 계산에 필요한 공연 시간 형식이 없습니다: " + runtimeText);
+            return 0;
+        }
+
+        Map<DayOfWeek, List<LocalTime>> weeklyTimes = parseGuidanceTimes(dtguidance);
+
+        if (weeklyTimes.isEmpty()) {
+            System.out.println("[회차 저장 생략] 요일별 시각을 해석하지 못했습니다: " + dtguidance);
+            return 0;
+        }
+
+        List<PerformanceSchedule> existingSchedules =
+                scheduleRepository.findByPerformance_PerformanceIdAndStartAtBetween(
+                        performance.getPerformanceId(),
+                        startDate.atStartOfDay(),
+                        endDate.plusDays(1).atStartOfDay().minusNanos(1)
+                );
+
+        Set<LocalDateTime> existingStarts = new HashSet<>();
+
+        for (PerformanceSchedule item : existingSchedules) {
+            existingStarts.add(item.getStartAt());
+        }
+
+        int saved = 0;
+
+        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+
+            List<LocalTime> times = weeklyTimes.get(date.getDayOfWeek());
+
+            if (times == null) continue;
+
+            for (LocalTime time : times) {
+
+                LocalDateTime startAt = date.atTime(time);
+
+                if (existingStarts.contains(startAt)) continue;
+
+                PerformanceSchedule schedule = PerformanceSchedule.builder()
+                        .performance(performance)
+                        .venue(venue)
+                        .startAt(startAt)
+                        .endAt(startAt.plusMinutes(runtimeMinutes))
+                        .status("SCHEDULED")
+                        .build();
+
+                scheduleRepository.save(schedule);
+                existingStarts.add(startAt);
+                saved++;
+            }
+        }
+
+        if (saved > 0) scheduleRepository.flush();
+
+        System.out.println("[회차 저장 완료] 공연=" + performance.getPerformanceId()
+                + ", 신규=" + saved + ", 기존 포함=" + existingStarts.size());
+
+        return saved;
+    }
+
+    private Map<DayOfWeek, List<LocalTime>> parseGuidanceTimes(String guidance) {
+
+        Map<DayOfWeek, List<LocalTime>> result = new HashMap<>();
+
+        String normalized = guidance.replace('（', '(').replace('）', ')')
+                .replace('，', ',').replace('：', ':')
+                .replaceAll("\\s+", " ").trim();
+
+        Matcher matcher = Pattern.compile("([^,;]+?)\\s*\\(([^()]*)\\)").matcher(normalized);
+
+        while (matcher.find()) {
+
+            Set<DayOfWeek> days = parseDays(matcher.group(1));
+            List<LocalTime> times = parseTimes(matcher.group(2));
+
+            if (days.isEmpty() || times.isEmpty()) continue;
+
+            for (DayOfWeek day : days) {
+
+                List<LocalTime> values = result.computeIfAbsent(day, key -> new ArrayList<>());
+
+                for (LocalTime time : times) {
+                    if (!values.contains(time)) values.add(time);
+                }
+
+                values.sort(Comparator.naturalOrder());
+            }
+        }
+
+        return result;
+    }
+
+    private Set<DayOfWeek> parseDays(String text) {
+
+        Set<DayOfWeek> days = new HashSet<>();
+
+        Map<String, DayOfWeek> map = Map.of(
+                "월", DayOfWeek.MONDAY, "화", DayOfWeek.TUESDAY,
+                "수", DayOfWeek.WEDNESDAY, "목", DayOfWeek.THURSDAY,
+                "금", DayOfWeek.FRIDAY, "토", DayOfWeek.SATURDAY,
+                "일", DayOfWeek.SUNDAY
+        );
+
+        String compact = text.replaceAll("\\s+", "");
+
+        if (compact.contains("매일")) {
+            days.addAll(map.values());
+            return days;
+        }
+
+        if (compact.contains("평일")) {
+            days.addAll(List.of(
+                    DayOfWeek.MONDAY,
+                    DayOfWeek.TUESDAY,
+                    DayOfWeek.WEDNESDAY,
+                    DayOfWeek.THURSDAY,
+                    DayOfWeek.FRIDAY
+            ));
+            return days;
+        }
+
+        if (compact.contains("주말")) {
+            days.add(DayOfWeek.SATURDAY);
+            days.add(DayOfWeek.SUNDAY);
+            return days;
+        }
+
+        Matcher range = Pattern.compile("([월화수목금토일])요일?~([월화수목금토일])요일?").matcher(compact);
+
+        if (range.find()) {
+
+            DayOfWeek from = map.get(range.group(1));
+            DayOfWeek to = map.get(range.group(2));
+            DayOfWeek current = from;
+
+            while (true) {
+                days.add(current);
+                if (current == to) break;
+                current = current.plus(1);
+            }
+
+            return days;
+        }
+
+        Matcher individual = Pattern.compile("([월화수목금토일])요일?").matcher(compact);
+
+        while (individual.find()) {
+            days.add(map.get(individual.group(1)));
+        }
+
+        return days;
+    }
+
+    private List<LocalTime> parseTimes(String text) {
+
+        List<LocalTime> times = new ArrayList<>();
+
+        Matcher matcher = Pattern.compile("(?<!\\d)(\\d{1,2}:\\d{2})(?!\\d)").matcher(text);
+
+        while (matcher.find()) {
+
+            try {
+
+                LocalTime time = LocalTime.parse(matcher.group(1));
+
+                if (!times.contains(time)) times.add(time);
+
+            } catch (Exception ignored) {
+                // 형식이 잘못된 시간은 저장하지 않는다.
+            }
+        }
+
+        return times;
+    }
+
+    private Integer parseRuntimeMinutes(String runtimeText) {
+
+        if (runtimeText == null || runtimeText.isBlank()) return null;
+
+        int total = 0;
+
+        Matcher hours = Pattern.compile("(\\d+)\\s*시간").matcher(runtimeText);
+        Matcher minutes = Pattern.compile("(\\d+)\\s*분").matcher(runtimeText);
+
+        if (hours.find()) total += Integer.parseInt(hours.group(1)) * 60;
+        if (minutes.find()) total += Integer.parseInt(minutes.group(1));
+
+        return total > 0 ? total : null;
+    }
+
+    /*
      * 실패 이력 저장
-     *
-     * 기존 kopis_ingest_failure 테이블을 사용한다.
-     * CREATE TABLE은 실행하지 않는다.
      */
     private void recordFailure(
             String mt20id,

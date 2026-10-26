@@ -1,18 +1,55 @@
+
 import React from 'react';
+import { Link } from 'react-router-dom';
 import './Footer.css';
+import ticketOnLogo from '../../assets/logo/ticketon-logo-dark.png';
 
 export default function Footer() {
   return (
     <footer className="site-footer">
       <div className="footer-inner">
-        <p className="footer-logo">ticketOn</p>
-        <p className="footer-info">
-          [ticketOn] | 이 사이트는 교육용으로 제작되었습니다. 실제 사용하실 수 없습니다. <br />
-          팀장 / 부팀장 : 곽예림, 박지민<br />
-          팀원 : 연승혁 정연서 최현이</p>
-        <p className="footer-copy">
-          Copyright &copy; ticketOn Corp. All rights reserved. 2026.11.12
-        </p>
+        <div className="footer-top">
+          <Link to="/" className="footer-logo" aria-label="TicketON 홈">
+            <img src={ticketOnLogo} alt="TicketON" />
+          </Link>
+
+          <nav className="footer-links" aria-label="푸터 메뉴">
+            <Link to="/company">회사소개</Link>
+            <Link to="/terms">이용약관</Link>
+            <Link to="/privacy" className="footer-link-strong">
+              개인정보 처리방침
+            </Link>
+            <Link to="/youth-policy">청소년 보호정책</Link>
+            <Link to="/support/faq">고객센터</Link>
+            <Link to="/ticket-sales">티켓판매안내</Link>
+          </nav>
+        </div>
+
+        <div className="footer-divider" />
+
+        <div className="footer-info">
+          <p className="footer-notice">
+            [TicketON] 이 사이트는 교육용으로 제작되었습니다.
+            실제 예매 및 결제 서비스를 이용할 수 없습니다.
+          </p>
+
+          <p>
+            <strong>팀장 / 부팀장</strong>
+            <span>곽예림, 박지민</span>
+          </p>
+
+          <p>
+            <strong>팀원</strong>
+            <span>연승혁, 정연서, 최현이</span>
+          </p>
+        </div>
+
+        <div className="footer-bottom">
+          <p className="footer-copy">
+            Copyright &copy; TicketON Corp. All rights reserved.
+          </p>
+          <p className="footer-year">2026.11.12</p>
+        </div>
       </div>
     </footer>
   );
