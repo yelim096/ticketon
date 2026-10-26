@@ -1,5 +1,4 @@
-import axiosInstance from '../api/axiosInstance';   
-import { api } from '../api/api';
+ import { api } from '../api/api';
 
 //==== FAQ관리 ====
 //전체목록(숨김포함)
@@ -30,9 +29,10 @@ export const showFaq = async(id) => {
 };
 
 // ==== 1:1 문의 관리 ====
-export const getAdminInquiries = async ({ status = '', page = 0, size = 10 } = {}) => {
+export const getAdminInquiries = async ({ status = '', q = '', page = 0, size = 10 } = {}) => {
   const params = { page, size };
   if (status) params.status = status;
+  if (q) params.q = q;   // 제목·내용·아이디·닉네임·이메일 검색 (비우면 전체)
   const { data } = await api.get('/admin/inquiries', { params });
   return data.data; // { content: [...], page: { size, number, totalElements, totalPages } }
 };
@@ -46,6 +46,16 @@ export const answerInquiry = async(id, answer) => {
 // 대시보드 요약
 export const getDashboard = async () => {
   const { data } = await api.get('/admin/dashboard');
+  return data.data;
+};
+
+// ==== 매출 통계 ====
+// 기간(결제일)·단위(DAY/MONTH)별 매출 요약·추이·공연 순위·비중
+export const getSalesStats = async ({ from = '', to = '', unit = 'DAY', top = 5 } = {}) => {
+  const params = { unit, top };
+  if (from) params.from = from;
+  if (to) params.to = to;
+  const { data } = await api.get('/admin/stats/sales', { params });
   return data.data;
 };
 
@@ -107,4 +117,47 @@ export const getAdminBookings = async ({ from = '', to = '', status = '', paymen
 export const getAdminBooking = async (bookingId) => {
   const { data } = await api.get(`/admin/bookings/${bookingId}`);
   return data.data;
+};
+
+// 공연장 목록 (공연 등록 select)
+export const getAdminVenues = async () => {
+  const { data } = await api.get('/admin/venues');
+  return data.data; // [{ venueId, name, area }]
+};
+
+// 공연 등록 → 새 공연 ID (예: 'TO000001')
+export const createAdminPerformance = async (performance) => {
+  const { data } = await api.post('/admin/performances', performance);
+  return data.data;
+};
+
+
+// ==== 공지사항 관리 ====
+// 목록 (숨김 포함). status: ACTIVE|HIDDEN (비우면 전체), q: 제목·내용 검색
+export const getAdminNotices = async ({ status = '', q = '', page = 0, size = 10 } = {}) => {
+  const params = { page, size };
+  if (status) params.status = status;
+  if (q) params.q = q;
+  const { data } = await api.get('/admin/notices', { params });
+  return data.data; // { content: [...], page: { size, number, totalElements, totalPages } }
+};
+
+// 등록 → 새 공지 ID
+export const createNotice = async (notice) => {
+  const { data } = await api.post('/admin/notices', notice);
+  return data.data;
+};
+
+// 수정
+export const updateNotice = async (id, notice) => {
+  await api.put(`/admin/notices/${id}`, notice);
+};
+
+// 숨김 / 다시 노출
+export const hideNotice = async (id) => {
+  await api.patch(`/admin/notices/${id}/hide`);
+};
+
+export const showNotice = async (id) => {
+  await api.patch(`/admin/notices/${id}/show`);
 };

@@ -31,9 +31,8 @@ export default function Header() {
   return (
     <header className="site-header">
       <div className="header-inner">
-        {/* 로고 */}
-        <Link to="/" className="header-logo">
-          ticket<span>On</span>
+        <Link to="/" className="header-logo" aria-label="TicketOn 홈">
+          <span></span>
         </Link>
 
         {/* 통합 검색바 */}
@@ -54,31 +53,23 @@ export default function Header() {
               <span className="header-user">{user.nickname} 님</span>
               {user.role === 'ADMIN' ? (
                 <>
-                  <Link to="/admin">대시보드</Link>
-		  <Link to="/mypage/edit">내 정보 수정</Link>
-                  <Link to="/admin/performances">공연 관리</Link>
-                  <Link to="/admin/members">회원 관리</Link>
-                  <Link to="/admin/faqs">FAQ 관리</Link>
-                  <Link to="/admin/inquiries">문의 관리</Link>
+                  <Link to="/mypage/edit">내 정보 수정</Link>
+                  <Link to="/admin">관리자 페이지</Link>
                 </>
               ) : (
-                // 일반 회원 메뉴
                 <>
                   <Link to="/mypage">마이페이지</Link>
+                  <Link to="/support/notices">공지사항</Link>
+                  <Link to="/support/faq">FAQ</Link>
                   <Link to="/support/inquiries">1:1 문의</Link>
                 </>
               )}
-
-              <button type="button" className="btn-text" onClick={handleLogout}>
-                로그아웃
-              </button>
+              <button type="button" className="btn-text" onClick={handleLogout}>로그아웃</button>
             </>
           ) : (
             <>
               <Link to="/login">로그인</Link>
               <Link to="/signup" className="signup-link">회원가입</Link>
-              {/* 개발 중 테스트용. 배포 시 숨기거나 관리자 주소로만 접근 */}
-              <Link to="/admin/login">관리자 로그인</Link>
             </>
           )}
         </div>

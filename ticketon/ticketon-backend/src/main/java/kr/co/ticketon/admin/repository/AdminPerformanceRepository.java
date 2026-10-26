@@ -49,4 +49,9 @@ public interface AdminPerformanceRepository extends JpaRepository<Performance, S
             @Param("to") LocalDate to,
             Pageable pageable
     );
+
+    // 관리자가 등록한 공연 ID(TO000001 형식) 중 가장 큰 값. 없으면 null
+    // 자릿수가 같아서(TO + 숫자 6자리) 문자열 max가 숫자 max와 같다
+    @Query("select max(p.performanceId) from Performance p where p.performanceId like 'TO%'")
+    String findMaxAdminPerformanceId();
 }

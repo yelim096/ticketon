@@ -19,7 +19,7 @@ const dayLabel = (dateText) => {
 };
 
 // 축 눈금용 보기 좋은 최댓값: 1·2·5·10 × 10^n 으로 올림 (예: 7 → 10, 1,110,000 → 2,000,000)
-const niceMax = (value) => {
+export const niceMax = (value) => {
   if (value <= 0) return 1;
   const power = 10 ** Math.floor(Math.log10(value));
   const step = [1, 2, 5, 10].find((s) => s * power >= value);
@@ -30,7 +30,7 @@ const won = (v) => `${Number(v ?? 0).toLocaleString()}원`;
 const count = (v) => `${Number(v ?? 0).toLocaleString()}건`;
 
 // 축 숫자 짧게: 1500000 → '150만', 2000 → '2,000'
-const compactWon = (value) => (value >= 10000 ? `${(value / 10000).toLocaleString()}만` : value.toLocaleString());
+export const compactWon = (value) => (value >= 10000 ? `${(value / 10000).toLocaleString()}만` : value.toLocaleString());
 
 const METRICS = {
   bookingCount: { label: '예매 건수', axis: (v) => v.toLocaleString(), full: count },
@@ -44,7 +44,7 @@ const BAR_MAX = 16; // 막대 최대 두께
 const TICKS = 4;
 
 // 요소의 실제 가로 길이(px)를 재는 훅 — 창 크기가 바뀌면 다시 잼
-function useWidth() {
+export function useWidth() {
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -57,7 +57,7 @@ function useWidth() {
 }
 
 // 위쪽만 둥근 막대 (아래는 기준선에 붙어 직각)
-const barPath = (x, y, w, h) => {
+export const barPath = (x, y, w, h) => {
   const r = Math.min(4, w / 2, h);
   return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
 };
