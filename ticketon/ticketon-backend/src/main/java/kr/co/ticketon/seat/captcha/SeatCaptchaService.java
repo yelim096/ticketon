@@ -1,6 +1,9 @@
 package kr.co.ticketon.seat.captcha;
 
-import java.awt.BasicStroke;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+import javax.imageio.ImageIO;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
@@ -9,141 +12,260 @@ import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
-import javax.imageio.ImageIO;
-
-import org.springframework.stereotype.Service;
-
-import kr.co.ticketon.global.util.RandomUtil;
-
-/**
- * 예매 전용 CAPTCHA 발급 및 검증.
- * 로그인용 auth.captcha.CaptchaService와 저장소/정답을 공유하지 않는다.
- */
 @Service
 public class SeatCaptchaService {
 
-    private static final String ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-    private static final int LENGTH = 6;
-    private static final Duration TTL = Duration.ofMinutes(3);
+    private static final String ALPHABET =
+            "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+    private static final int LENGTH = 5;
+    private static final int TTL_SECONDS = 180;
     private static final int MAX_ENTRIES = 10_000;
-    private static final int WIDTH = 220;
-    private static final int HEIGHT = 72;
-    private static final int NOISE_LINES = 8;
-    private static final int NOISE_DOTS = 180;
 
-    private final Map<String, String> answers = new ConcurrentHashMap<>();
-    private final Map<String, Instant> expiries = new ConcurrentHashMap<>();
+    private static final int WIDTH = 160;
+    private static final int HEIGHT = 56;
+    private static final int NOISE_LINES = 6;
+    private static final int NOISE_DOTS = 120;
 
+    private static final Color BACKGROUND =
+            new Color(245, 246, 250);
+
+    private final Map<String, String> answers =
+            new ConcurrentHashMap<>();
+
+    private final Map<String, Instant> expires =
+            new ConcurrentHashMap<>();
+
+    /**
+     * 예매용 보안문자를 발급한다.
+     */
     public Map<String, Object> issue() {
         cleanupExpired();
 
         if (answers.size() >= MAX_ENTRIES) {
-            throw new IllegalStateException("보안문자 요청이 많습니다. 잠시 후 다시 시도해 주세요.");
+            throw new IllegalStateException(
+                    "보안문자 발급 한도를 초과했습니다."
+            );
         }
 
         String captchaId = UUID.randomUUID().toString();
-        String answer = RandomUtil.randomString(ALPHABET, LENGTH);
+        String answer = generateAnswer();
+        Instant expiresAt = Instant.now().plusSeconds(TTL_SECONDS);
 
-        expiries.put(captchaId, Instant.now().plus(TTL));
         answers.put(captchaId, answer);
+        expires.put(captchaId, expiresAt);
 
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("captchaId", captchaId);
-        result.put("image", "data:image/png;base64," + Base64.getEncoder().encodeToString(createPng(answer)));
-        result.put("expiresInSeconds", TTL.toSeconds());
-        return result;
+        return Map.of(
+                "captchaId", captchaId,
+                "image", createImageDataUrl(answer),
+                "expiresInSeconds", TTL_SECONDS
+        );
     }
 
     /**
-     * CAPTCHA는 정답 여부와 관계없이 한 번 제출하면 폐기한다.
+     * 보안문자 정답을 검증한다.
+     * 한 번 검증을 시도하면 해당 보안문자는 폐기된다.
      */
     public boolean verify(String captchaId, String answer) {
         if (captchaId == null || answer == null) {
             return false;
         }
 
-        String expected = answers.remove(captchaId);
-        Instant expiresAt = expiries.remove(captchaId);
+        String storedAnswer = answers.remove(captchaId);
+        Instant expiresAt = expires.remove(captchaId);
 
-        return expected != null
-                && expiresAt != null
-                && Instant.now().isBefore(expiresAt)
-                && expected.equals(answer.trim().toUpperCase(Locale.ROOT));
+        if (storedAnswer == null || expiresAt == null) {
+            return false;
+        }
+
+        if (!Instant.now().isBefore(expiresAt)) {
+            return false;
+        }
+
+        return storedAnswer.equals(
+                answer.trim().toUpperCase()
+        );
     }
 
-    private void cleanupExpired() {
+    /**
+     * 만료된 보안문자를 60초마다 정리한다.
+     */
+    @Scheduled(fixedDelay = 60_000)
+    public void cleanupExpired() {
         Instant now = Instant.now();
-        expiries.entrySet().removeIf(entry -> {
-            boolean expired = !now.isBefore(entry.getValue());
-            if (expired) {
-                answers.remove(entry.getKey());
+
+        expires.forEach((captchaId, expiresAt) -> {
+            if (!now.isBefore(expiresAt)) {
+                expires.remove(captchaId, expiresAt);
+                answers.remove(captchaId);
             }
-            return expired;
         });
     }
 
-    private byte[] createPng(String text) {
-        BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+    /**
+     * 보안문자 정답을 생성한다.
+     */
+    private String generateAnswer() {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        StringBuilder answer = new StringBuilder(LENGTH);
+
+        for (int i = 0; i < LENGTH; i++) {
+            int index = random.nextInt(ALPHABET.length());
+            answer.append(ALPHABET.charAt(index));
+        }
+
+        return answer.toString();
+    }
+
+    /**
+     * 보안문자 이미지를 Base64 Data URL로 생성한다.
+     */
+    private String createImageDataUrl(String text) {
+        BufferedImage image = new BufferedImage(
+                WIDTH,
+                HEIGHT,
+                BufferedImage.TYPE_INT_RGB
+        );
+
         Graphics2D g = image.createGraphics();
 
         try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g.setColor(new Color(246, 246, 248));
+            g.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON
+            );
+
+            g.setRenderingHint(
+                    RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON
+            );
+
+            g.setColor(BACKGROUND);
             g.fillRect(0, 0, WIDTH, HEIGHT);
 
-            g.setStroke(new BasicStroke(1.5f));
-            for (int i = 0; i < NOISE_LINES; i++) {
-                g.setColor(randomColor(125, 205));
-                g.drawLine(RandomUtil.nextInt(WIDTH), RandomUtil.nextInt(HEIGHT),
-                        RandomUtil.nextInt(WIDTH), RandomUtil.nextInt(HEIGHT));
-            }
+            drawNoise(g);
+            drawCharacters(g, text);
 
-            Font font = new Font(Font.SANS_SERIF, Font.BOLD, 36);
-            int charWidth = (WIDTH - 28) / text.length();
-
-            for (int i = 0; i < text.length(); i++) {
-                AffineTransform original = g.getTransform();
-                int x = 14 + i * charWidth + RandomUtil.nextInt(7);
-                int y = 47 + RandomUtil.nextInt(11) - 5;
-                g.rotate(Math.toRadians(RandomUtil.nextInt(37) - 18), x + charWidth / 2.0, y - 12);
-                g.setFont(font);
-                g.setColor(randomColor(20, 105));
-                g.drawString(String.valueOf(text.charAt(i)), x, y);
-                g.setTransform(original);
-            }
-
-            for (int i = 0; i < NOISE_DOTS; i++) {
-                g.setColor(randomColor(100, 220));
-                g.fillRect(RandomUtil.nextInt(WIDTH), RandomUtil.nextInt(HEIGHT), 2, 2);
-            }
         } finally {
             g.dispose();
         }
 
-        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            ImageIO.write(image, "png", out);
-            return out.toByteArray();
+        try (ByteArrayOutputStream output =
+                     new ByteArrayOutputStream()) {
+
+            ImageIO.write(image, "png", output);
+
+            String base64 = Base64.getEncoder()
+                    .encodeToString(output.toByteArray());
+
+            return "data:image/png;base64," + base64;
+
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            throw new IllegalStateException(
+                    "보안문자 이미지 생성에 실패했습니다.",
+                    e
+            );
         }
     }
 
-    private Color randomColor(int min, int max) {
-        int range = max - min;
-        return new Color(
-                min + RandomUtil.nextInt(range),
-                min + RandomUtil.nextInt(range),
-                min + RandomUtil.nextInt(range));
+    /**
+     * 배경 노이즈 선과 점을 그린다.
+     */
+    private void drawNoise(Graphics2D g) {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+
+        for (int i = 0; i < NOISE_LINES; i++) {
+            g.setColor(new Color(
+                    random.nextInt(130, 211),
+                    random.nextInt(130, 211),
+                    random.nextInt(130, 211)
+            ));
+
+            g.drawLine(
+                    random.nextInt(WIDTH),
+                    random.nextInt(HEIGHT),
+                    random.nextInt(WIDTH),
+                    random.nextInt(HEIGHT)
+            );
+        }
+
+        for (int i = 0; i < NOISE_DOTS; i++) {
+            g.setColor(new Color(
+                    random.nextInt(100, 221),
+                    random.nextInt(100, 221),
+                    random.nextInt(100, 221)
+            ));
+
+            int x = random.nextInt(WIDTH);
+            int y = random.nextInt(HEIGHT);
+
+            g.fillOval(x, y, 2, 2);
+        }
+    }
+
+    /**
+     * 글자 크기와 배치를 로그인용 CAPTCHA와 통일한다.
+     */
+    private void drawCharacters(Graphics2D g, String text) {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+
+        g.setFont(new Font(
+                Font.SANS_SERIF,
+                Font.BOLD,
+                32
+        ));
+
+        int charWidth = (WIDTH - 20) / text.length();
+
+        for (int i = 0; i < text.length(); i++) {
+            char character = text.charAt(i);
+
+            int x = 10 + (i * charWidth)
+                    + random.nextInt(6);
+
+            int y = 38 + random.nextInt(-4, 5);
+
+            Graphics2D charGraphics =
+                    (Graphics2D) g.create();
+
+            try {
+                charGraphics.setRenderingHint(
+                        RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON
+                );
+
+                charGraphics.setColor(new Color(
+                        random.nextInt(20, 81),
+                        random.nextInt(20, 81),
+                        random.nextInt(20, 81)
+                ));
+
+                double angle = Math.toRadians(
+                        random.nextInt(-20, 21)
+                );
+
+                AffineTransform transform =
+                        new AffineTransform();
+
+                transform.rotate(angle, x, y);
+                charGraphics.setTransform(transform);
+
+                charGraphics.drawString(
+                        String.valueOf(character),
+                        x,
+                        y
+                );
+
+            } finally {
+                charGraphics.dispose();
+            }
+        }
     }
 }

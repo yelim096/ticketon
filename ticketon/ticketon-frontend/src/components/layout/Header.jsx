@@ -1,18 +1,51 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../api/store';
 import { logout as serverLogout, errorText } from '../../api/api';
+import ticketonLogoDark from '../../assets/logo/ticketon-logo-dark.png';
+import ticketonLogoWhite from '../../assets/logo/ticketon-logo.png';
+
 import './Header.css';
 
 export default function Header() {
   const [keyword, setKeyword] = useState('');
+  const [isScrolled, setIsScrolled] = useState(false);
+
   const navigate = useNavigate();
 
-  // 로그인 상태: store 의 user (새로고침 시 AppRouter 의 restoreLogin 으로 복원)
   const user = useAuth((s) => s.user);
   const isLoggedIn = !!user;
 
-  // 서버 로그아웃(쿠키·로그인 기록 삭제) 후 홈으로
+  // 스크롤 위치에 따라 헤더 디자인 변경
+  useEffect(() => {
+    const handleScroll = () => {
+      const banner = document.querySelector('.main-banner-image');
+
+      if (!banner) {
+        setIsScrolled(false);
+        return;
+      }
+
+      // 메인 배너의 문서 기준 끝 위치
+      const bannerBottom =
+        banner.getBoundingClientRect().bottom + window.scrollY;
+
+      // 배너 끝까지 스크롤하면 헤더 표시
+      setIsScrolled(window.scrollY >= bannerBottom);
+    };
+
+    handleScroll();
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll);
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
+    };
+  }, []);
+
+  // 서버 로그아웃
   const handleLogout = async () => {
     try {
       await serverLogout();
@@ -22,18 +55,28 @@ export default function Header() {
     }
   };
 
+  // 통합 검색
   const handleSearch = (e) => {
     e.preventDefault();
-    if (!keyword.trim()) return;
-    navigate(`/performances?q=${encodeURIComponent(keyword)}`);
+
+    const trimmedKeyword = keyword.trim();
+
+    if (!trimmedKeyword) return;
+
+    navigate(`/performances?q=${encodeURIComponent(trimmedKeyword)}`);
   };
+  const location = useLocation();
+  const isHome = location.pathname === '/';
+
 
   return (
-    <header className="site-header">
+    <header
+      className={`site-header ${isHome ? 'home-header' : ''
+        } ${isHome && isScrolled ? 'is-scrolled' : ''}`}
+    >
       <div className="header-inner">
-        {/* 로고 */}
-        <Link to="/" className="header-logo">
-          ticket<span>On</span>
+        <Link to="/" className="header-logo" aria-label="TicketOn 홈">
+          <span></span>
         </Link>
 
         {/* 통합 검색바 */}
@@ -44,34 +87,42 @@ export default function Header() {
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
           />
-          <button type="submit">검색</button>
-        </form>
+        </Link>
 
         {/* 우측 유저 메뉴 */}
-        <div className="header-nav-menu">
+        <nav className="header-nav-menu" aria-label="사용자 메뉴">
           {isLoggedIn ? (
             <>
-              <span className="header-user">{user.nickname} 님</span>
+              <span className="header-user">
+                {user.nickname} 님
+              </span>
+
               {user.role === 'ADMIN' ? (
                 <>
+                  <Link to="/admin/sales">매출 통계</Link>
+                  <Link to="/admin/bookings">예매 관리</Link>
                   <Link to="/admin">대시보드</Link>
-		              <Link to="/mypage/edit">내 정보 수정</Link>
+
+                  <Link to="/mypage/edit">내 정보 수정</Link>
                   <Link to="/admin/performances">공연 관리</Link>
                   <Link to="/admin/members">회원 관리</Link>
+                  
                   <Link to="/admin/faqs">FAQ 관리</Link>
                   <Link to="/admin/inquiries">문의 관리</Link>
+                  <Link to="/admin/sales">매출 통계</Link>
+                  <Link to="/admin/bookings">예매 관리</Link>
+                  <Link to="/admin">관리자 페이지</Link>
                 </>
               ) : (
-                // 일반 회원 메뉴
                 <>
                   <Link to="/mypage">마이페이지</Link>
+
+                  <Link to="/support/notices">공지사항</Link>
+                  <Link to="/support/faq">FAQ</Link>
                   <Link to="/support/inquiries">1:1 문의</Link>
                 </>
               )}
-
-              <button type="button" className="btn-text" onClick={handleLogout}>
-                로그아웃
-              </button>
+              <button type="button" className="btn-text" onClick={handleLogout}>로그아웃</button>
             </>
           ) : (
             <>
@@ -79,7 +130,19 @@ export default function Header() {
               <Link to="/signup" className="signup-link">회원가입</Link>
             </>
           )}
-        </div>
+        </nav>
+
+        {/* 통합 검색바 */}
+        <form className="header-search-form" onSubmit={handleSearch}>
+          <input
+            type="text"
+            placeholder="공연명, 출연진을 검색해보세요"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            aria-label="공연명 또는 출연진 검색"
+          />
+          <button type="submit">검색</button>
+        </form>
       </div>
     </header>
   );

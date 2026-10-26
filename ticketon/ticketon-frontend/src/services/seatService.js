@@ -1,15 +1,32 @@
-import { request } from '../api/axiosInstance';
-import axiosInstance from "../api/axiosInstance";
+import { api } from "../api/api";
 
-// 보안문자 발급
+// 좌석 보안문자 발급
 export const getSeatCaptcha = () =>
-  axiosInstance.get("/seats/captcha");
+  api.get("/seats/captcha");
 
-// 보안문자 정답 검증
+// 좌석 보안문자 정답 검증
 export const verifySeatCaptcha = (captchaId, answer) =>
-  axiosInstance.post("/seats/captcha/verify", {
+  api.post("/seats/captcha/verify", {
     captchaId,
     answer,
   });
 
-export const getSeats = (scheduleId) => request(`/schedules/${scheduleId}/seats`);
+// 공연 회차별 좌석 조회
+export const getSeats = (scheduleId) =>
+  api.get(`/schedules/${scheduleId}/seats`);
+
+// 선택한 좌석 임시 선점
+export const holdSeats = (scheduleSeatIds) =>
+  api.post("/seats/hold", {
+    scheduleSeatIds,
+  });
+
+// 내가 임시 선점한 좌석 조회
+export const getMySeatHolds = () =>
+  api.get("/seats/hold/me");
+
+// 내가 임시 선점한 좌석 해제
+export const releaseSeats = (scheduleSeatIds) =>
+  api.delete("/seats/hold", {
+    data: { scheduleSeatIds },
+  });

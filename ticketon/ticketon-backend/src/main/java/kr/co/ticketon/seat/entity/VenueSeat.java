@@ -34,6 +34,10 @@ public class VenueSeat {
     @Column(name = "venue_id", nullable = false, length = 20)
     private String venueId;
 
+    // 층 (예: 1층, 2층)
+    @Column(name = "floor")
+    private Integer floor;
+
     // 구역 (예: A구역, B구역)
     @Column(name = "section", nullable = false, length = 50)
     private String section = "";
@@ -49,6 +53,10 @@ public class VenueSeat {
     // 좌석 등급 (예: VIP, R, S, A)
     @Column(name = "seat_grade", nullable = false, length = 20)
     private String seatGrade;
+
+    // 휠체어석 여부
+    @Column(name = "is_wheelchair", nullable = false)
+    private boolean wheelchair = false;
 
     // 좌석 배치도상의 X 좌표
     @Column(name = "pos_x")
@@ -68,18 +76,22 @@ public class VenueSeat {
 
     public VenueSeat(
             String venueId,
+            Integer floor,
             String section,
             String rowLabel,
             String seatNumber,
             String seatGrade,
+            boolean wheelchair,
             Integer posX,
             Integer posY
     ) {
         this.venueId = venueId;
+        this.floor = floor;
         this.section = section == null ? "" : section;
         this.rowLabel = rowLabel == null ? "" : rowLabel;
         this.seatNumber = seatNumber;
         this.seatGrade = seatGrade;
+        this.wheelchair = wheelchair;
         this.posX = posX;
         this.posY = posY;
         this.active = true;
@@ -92,6 +104,8 @@ public class VenueSeat {
     public String getVenueId() {
         return venueId;
     }
+
+    public Integer getFloor() { return floor; }
 
     public String getSection() {
         return section;
@@ -108,6 +122,8 @@ public class VenueSeat {
     public String getSeatGrade() {
         return seatGrade;
     }
+
+    public boolean isWheelchair() { return wheelchair; }
 
     public Integer getPosX() {
         return posX;

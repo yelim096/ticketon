@@ -14,7 +14,6 @@ import org.springframework.data.repository.query.Param;
 
 import kr.co.ticketon.booking.entity.Booking;
 import kr.co.ticketon.booking.entity.BookingStatus;
-import kr.co.ticketon.payment.entity.PaymentStatus;
 import kr.co.ticketon.admin.dto.AdminGenreStat;
 
 /*

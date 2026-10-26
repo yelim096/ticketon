@@ -110,7 +110,7 @@ export default function BookingManage() {
 
   return (
     <section className="admin-page">
-      <p className="admin-breadcrumb">관리자 › 판매 › 예매 관리</p>
+      <p className="admin-breadcrumb">관리자 › 예매 관리</p>
       <div className="admin-page-header">
         <h1>예매·결제 관리</h1>
       </div>

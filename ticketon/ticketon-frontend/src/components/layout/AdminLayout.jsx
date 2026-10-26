@@ -15,6 +15,7 @@ const menuGroups = [
     title: '예매 운영',
     items: [
       { label: '예매 관리', to: '/admin/bookings', icon: '▤' },
+      { label: '매출 통계', to: '/admin/sales', icon: '₩' },
     ],
   },
   {
@@ -26,6 +27,7 @@ const menuGroups = [
   {
     title: '고객센터',
     items: [
+      { label: '공지사항 관리', to: '/admin/notices', icon: '📢' },
       { label: 'FAQ 관리', to: '/admin/faqs', icon: '?' },
       { label: '문의 관리', to: '/admin/inquiries', icon: '✉' },
     ],
