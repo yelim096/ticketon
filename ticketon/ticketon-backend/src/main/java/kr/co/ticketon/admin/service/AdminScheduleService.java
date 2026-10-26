@@ -72,7 +72,7 @@ public class AdminScheduleService {
 
         // 2) 시간 검증
         validateTimes(request.startAt(), request.endAt(), request.bookingOpenAt(), request.bookingCloseAt());
-        validateNotOverlap(venue.getVenueId(), request.startAt(), request.endAt(), null);
+        validateNotOverlap(performance.getPerformanceId(), request.startAt(), request.endAt(), null);
 
         // 3) 회차 저장
         PerformanceSchedule schedule = PerformanceSchedule.builder()
@@ -102,7 +102,7 @@ public class AdminScheduleService {
 
         validateNoActiveReservation(scheduleId);
         validateTimes(request.startAt(), request.endAt(), request.bookingOpenAt(), request.bookingCloseAt());
-        validateNotOverlap(schedule.getVenue().getVenueId(), request.startAt(), request.endAt(), scheduleId);
+        validateNotOverlap(schedule.getPerformance().getPerformanceId(), request.startAt(), request.endAt(), scheduleId);
 
         int updated = scheduleRepository.updateTimes(
                 scheduleId,

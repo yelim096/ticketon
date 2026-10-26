@@ -66,6 +66,8 @@ public enum ErrorCode {
 
     //공연
     PERFORMANCE_NOT_FOUND(HttpStatus.NOT_FOUND),
+    INVALID_PERFORMANCE_PERIOD(HttpStatus.BAD_REQUEST),  // 공연 종료일이 시작일보다 앞
+    VENUE_NOT_FOUND(HttpStatus.NOT_FOUND),              // 없는 공연장
     // 회차 (관리자)
     SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND),
     SCHEDULE_VENUE_REQUIRED(HttpStatus.BAD_REQUEST),     // 공연에 공연장이 없음
@@ -77,6 +79,7 @@ public enum ErrorCode {
     FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN),
+    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND),
 
     // 결제
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT),

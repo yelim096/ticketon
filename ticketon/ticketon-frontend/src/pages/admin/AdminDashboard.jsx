@@ -90,17 +90,14 @@ export default function AdminDashboard() {
 
   return (
     <section className="admin-page">
-      {/* 경로 + 제목 + 기간 */}
+      {/* 경로 + 제목 + 기간별 통계 링크 */}
       <p className="admin-breadcrumb">관리자 › 대시보드</p>
       <div className="admin-page-header">
         <h1>대시보드</h1>
-        <label className="dashboard-period">
-          기간
-          {/* 기간별 조회는 차트 연결할 때 함께 */}
-          <select value="today" disabled>
-            <option value="today">오늘</option>
-          </select>
-        </label>
+        {/* 대시보드는 '오늘' 기준. 기간을 골라 보는 통계는 매출 통계 화면에서 */}
+        <Link className="admin-link" to="/admin/sales">
+          기간별 매출 통계 ›
+        </Link>
       </div>
 
       {/* 요약 카드 */}
@@ -180,8 +177,7 @@ export default function AdminDashboard() {
         <div className="dashboard-panel">
           <div className="dashboard-panel-header">
             <h2>최근 예매</h2>
-            {/* 예매 관리 화면이 생기면 Link로 바꾼다 */}
-            <span className="admin-link">예매 관리 ›</span>
+             <Link className="admin-link" to="/admin/bookings">예매 관리 ›</Link>
           </div>
 
           <div className="admin-table-wrap">

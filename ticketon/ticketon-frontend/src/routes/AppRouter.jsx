@@ -24,6 +24,7 @@ import Login from '../pages/auth/Login';
 import Signup from '../pages/auth/Signup';
 import MyPage from '../pages/member/MyPage';
 import MemberEdit from '../pages/member/MemberEdit';
+import AdminLayout from '../components/layout/AdminLayout';  
 
 // 3번: 박지민 (좌석/예매)
 import SeatSelect from '../pages/seat/SeatSelect';
@@ -38,8 +39,6 @@ import PaymentResult from '../pages/payment/PaymentResult';
 import TicketList from '../pages/ticket/TicketList';
 import TicketDetail from '../pages/ticket/TicketDetail';
 
-
-
 // // 5번: 정연서 (관리자·고객센터)
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import PerformanceManage from '../pages/admin/PerformanceManage';
@@ -47,12 +46,12 @@ import FaqManage from '../pages/admin/FaqManage';
 import InquiryManage from '../pages/admin/InquiryManage';
 import FaqPage from '../pages/support/FaqPage';
 import InquiryPage from '../pages/support/InquiryPage';
-
-// import BookingManage from '../pages/admin/BookingManage';
-// import SalesStats from '../pages/admin/SalesStats';
-
-
+import BookingManage from '../pages/admin/BookingManage';
+import SalesStats from '../pages/admin/SalesStats';
 import ScheduleManage from '../pages/admin/ScheduleManage';
+import NoticeManage from '../pages/admin/NoticeManage';
+import NoticePage from '../pages/support/NoticePage';
+import NoticeDetail from '../pages/support/NoticeDetail';
 
 
 export default function AppRouter() {
@@ -91,8 +90,9 @@ export default function AppRouter() {
           <Route path="/admin/members/:memberId" element={<AdminRoute><MemberEdit admin /></AdminRoute>} />
 
           {/* 예매 및 결제 영역 */}
-          <Route path="/schedules/:scheduleId/seats" element={<SeatSelect />} />
+          <Route path="/schedules/:scheduleId/seats" element={<PrivateRoute><SeatSelect /></PrivateRoute>} />
           <Route path="/booking/confirm" element={<BookingConfirm />} />
+          <Route path="/booking/:bookingId" element={<PrivateRoute><BookingConfirm /></PrivateRoute>} />
 
           <Route path="/payments/:bookingId" element={<PrivateRoute><PaymentPage /></PrivateRoute>} />
           <Route path="/payment/result" element={<PrivateRoute><PaymentResult /></PrivateRoute>} />
@@ -103,8 +103,9 @@ export default function AppRouter() {
           <Route path="/tickets/:id" element={<PrivateRoute><TicketDetail /></PrivateRoute>} />
 
 
-
           {/* 고객센터 (5번 정연서) */}
+          <Route path="/support/notices" element={<NoticePage />} />
+          <Route path="/support/notices/:id" element={<NoticeDetail />} />
           <Route path="/support/faq" element={<FaqPage />} />
           <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />
 
@@ -118,8 +119,26 @@ export default function AppRouter() {
           <Route path="/admin/bookings" element={<AdminRoute><BookingManage /></AdminRoute>} /> */}
         </Route>
 
+
         {/* 관리자 전용 영역 */}
-        <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+        {/* 관리자 사이트: 관리자 전용 사이드바 레이아웃 */}
+        <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
+          {/* 관리자 회원 관리 (1번 곽예림) */}
+          <Route path="/admin/members" element={<AdminRoute><MyPage admin /></AdminRoute>} />
+          <Route path="/admin/members/:memberId" element={<AdminRoute><MemberEdit admin /></AdminRoute>} />
+          <Route path="members" element={<MyPage admin />} />
+          <Route path="members/:memberId" element={<MemberEdit admin />} />
+
+          {/* (5번 정연서) */}
+          <Route index element={<AdminDashboard />} />
+          <Route path="/admin/sales" element={<AdminRoute><SalesStats /></AdminRoute>} /> 
+          <Route path="performances" element={<PerformanceManage />} />
+          <Route path="performances/:performanceId/schedules" element={<ScheduleManage />} />
+          <Route path="notices" element={<NoticeManage />} />
+          <Route path="faqs" element={<FaqManage />} />
+          <Route path="inquiries" element={<InquiryManage />} />
+          <Route path="bookings" element={<BookingManage />} />
+        </Route>
 
         {/* 없는 주소는 홈으로 */}
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -27,21 +27,21 @@ public interface AdminScheduleRepository extends JpaRepository<PerformanceSchedu
     List<PerformanceSchedule> findByPerformanceId(@Param("performanceId") String performanceId);
 
     /*
-     * 같은 공연장에서 시간이 겹치는 (취소되지 않은) 회차가 있는지.
+     * 같은 공연에 시간이 겹치는 (취소되지 않은) 회차가 있는지.
+     * 회차에는 세부 공연장(홀) 정보가 없어서, 공연시설 단위로 보면 다른 홀 공연까지 막히므로 "같은 공연" 기준으로 검사한다.
      * 겹침 조건: 기존.start < 새.end  AND  기존.end > 새.start
-     * excludeScheduleId: 수정할 때 자기 자신은 빼기 위해 사용 (등록 시에는 null)
      */
     @Query("""
             select count(s) > 0
             from PerformanceSchedule s
-            where s.venue.venueId = :venueId
+            where s.performance.performanceId = :performanceId
               and s.status <> :cancelledStatus
               and s.startAt < :endAt
               and s.endAt > :startAt
               and (:excludeScheduleId is null or s.scheduleId <> :excludeScheduleId)
             """)
     boolean existsOverlap(
-            @Param("venueId") String venueId,
+            @Param("performanceId") String performanceId,
             @Param("startAt") LocalDateTime startAt,
             @Param("endAt") LocalDateTime endAt,
             @Param("cancelledStatus") String cancelledStatus,
