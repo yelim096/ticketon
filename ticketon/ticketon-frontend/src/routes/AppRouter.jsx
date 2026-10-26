@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { restoreLogin } from '../api/api';
 
+// 관리자 전용 레이아웃
+// import AdminLayout from '../components/layout/AdminLayout';
+
 // Layout
 import MainLayout from '../components/layout/MainLayout';
 import CompanyPage from '../pages/info/CompanyPage';
@@ -39,7 +42,8 @@ import PaymentResult from '../pages/payment/PaymentResult';
 import TicketList from '../pages/ticket/TicketList';
 import TicketDetail from '../pages/ticket/TicketDetail';
 
-// // 5번: 정연서 (관리자·고객센터)
+
+// 5번: 정연서 (관리자·고객센터)
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import PerformanceManage from '../pages/admin/PerformanceManage';
 import FaqManage from '../pages/admin/FaqManage';
@@ -47,6 +51,7 @@ import InquiryManage from '../pages/admin/InquiryManage';
 import FaqPage from '../pages/support/FaqPage';
 import InquiryPage from '../pages/support/InquiryPage';
 import BookingManage from '../pages/admin/BookingManage';
+
 import SalesStats from '../pages/admin/SalesStats';
 import ScheduleManage from '../pages/admin/ScheduleManage';
 import NoticeManage from '../pages/admin/NoticeManage';
@@ -93,15 +98,12 @@ export default function AppRouter() {
           <Route path="/schedules/:scheduleId/seats" element={<PrivateRoute><SeatSelect /></PrivateRoute>} />
           <Route path="/booking/confirm" element={<BookingConfirm />} />
           <Route path="/booking/:bookingId" element={<PrivateRoute><BookingConfirm /></PrivateRoute>} />
-
           <Route path="/payments/:bookingId" element={<PrivateRoute><PaymentPage /></PrivateRoute>} />
           <Route path="/payment/result" element={<PrivateRoute><PaymentResult /></PrivateRoute>} />
 
           {/* 티켓 (4번 연승혁) */}
-
           <Route path="/tickets" element={<PrivateRoute><TicketList /></PrivateRoute>} />
           <Route path="/tickets/:id" element={<PrivateRoute><TicketDetail /></PrivateRoute>} />
-
 
           {/* 고객센터 (5번 정연서) */}
           <Route path="/support/notices" element={<NoticePage />} />
@@ -134,11 +136,13 @@ export default function AppRouter() {
           <Route path="/admin/sales" element={<AdminRoute><SalesStats /></AdminRoute>} /> 
           <Route path="performances" element={<PerformanceManage />} />
           <Route path="performances/:performanceId/schedules" element={<ScheduleManage />} />
+
           <Route path="notices" element={<NoticeManage />} />
           <Route path="faqs" element={<FaqManage />} />
           <Route path="inquiries" element={<InquiryManage />} />
           <Route path="bookings" element={<BookingManage />} />
         </Route>
+
 
         {/* 없는 주소는 홈으로 */}
         <Route path="*" element={<Navigate to="/" replace />} />

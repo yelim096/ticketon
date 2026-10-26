@@ -76,6 +76,7 @@ public enum ErrorCode {
     SCHEDULE_ALREADY_CANCELLED(HttpStatus.CONFLICT),     // 이미 취소된 회차
     SCHEDULE_HAS_RESERVATIONS(HttpStatus.CONFLICT),     // 예매·선점이 있어 수정·취소 불가
     // 고객센터
+    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND),
     FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN),
