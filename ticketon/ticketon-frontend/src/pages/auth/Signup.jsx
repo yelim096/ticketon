@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, errorText, sendCode, confirmCode, formatPhone, notice, contactFormatError, ID_PATTERN, PASSWORD_PATTERN, PHONE_PATTERN } from "../../api/api";
 import "./Auth.css";
@@ -111,9 +111,8 @@ export default function Signup() {
                     </label>
                     <label>
                         비밀번호
-                        <input
+                        <PasswordInput
                             name="password"
-                            type="password"
                             value={form.password}
                             onChange={change}
                             required
@@ -124,9 +123,8 @@ export default function Signup() {
                     </label>
                     <label className="half">
                         비밀번호 확인
-                        <input
+                        <PasswordInput
                             name="passwordConfirm"
-                            type="password"
                             value={form.passwordConfirm}
                             onChange={change}
                             required
@@ -301,12 +299,66 @@ export function ContactVerify({ purpose, type, target, onTargetChange, verified,
     );
 }
 
+/* 비밀번호 입력칸 + 보기/숨기기 버튼 (로그인·회원가입·비밀번호 재설정 공용)
+   - 받은 속성은 그대로 input 에 넘기고 type 만 password ↔ text 로 바꾼다
+   - 버튼은 type="button" 이라 눌러도 폼이 제출되지 않는다 */
+export function PasswordInput(props) {
+    const [shown, setShown] = useState(false);
+    return (
+        <span className="password-field">
+            <input {...props} type={shown ? "text" : "password"} />
+            <button
+                type="button"
+                className="password-toggle"
+                aria-label={shown ? "비밀번호 숨기기" : "비밀번호 보기"}
+                aria-pressed={shown}
+                title={shown ? "비밀번호 숨기기" : "비밀번호 보기"}
+                onClick={() => setShown(!shown)}
+            >
+                {shown ? (
+                    // 눈 감은 아이콘 (지금 보이는 중 → 누르면 숨김)
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3 3l18 18" />
+                        <path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c5 0 9 4.5 10 7-0.4 1-1.3 2.4-2.6 3.7M6.6 6.6C4.4 8 2.8 10.2 2 12c1 2.5 5 7 10 7 1.9 0 3.6-0.6 5.1-1.5" />
+                        <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+                    </svg>
+                ) : (
+                    // 눈 아이콘 (지금 가려진 중 → 누르면 보임)
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                )}
+            </button>
+        </span>
+    );
+}
+
 /* 안내 메시지 (수업 예제 components/Message.jsx) — text 가 비어 있으면 아무것도 그리지 않는다 */
 function Message({ text }) {
     // 문자열 = 오류, notice.info()/notice.success() 로 만든 객체 = 안내/완료
     const { text: body, tone = "error" } = typeof text === "string" ? { text } : (text ?? {});
+    const ref = useRef(null);
+
+    // 메시지가 화면 밖(모바일에서 폼 아래쪽)에 뜨면 보이는 위치로 스크롤 — 이미 보이면 그대로 둔다
+    useEffect(() => {
+        const el = ref.current;
+        if (!body || !el) {
+            return;
+        }
+        const rect = el.getBoundingClientRect();
+        const headerBottom = document.querySelector(".site-header")?.getBoundingClientRect().bottom ?? 0;
+        if (rect.top < headerBottom || rect.bottom > window.innerHeight) {
+            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            window.scrollBy({
+                top: rect.top - (window.innerHeight + headerBottom - rect.height) / 2,
+                behavior: reduce ? "auto" : "smooth",
+            });
+        }
+    }, [body]);
+
     return body ? (
-        <p className={`message message--${tone}`} role={tone === "error" ? "alert" : "status"}>
+        <p ref={ref} className={`message message--${tone}`} role={tone === "error" ? "alert" : "status"}>
             {body}
         </p>
     ) : null;

@@ -1,15 +1,21 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
 import { api, errorText, formatPhone, formatDateTime, notice } from "../../api/api";
+import AdminPagination from "../admin/AdminPagination";
+import "../admin/Admin.css";
 import "./Member.css";
 
 /*
-<MyPage />       → 마이페이지 (일반 회원): 내 정보 + 선호 장르
-<MyPage admin /> → 회원 관리 (관리자): 회원 목록 검색·상태 필터·페이징
+<MyPage />         → 마이페이지 (일반 회원): 내 정보 + 예매 내역 + 선호 장르
+<MyPage booking /> → 예매 상세 / 예매 취소 (일반 회원, /mypage/bookings/:bookingId)
+<MyPage admin />   → 회원 관리 (관리자): 회원 목록 검색·상태 필터·페이징
 */
-export default function MyPage({ admin = false }) {
-    return admin ? <MemberList /> : <MyInfo />;
+export default function MyPage({ admin = false, booking = false }) {
+    if (admin) {
+        return <MemberList />;
+    }
+    return booking ? <BookingDetail /> : <MyInfo />;
 }
 
 // 선호 장르 코드. 백엔드 member_preference.category = performance.category 값이므로 공연 담당자와 맞춘다.
@@ -25,6 +31,16 @@ const CATEGORIES = [
 
 const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", WITHDRAWN: "탈퇴" };
 
+/* ===== 예매 (백엔드 booking 패키지: GET /api/bookings, GET /api/bookings/{id}, POST /api/bookings/{id}/cancel) ===== */
+const BOOKING_STATUS = { PENDING: "결제 대기", CONFIRMED: "예매 확정", CANCELLED: "취소", EXPIRED: "기한 만료" };
+const RECENT_COUNT = 5; // 마이페이지에 먼저 보여줄 예매 수
+
+// 예매 API 는 공통 응답({ success, data }) 없이 바로 데이터를 줄 수도 있어서 둘 다 받는다
+const bodyOf = (res) => (res.data && typeof res.data === "object" && "success" in res.data ? res.data.data : res.data);
+const won = (v) => `${Number(v ?? 0).toLocaleString()}원`;
+// 공연명은 예매 응답에 아직 없어서(백엔드 TODO) 있으면 공연명, 없으면 예매번호로 보여준다
+const bookingTitle = (b) => b.performanceTitle ?? `예매번호 ${b.bookingNumber}`;
+
 /* 내 정보 (GET /api/members/me) + 선호 장르 (GET·PUT /api/members/me/preferences) */
 function MyInfo() {
     const update = useAuth((s) => s.update);
@@ -32,6 +48,29 @@ function MyInfo() {
     const [selected, setSelected] = useState([]);
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
+    const [bookings, setBookings] = useState(null); // 내 예매 목록 (최근순)
+    const [bookingError, setBookingError] = useState("");
+    const [showAll, setShowAll] = useState(false);
+
+    // 예매 내역은 따로 불러온다 (예매 조회가 실패해도 내 정보는 보이도록)
+    useEffect(() => {
+        let live = true;
+        api.get("/bookings")
+            .then((r) => {
+                if (live) {
+                    const list = bodyOf(r) ?? [];
+                    setBookings([...list].sort((x, y) => (y.createdAt ?? "").localeCompare(x.createdAt ?? "")));
+                }
+            })
+            .catch((e) => {
+                if (live) {
+                    setBookingError(errorText(e));
+                }
+            });
+        return () => {
+            live = false;
+        };
+    }, []);
 
     useEffect(() => {
         let live = true;
@@ -83,77 +122,346 @@ function MyInfo() {
         );
     }
 
+    const shownBookings = bookings ? (showAll ? bookings : bookings.slice(0, RECENT_COUNT)) : [];
+
     return (
-        <section className="panel wide member">
+        <section className="panel wide member mypage">
             <h1>마이페이지</h1>
             <div className="member-grid">
+                {/* ===== 내 정보 — 누르면 회원정보 수정 페이지로 ===== */}
                 <div className="member-card">
-                    <div className="profile">
-                        <span className="avatar" aria-hidden="true">{info.nickname.slice(0, 1)}</span>
-                        <div>
-                            <p className="profile-name">{info.nickname}</p>
-                            <p className="muted">
-                                {info.id}
-                                {info.email && ` · ${info.email}`}
-                            </p>
-                        </div>
-                        <Link className="button secondary" to="/mypage/edit">
-                            회원정보 수정
+                    <div className="mypage-head">
+                        <h2>내 정보</h2>
+                        <Link className="mypage-more" to="/mypage/edit">
+                            회원정보 수정 ›
                         </Link>
                     </div>
-                    <dl className="info">
-                        <div>
-                            <dt>보유 포인트</dt>
-                            <dd className="point">{(info.pointBalance ?? 0).toLocaleString()} P</dd>
+                    <Link className="mypage-info" to="/mypage/edit" aria-label="내 정보 — 회원정보 수정으로 이동">
+                        <div className="profile">
+                            <span className="avatar" aria-hidden="true">{info.nickname.slice(0, 1)}</span>
+                            <div>
+                                <p className="profile-name">{info.nickname}</p>
+                                <p className="muted">
+                                    {info.id}
+                                    {info.email && ` · ${info.email}`}
+                                </p>
+                            </div>
                         </div>
-                        <div>
-                            <dt>휴대폰</dt>
-                            <dd>{info.phone ? formatPhone(info.phone) : "미등록"}</dd>
-                        </div>
-                        <div>
-                            <dt>가입일</dt>
-                            <dd>{formatDateTime(info.createdAt)}</dd>
-                        </div>
-                        <div>
-                            <dt>최근 로그인</dt>
-                            <dd>{formatDateTime(info.lastLoginAt)}</dd>
-                        </div>
-                    </dl>
+                        <dl className="info">
+                            <div>
+                                <dt>보유 포인트</dt>
+                                <dd className="point">{(info.pointBalance ?? 0).toLocaleString()} P</dd>
+                            </div>
+                            <div>
+                                <dt>휴대폰</dt>
+                                <dd>{info.phone ? formatPhone(info.phone) : "미등록"}</dd>
+                            </div>
+                            <div>
+                                <dt>가입일</dt>
+                                <dd>{formatDateTime(info.createdAt)}</dd>
+                            </div>
+                            <div>
+                                <dt>최근 로그인</dt>
+                                <dd>{formatDateTime(info.lastLoginAt)}</dd>
+                            </div>
+                        </dl>
+                    </Link>
                 </div>
+
+                {/* ===== 예매 내역 — 누르면 예매 상세 / 예매 취소 페이지로 ===== */}
                 <div className="member-card">
-                    <h2>선호 장르</h2>
-                    <p className="muted">관심 있는 장르를 고르면 맞춤 공연을 추천해 드려요.</p>
-                    <div className="chips">
-                        {CATEGORIES.map((c) => (
-                            <button
-                                key={c.code}
-                                type="button"
-                                className="chip"
-                                aria-pressed={selected.includes(c.code)}
-                                onClick={() => toggle(c.code)}
-                            >
-                                {c.label}
-                            </button>
-                        ))}
+                    <div className="mypage-head">
+                        <h2>
+                            예매 내역
+                            {bookings && <small>{bookings.length}건</small>}
+                        </h2>
+                        <Link className="mypage-more" to="/tickets">
+                            내 티켓 ›
+                        </Link>
                     </div>
-                    <Message text={message} />
-                    <button className="save" onClick={savePreferences} disabled={busy}>
-                        {busy ? "저장 중…" : "선호 장르 저장"}
-                    </button>
+
+                    {!bookings && !bookingError && <p className="muted mypage-empty">예매 내역을 불러오는 중…</p>}
+                    {bookingError && <Message text={bookingError} />}
+                    {bookings && !bookings.length && (
+                        <div className="mypage-empty">
+                            <p className="muted">아직 예매 내역이 없어요.</p>
+                            <Link className="button secondary" to="/performances">
+                                공연 보러 가기
+                            </Link>
+                        </div>
+                    )}
+
+                    {shownBookings.length > 0 && (
+                        <ul className="mypage-bookings">
+                            {shownBookings.map((b) => (
+                                <li key={b.bookingId}>
+                                    <Link to={`/mypage/bookings/${b.bookingId}`} className="mypage-booking">
+                                        <span className="mypage-booking-main">
+                                            <strong>{bookingTitle(b)}</strong>
+                                            <span className="muted">
+                                                예매일 {formatDateTime(b.createdAt)} · {won(b.finalAmount)}
+                                            </span>
+                                        </span>
+                                        <span className={`mypage-booking-status is-${b.status}`}>
+                                            {BOOKING_STATUS[b.status] ?? b.status}
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+
+                    {bookings && bookings.length > RECENT_COUNT && (
+                        <button type="button" className="mypage-toggle" onClick={() => setShowAll(!showAll)}>
+                            {showAll ? "최근 예매만 보기" : `전체 ${bookings.length}건 보기`}
+                        </button>
+                    )}
+                    {bookings?.some((b) => b.status === "PENDING") && (
+                        <p className="muted mypage-hint">결제 대기 중인 예매는 눌러서 결제하거나 취소할 수 있어요.</p>
+                    )}
                 </div>
+            </div>
+
+            {/* ===== 선호 장르 ===== */}
+            <div className="mypage-prefs">
+                <h2>선호 장르</h2>
+                <p className="muted">관심 있는 장르를 고르면 맞춤 공연을 추천해 드려요.</p>
+                <div className="chips">
+                    {CATEGORIES.map((c) => (
+                        <button
+                            key={c.code}
+                            type="button"
+                            className="chip"
+                            aria-pressed={selected.includes(c.code)}
+                            onClick={() => toggle(c.code)}
+                        >
+                            {c.label}
+                        </button>
+                    ))}
+                </div>
+                <Message text={message} />
+                <button className="save" onClick={savePreferences} disabled={busy}>
+                    {busy ? "저장 중…" : "선호 장르 저장"}
+                </button>
             </div>
         </section>
     );
 }
 
-/* 회원 관리 목록 (GET /api/admin/members?q=&status=&page=&size=) */
+/* 예매 상세 / 예매 취소 (GET /api/bookings/{id} → { booking, seats }, POST /api/bookings/{id}/cancel { reason })
+   백엔드 규칙: 결제 대기(PENDING) 예매만 취소할 수 있다. 결제 기한이 지난 예매는 취소 대신 만료 처리된다. */
+function BookingDetail() {
+    const { bookingId } = useParams();
+    const [detail, setDetail] = useState(null); // { booking, seats }
+    const [message, setMessage] = useState("");
+    const [reason, setReason] = useState("");
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        let live = true;
+        api.get(`/bookings/${encodeURIComponent(bookingId)}`)
+            .then((r) => {
+                if (live) {
+                    setDetail(bodyOf(r));
+                    setMessage("");
+                }
+            })
+            .catch((e) => {
+                if (live) {
+                    setMessage(errorText(e));
+                }
+            });
+        return () => {
+            live = false;
+        };
+    }, [bookingId]);
+
+    async function cancelBooking(e) {
+        e.preventDefault();
+        if (!window.confirm("이 예매를 취소할까요?\n선점한 좌석이 풀리고 되돌릴 수 없습니다.")) {
+            return;
+        }
+        setBusy(true);
+        try {
+            const r = await api.post(`/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+                reason: reason.trim() || null,
+            });
+            const updated = bodyOf(r);
+            setDetail((prev) => ({ ...prev, booking: updated ?? prev.booking }));
+            setMessage("");
+            alert(updated?.status === "EXPIRED"
+                ? "결제 기한이 지나 예매가 만료 처리되었습니다."
+                : "예매를 취소했습니다.");
+        } catch (e) {
+            setMessage(errorText(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    if (!detail) {
+        return (
+            <section className="panel member mypage">
+                <h1>예매 상세</h1>
+                <Message text={message || notice.info("불러오는 중…")} />
+                <Link className="mypage-back" to="/mypage">
+                    ← 마이페이지로
+                </Link>
+            </section>
+        );
+    }
+
+    const { booking, seats = [] } = detail;
+    const pending = booking.status === "PENDING";
+    const discount = Number(booking.couponDiscount ?? 0);
+    const pointUsed = Number(booking.pointUsed ?? 0);
+
+    return (
+        <section className="panel wide member mypage">
+            <h1>예매 상세</h1>
+            <div className="member-grid">
+                {/* ===== 예매 정보 · 좌석 ===== */}
+                <div className="member-card">
+                    <div className="mypage-head">
+                        <h2>{bookingTitle(booking)}</h2>
+                        <span className={`mypage-booking-status is-${booking.status}`}>
+                            {BOOKING_STATUS[booking.status] ?? booking.status}
+                        </span>
+                    </div>
+                    <dl className="info">
+                        <div>
+                            <dt>예매번호</dt>
+                            <dd>{booking.bookingNumber}</dd>
+                        </div>
+                        <div>
+                            <dt>예매일</dt>
+                            <dd>{formatDateTime(booking.createdAt)}</dd>
+                        </div>
+                        {pending && (
+                            <div>
+                                <dt>결제 기한</dt>
+                                <dd className="mypage-due">{formatDateTime(booking.paymentDueAt)}</dd>
+                            </div>
+                        )}
+                        <div>
+                            <dt>좌석 수</dt>
+                            <dd>{seats.length}석</dd>
+                        </div>
+                    </dl>
+
+                    <h3 className="mypage-sub">좌석</h3>
+                    {seats.length ? (
+                        <ul className="mypage-seats">
+                            {seats.map((seat) => (
+                                <li key={seat.bookingSeatId}>
+                                    <span className="mypage-seat-grade">{seat.seatGrade}</span>
+                                    <span className="muted">좌석 번호 {seat.scheduleSeatId}</span>
+                                    <strong>{won(seat.seatPrice)}</strong>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="muted">좌석 정보가 없습니다.</p>
+                    )}
+                </div>
+
+                {/* ===== 결제 금액 · 결제 / 취소 ===== */}
+                <div className="member-card">
+                    <h2>결제 금액</h2>
+                    <dl className="mypage-price">
+                        <div>
+                            <dt>티켓 금액</dt>
+                            <dd>{won(booking.totalAmount)}</dd>
+                        </div>
+                        {discount > 0 && (
+                            <div>
+                                <dt>쿠폰 할인</dt>
+                                <dd>-{won(discount)}</dd>
+                            </div>
+                        )}
+                        {pointUsed > 0 && (
+                            <div>
+                                <dt>포인트 사용</dt>
+                                <dd>-{won(pointUsed)}</dd>
+                            </div>
+                        )}
+                        <div className="mypage-price-total">
+                            <dt>{pending ? "결제할 금액" : "결제 금액"}</dt>
+                            <dd>{won(booking.finalAmount)}</dd>
+                        </div>
+                    </dl>
+
+                    {pending && (
+                        <>
+                            <Link className="button mypage-pay" to={`/payments/${booking.bookingId}`}>
+                                결제하기
+                            </Link>
+                            <form className="mypage-cancel" onSubmit={cancelBooking}>
+                                <h2>예매 취소</h2>
+                                <p className="muted">결제 전이라 취소 수수료 없이 취소돼요. 선점한 좌석은 바로 풀려요.</p>
+                                <label>
+                                    취소 사유 (선택)
+                                    <input
+                                        value={reason}
+                                        onChange={(e) => setReason(e.target.value)}
+                                        maxLength={100}
+                                        placeholder="예: 일정 변경"
+                                    />
+                                </label>
+                                <Message text={message} />
+                                <button className="danger" disabled={busy}>
+                                    {busy ? "취소 중…" : "예매 취소"}
+                                </button>
+                            </form>
+                        </>
+                    )}
+
+                    {booking.status === "CONFIRMED" && (
+                        <div className="section">
+                            <p className="muted">
+                                결제가 끝난 예매는 여기서 바로 취소할 수 없어요. 취소가 필요하면 1:1 문의로 요청해 주세요.
+                            </p>
+                            <div className="mypage-actions">
+                                <Link className="button secondary" to="/tickets">
+                                    내 티켓 보기
+                                </Link>
+                                <Link className="button secondary" to="/support/inquiries">
+                                    1:1 문의
+                                </Link>
+                            </div>
+                        </div>
+                    )}
+
+                    {(booking.status === "CANCELLED" || booking.status === "EXPIRED") && (
+                        <p className="muted mypage-hint">
+                            {booking.status === "CANCELLED" ? "취소된 예매입니다." : "결제 기한이 지나 만료된 예매입니다."}
+                        </p>
+                    )}
+
+                    {!pending && <Message text={message} />}
+                </div>
+            </div>
+            <Link className="mypage-back" to="/mypage">
+                ← 마이페이지로
+            </Link>
+        </section>
+    );
+}
+
+/* 회원 관리 목록 (GET /api/admin/members?q=&status=&page=&size=)
+   공연 관리 화면과 같은 구성: 검색 카드 → 목록 카드(줄 클릭) → 오른쪽 상세 패널 */
+const PAGE_SIZE = 10;
+// 상태 → 뱃지 색 (Admin.css 공용 뱃지: 정상은 기본, 정지는 빨간 테두리, 탈퇴는 흐리게)
+const STATUS_BADGE = { SUSPENDED: "status-waiting", WITHDRAWN: "badge-hidden" };
+
 function MemberList() {
-    const [input, setInput] = useState("");
-    const [q, setQ] = useState("");
+    const [input, setInput] = useState(""); // 입력 중인 검색어
+    const [q, setQ] = useState(""); // 조회에 쓰는 검색어
     const [status, setStatus] = useState("");
     const [page, setPage] = useState(0);
     const [result, setResult] = useState(null); // { content: [MemberDto], page: { size, number, totalElements, totalPages } }
     const [message, setMessage] = useState("");
+    const [detail, setDetail] = useState(null); // 선택한 회원 (목록의 MemberDto)
 
     useEffect(() => {
         let live = true;
@@ -162,7 +470,7 @@ function MemberList() {
                 q,
                 status: status || undefined,
                 page,
-                size: 10,
+                size: PAGE_SIZE,
             },
         })
             .then((r) => {
@@ -181,100 +489,183 @@ function MemberList() {
         };
     }, [q, status, page]);
 
-    const totalPages = Math.max(1, result?.page.totalPages ?? 1);
+    // 조회 버튼: 입력한 검색어로 1페이지부터
+    const handleSearch = (e) => {
+        e.preventDefault();
+        setQ(input.trim());
+        setPage(0);
+        setDetail(null);
+    };
+
+    // 상태는 고르는 즉시 조회
+    const changeStatus = (value) => {
+        setStatus(value);
+        setPage(0);
+        setDetail(null);
+    };
+
+    const handleReset = () => {
+        setInput("");
+        setQ("");
+        setStatus("");
+        setPage(0);
+        setDetail(null);
+    };
+
+    const changePage = (next) => {
+        setPage(next);
+        setDetail(null);
+    };
+
+    const members = result?.content ?? [];
 
     return (
-        <section className="panel member">
-            <h1>회원 관리</h1>
-            <form
-                className="search"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    setQ(input);
-                    setPage(0);
-                }}
-            >
-                <input
-                    aria-label="아이디·이메일·닉네임 검색"
-                    placeholder="아이디, 이메일 또는 닉네임으로 검색"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                />
-                <select
-                    aria-label="회원 상태"
-                    value={status}
-                    onChange={(e) => {
-                        setStatus(e.target.value);
-                        setPage(0);
-                    }}
-                >
-                    <option value="">전체 상태</option>
-                    <option value="ACTIVE">정상</option>
-                    <option value="SUSPENDED">정지</option>
-                    <option value="WITHDRAWN">탈퇴</option>
-                </select>
-                <button>검색</button>
-            </form>
-            <Message text={message} />
-            {!result && !message ? (
-                <p>불러오는 중…</p>
-            ) : (
-                result && (
-                    <>
-                        <p className="muted">전체 {result.page.totalElements}명</p>
-                        <div className="table-wrap">
-                            <table>
+        <section className="admin-page member-admin-list">
+            <p className="admin-breadcrumb">관리자 › 회원 › 회원 관리</p>
+            <div className="admin-page-header">
+                <h1>회원 관리</h1>
+            </div>
+
+            {/* 검색 */}
+            <div className="admin-card">
+                <form onSubmit={handleSearch} className="admin-card-body admin-filter">
+                    <label className="admin-field">
+                        상태
+                        <select value={status} onChange={(e) => changeStatus(e.target.value)}>
+                            <option value="">전체</option>
+                            <option value="ACTIVE">정상</option>
+                            <option value="SUSPENDED">정지</option>
+                            <option value="WITHDRAWN">탈퇴</option>
+                        </select>
+                    </label>
+                    <label className="admin-field admin-field-grow">
+                        검색어
+                        <input
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            placeholder="아이디, 이메일 또는 닉네임으로 검색"
+                        />
+                    </label>
+                    <button type="submit" className="admin-btn admin-btn-outline admin-btn-lg">
+                        조회
+                    </button>
+                    <button type="button" className="admin-btn admin-btn-text admin-btn-lg" onClick={handleReset}>
+                        초기화
+                    </button>
+                </form>
+            </div>
+
+            <div className={detail ? "admin-split" : undefined}>
+                {/* 목록 */}
+                <div className="admin-card">
+                    <div className="admin-card-header">
+                        <h2 className="admin-card-title">총 {(result?.page.totalElements ?? 0).toLocaleString()}명</h2>
+                        <span className="admin-card-hint">줄을 누르면 오른쪽에 상세가 표시됩니다</span>
+                    </div>
+
+                    {!result && !message && <p className="admin-empty">불러오는 중...</p>}
+                    {message && <p className="admin-empty admin-error">{message}</p>}
+
+                    {result && !message && (
+                        <div className="admin-table-wrap">
+                            <table className="admin-table">
                                 <thead>
                                     <tr>
                                         <th>번호</th>
                                         <th>아이디</th>
                                         <th>이메일</th>
                                         <th>닉네임</th>
-                                        <th>권한</th>
-                                        <th>상태</th>
+                                        <th className="text-center">권한</th>
+                                        <th className="text-center">상태</th>
                                         <th>최근 로그인</th>
-                                        <th>관리</th>
+                                        <th className="text-center">관리</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {result.content.map((m) => (
-                                        <tr key={m.memberId}>
-                                            <td>{m.memberId}</td>
-                                            <td>{m.id}</td>
-                                            <td>{m.email ?? "-"}</td>
-                                            <td>{m.nickname}</td>
-                                            <td>{m.role === "ADMIN" ? "관리자" : "회원"}</td>
-                                            <td>
-                                                <span className={`status status-${m.status}`}>{STATUS_TEXT[m.status]}</span>
-                                            </td>
-                                            <td>{formatDateTime(m.lastLoginAt)}</td>
-                                            <td>
-                                                <Link to={`/admin/members/${m.memberId}`}>상세 / 수정</Link>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                    {!result.content.length && (
+                                    {members.length === 0 ? (
                                         <tr>
-                                            <td colSpan={7}>검색 결과가 없습니다.</td>
+                                            <td colSpan={8} className="admin-empty">검색 결과가 없습니다.</td>
                                         </tr>
+                                    ) : (
+                                        members.map((m) => (
+                                            <tr
+                                                key={m.memberId}
+                                                className={`is-clickable ${detail?.memberId === m.memberId ? "is-selected" : ""}`}
+                                                onClick={() => setDetail(m)}
+                                                // 키보드로도 열 수 있게 (Tab으로 이동 → Enter)
+                                                tabIndex={0}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Enter") setDetail(m);
+                                                }}
+                                            >
+                                                <td className="nowrap">{m.memberId}</td>
+                                                <td className="nowrap">{m.id}</td>
+                                                <td>{m.email ?? "-"}</td>
+                                                <td>{m.nickname}</td>
+                                                <td className="text-center nowrap">{m.role === "ADMIN" ? "관리자" : "회원"}</td>
+                                                <td className="text-center">
+                                                    <span className={`admin-badge ${STATUS_BADGE[m.status] ?? ""}`}>{STATUS_TEXT[m.status]}</span>
+                                                </td>
+                                                <td className="nowrap">{formatDateTime(m.lastLoginAt)}</td>
+                                                <td className="text-center nowrap">
+                                                    {/* 줄 클릭(상세 열기)과 겹치지 않게 이벤트 전달을 막는다 */}
+                                                    <Link
+                                                        className="admin-btn"
+                                                        to={`/admin/members/${m.memberId}`}
+                                                        onClick={(e) => e.stopPropagation()}
+                                                    >
+                                                        수정
+                                                    </Link>
+                                                </td>
+                                            </tr>
+                                        ))
                                     )}
                                 </tbody>
                             </table>
                         </div>
-                        <div className="pagination">
-                            <button disabled={page === 0} onClick={() => setPage(page - 1)}>
-                                이전
+                    )}
+
+                    <AdminPagination page={page} totalPages={result?.page.totalPages ?? 0} onChange={changePage} />
+                </div>
+
+                {/* 상세 (오른쪽 패널) */}
+                {detail && (
+                    <aside className="admin-side-panel">
+                        <h2>{detail.nickname}</h2>
+                        <p className="admin-side-meta">
+                            {detail.id} · 회원 번호 {detail.memberId}
+                        </p>
+
+                        <dl className="admin-dl">
+                            <dt>이메일</dt>
+                            <dd>{detail.email ?? "미등록"}</dd>
+                            <dt>휴대폰</dt>
+                            <dd>{detail.phone ? formatPhone(detail.phone) : "미등록"}</dd>
+                            <dt>권한</dt>
+                            <dd>{detail.role === "ADMIN" ? "관리자" : "회원"}</dd>
+                            <dt>상태</dt>
+                            <dd>
+                                <span className={`admin-badge ${STATUS_BADGE[detail.status] ?? ""}`}>{STATUS_TEXT[detail.status]}</span>
+                            </dd>
+                            <dt>포인트</dt>
+                            <dd>{(detail.pointBalance ?? 0).toLocaleString()} P</dd>
+                            <dt>가입일</dt>
+                            <dd>{formatDateTime(detail.createdAt)}</dd>
+                            <dt>최근 로그인</dt>
+                            <dd>{formatDateTime(detail.lastLoginAt)}</dd>
+                        </dl>
+
+                        <div className="admin-form-actions">
+                            <button type="button" className="admin-btn" onClick={() => setDetail(null)}>
+                                닫기
                             </button>
-                            <span>
-                                {page + 1} / {totalPages}
-                            </span>
-                            <button disabled={page + 1 >= totalPages} onClick={() => setPage(page + 1)}>
-                                다음
-                            </button>
+                            <Link className="admin-btn admin-btn-primary" to={`/admin/members/${detail.memberId}`}>
+                                회원 정보 수정
+                            </Link>
                         </div>
-                    </>
-                )
-            )}
+                    </aside>
+                )}
+            </div>
         </section>
     );
 }

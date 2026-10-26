@@ -102,7 +102,6 @@
   color: #666;
   font-size: 12px;
 }
-
   .footer-logo {
     display: inline-flex;
     align-items: center;
@@ -142,7 +141,4 @@
     align-items: flex-start;
     flex-direction: column;
   }
-
-
-
 }

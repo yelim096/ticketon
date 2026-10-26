@@ -5,6 +5,7 @@ import {
     api, errorText, sendCode, confirmCode, formatPhone, formatDateTime, notice, contactFormatError,
     PASSWORD_PATTERN, PHONE_PATTERN,
 } from "../../api/api";
+import "../admin/Admin.css";
 import "./Member.css";
 
 /*
@@ -408,6 +409,9 @@ function ContactField({ type, value, onChange, target, changed, verified, onVeri
 
 // 최고 관리자 아이디 — 백엔드 app.admin.id(ADMIN_ID) 와 같게. 이 계정은 권한·상태 고정
 const SUPER_ADMIN_ID = "admin";
+const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", WITHDRAWN: "탈퇴" };
+// 상태 → 뱃지 색 (Admin.css 공용 뱃지: 정상은 기본, 정지는 빨간 테두리, 탈퇴는 흐리게)
+const STATUS_BADGE = { SUSPENDED: "status-waiting", WITHDRAWN: "badge-hidden" };
 
 function AdminEdit() {
     const { memberId } = useParams();
@@ -512,8 +516,14 @@ function AdminEdit() {
 
     if (!form) {
         return (
-            <section className="panel member">
-                <Message text={message || "불러오는 중…"} />
+            <section className="admin-page">
+                <p className="admin-breadcrumb">관리자 › 회원 › 회원 관리</p>
+                <div className="admin-page-header">
+                    <h1>회원 상세 / 수정</h1>
+                </div>
+                <div className="admin-card">
+                    <p className={`admin-empty ${message ? "admin-error" : ""}`}>{message || "불러오는 중..."}</p>
+                </div>
             </section>
         );
     }
@@ -524,93 +534,150 @@ function AdminEdit() {
     // 탈퇴 처리 가능: 탈퇴 전 + 일반 회원(관리자 계정은 권한을 먼저 회원으로 변경) + 본인 아님
     const canWithdraw = !withdrawn && form.role === "USER" && form.memberId !== user.memberId;
 
+    /* 공연 관리 화면과 같은 구성: 왼쪽 정보·수정 카드 + 오른쪽 로그인 기기·탈퇴 처리 카드 */
     return (
-        <section className="panel wide member">
-            <h1>회원 상세 / 수정</h1>
-            <div className="member-grid">
-                <div className="member-card">
-                    <form onSubmit={save}>
-                        <label>
-                            회원 번호
-                            <input value={form.memberId} readOnly />
-                        </label>
-                        <label>
-                            아이디
-                            <input value={form.id} readOnly />
-                        </label>
-                        <label>
-                            이메일
-                            <input value={form.email ?? "미등록"} readOnly />
-                        </label>
-                        <label>
-                            닉네임
-                            <input name="nickname" value={form.nickname} onChange={change} readOnly={withdrawn} required minLength={2} maxLength={20} />
-                        </label>
-                        <label>
-                            권한
-                            {roleFixed ? (
-                                <input value="관리자 (변경 불가)" readOnly />
-                            ) : (
-                                <select name="role" value={form.role} onChange={change} disabled={withdrawn}>
-                                    <option value="USER">회원</option>
-                                    <option value="ADMIN">관리자</option>
-                                </select>
-                            )}
-                        </label>
-                        <label>
-                            상태
-                            {withdrawn ? (
-                                <input value="탈퇴 (변경 불가)" readOnly />
-                            ) : roleFixed ? (
-                                <input value="정상 (변경 불가)" readOnly />
-                            ) : (
-                                <select name="status" value={form.status} onChange={change}>
-                                    <option value="ACTIVE">정상</option>
-                                    <option value="SUSPENDED">정지</option>
-                                </select>
-                            )}
-                        </label>
-                        <p className="muted">
-                            휴대폰 {form.phone ? formatPhone(form.phone) : "미등록"} · 포인트 {(form.pointBalance ?? 0).toLocaleString()}P ·
-                            가입 {formatDateTime(form.createdAt)} · 최근 로그인 {formatDateTime(form.lastLoginAt)}
-                        </p>
-                        <Message text={message} />
-                        {!withdrawn && <button disabled={busy}>저장</button>}
-                    </form>
+        <section className="admin-page">
+            <p className="admin-breadcrumb">
+                관리자 › 회원 › <Link to="/admin/members">회원 관리</Link> › 회원 상세
+            </p>
+            <div className="admin-page-header">
+                <h1>회원 상세 / 수정</h1>
+                <div className="admin-page-actions">
+                    <Link className="admin-btn admin-btn-lg" to="/admin/members">
+                        목록으로
+                    </Link>
                 </div>
-                <div className="member-card">
+            </div>
 
-                    <div className="section">
-                        <h2>로그인 기기 ({tokens.length})</h2>
+            <div className="admin-split member-admin">
+                {/* 회원 정보 + 수정 */}
+                <div className="admin-card">
+                    <div className="admin-card-header">
+                        <h2 className="admin-card-title">
+                            {form.nickname}
+                            <small>{form.id}</small>
+                        </h2>
+                        <span className={`admin-badge ${STATUS_BADGE[form.status] ?? ""}`}>{STATUS_TEXT[form.status]}</span>
+                    </div>
+                    <div className="admin-card-body">
+                        <dl className="admin-dl member-admin-summary">
+                            <dt>휴대폰</dt>
+                            <dd>{form.phone ? formatPhone(form.phone) : "미등록"}</dd>
+                            <dt>포인트</dt>
+                            <dd>{(form.pointBalance ?? 0).toLocaleString()} P</dd>
+                            <dt>가입일</dt>
+                            <dd>{formatDateTime(form.createdAt)}</dd>
+                            <dt>최근 로그인</dt>
+                            <dd>{formatDateTime(form.lastLoginAt)}</dd>
+                        </dl>
+
+                        <form className="admin-form" onSubmit={save}>
+                            <div className="admin-form-row">
+                                <label>
+                                    회원 번호
+                                    <input value={form.memberId} readOnly />
+                                </label>
+                                <label>
+                                    아이디
+                                    <input value={form.id} readOnly />
+                                </label>
+                            </div>
+                            <div className="admin-form-row">
+                                <label>
+                                    이메일
+                                    <input value={form.email ?? "미등록"} readOnly />
+                                </label>
+                                <label>
+                                    닉네임
+                                    <input name="nickname" value={form.nickname} onChange={change} readOnly={withdrawn} required minLength={2} maxLength={20} />
+                                </label>
+                            </div>
+                            <div className="admin-form-row">
+                                <label>
+                                    권한
+                                    {roleFixed ? (
+                                        <input value="관리자 (변경 불가)" readOnly />
+                                    ) : (
+                                        <select name="role" value={form.role} onChange={change} disabled={withdrawn}>
+                                            <option value="USER">회원</option>
+                                            <option value="ADMIN">관리자</option>
+                                        </select>
+                                    )}
+                                </label>
+                                <label>
+                                    상태
+                                    {withdrawn ? (
+                                        <input value="탈퇴 (변경 불가)" readOnly />
+                                    ) : roleFixed ? (
+                                        <input value="정상 (변경 불가)" readOnly />
+                                    ) : (
+                                        <select name="status" value={form.status} onChange={change}>
+                                            <option value="ACTIVE">정상</option>
+                                            <option value="SUSPENDED">정지</option>
+                                        </select>
+                                    )}
+                                </label>
+                            </div>
+                            <p className="admin-form-help">권한이나 상태를 바꾸면 그 회원은 모든 기기에서 로그아웃됩니다.</p>
+                            {message && (
+                                <p className="admin-message admin-error" role="alert">
+                                    {message}
+                                </p>
+                            )}
+                            {!withdrawn && (
+                                <div className="member-admin-save">
+                                    <button className="admin-btn admin-btn-primary admin-btn-lg" disabled={busy}>
+                                        {busy ? "저장 중..." : "저장"}
+                                    </button>
+                                </div>
+                            )}
+                        </form>
+                    </div>
+                </div>
+
+                {/* 오른쪽: 로그인 기기 · 탈퇴 처리 */}
+                <div className="member-admin-side">
+                    <div className="admin-card">
+                        <div className="admin-card-header">
+                            <h2 className="admin-card-title">
+                                로그인 기기<small>{tokens.length}대</small>
+                            </h2>
+                            {/* 관리자 본인 정보에서는 숨김 (본인을 강제 로그아웃하지 않도록) */}
+                            {form.memberId !== user.memberId && (
+                                <button type="button" className="admin-btn member-admin-danger" onClick={revokeAll} disabled={busy || !tokens.length}>
+                                    강제 로그아웃
+                                </button>
+                            )}
+                        </div>
                         {tokens.length ? (
-                            <ul className="tokens">
+                            <ul className="member-admin-tokens">
                                 {tokens.map((t) => (
                                     <li key={t.refreshTokenId}>
-                                        로그인 {formatDateTime(t.createdAt)} · 만료 {formatDateTime(t.expiresAt)}
+                                        <span>로그인 {formatDateTime(t.createdAt)}</span>
+                                        <span>만료 {formatDateTime(t.expiresAt)}</span>
                                     </li>
                                 ))}
                             </ul>
                         ) : (
-                            <p className="muted">로그인한 기기가 없습니다.</p>
-                        )}
-                        {/* 관리자 본인 정보에서는 숨김 (본인을 강제 로그아웃하지 않도록) */}
-                        {form.memberId !== user.memberId && (
-                            <button type="button" className="danger" onClick={revokeAll} disabled={busy || !tokens.length}>
-                                강제 로그아웃
-                            </button>
+                            <p className="admin-empty">로그인한 기기가 없습니다.</p>
                         )}
                     </div>
+
                     {canWithdraw && (
-                        <div className="section withdraw">
-                            <h2>회원 탈퇴 처리</h2>
-                            <button type="button" className="danger" onClick={withdrawMember} disabled={busy}>
-                                탈퇴 처리
-                            </button>
+                        <div className="admin-card">
+                            <div className="admin-card-header">
+                                <h2 className="admin-card-title">회원 탈퇴 처리</h2>
+                            </div>
+                            <div className="admin-card-body">
+                                <p className="admin-form-help">
+                                    이메일·휴대폰·선호 장르가 삭제되고 모든 기기에서 로그아웃되며, 되돌릴 수 없습니다.
+                                </p>
+                                <button type="button" className="admin-btn admin-btn-lg member-admin-danger member-admin-withdraw" onClick={withdrawMember} disabled={busy}>
+                                    탈퇴 처리
+                                </button>
+                            </div>
                         </div>
                     )}
-                    <Link className="back" to="/admin/members">
-                        ← 목록으로
-                    </Link>
                 </div>
             </div>
         </section>

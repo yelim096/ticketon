@@ -4,6 +4,8 @@ import { restoreLogin } from '../api/api';
 
 // Main Layout
 import MainLayout from '../components/layout/MainLayout';
+// 관리자 전용 레이아웃
+import AdminLayout from '../components/layout/AdminLayout';
 
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
@@ -40,22 +42,22 @@ import PaymentResult from '../pages/payment/PaymentResult';
 import TicketList from '../pages/ticket/TicketList';
 import TicketDetail from '../pages/ticket/TicketDetail';
 
-
 // 5번: 정연서 (관리자·고객센터)
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import PerformanceManage from '../pages/admin/PerformanceManage';
+import ScheduleManage from '../pages/admin/ScheduleManage';
 import FaqManage from '../pages/admin/FaqManage';
 import InquiryManage from '../pages/admin/InquiryManage';
+
+import BookingManage from '../pages/admin/BookingManage';
 import FaqPage from '../pages/support/FaqPage';
 import InquiryPage from '../pages/support/InquiryPage';
-import BookingManage from '../pages/admin/BookingManage';
 
 import SalesStats from '../pages/admin/SalesStats';
 import ScheduleManage from '../pages/admin/ScheduleManage';
 import NoticeManage from '../pages/admin/NoticeManage';
 import NoticePage from '../pages/support/NoticePage';
 import NoticeDetail from '../pages/support/NoticeDetail';
-
 
 export default function AppRouter() {
   // 쿠키로 로그인 상태를 복원한 뒤에 화면을 그린다. (새로고침해도 로그인 유지)
@@ -88,9 +90,7 @@ export default function AppRouter() {
           <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
           <Route path="/mypage/edit" element={<PrivateRoute allowAdmin><MemberEdit /></PrivateRoute>} />
 
-          {/* 관리자 회원 관리 (1번 곽예림) */}
-          <Route path="/admin/members" element={<AdminRoute><MyPage admin /></AdminRoute>} />
-          <Route path="/admin/members/:memberId" element={<AdminRoute><MemberEdit admin /></AdminRoute>} />
+      
 
           {/* 예매 및 결제 영역 */}
           <Route path="/schedules/:scheduleId/seats" element={<PrivateRoute><SeatSelect /></PrivateRoute>} />

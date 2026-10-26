@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../api/store';
@@ -129,7 +128,6 @@ export default function Header() {
             <>
               <Link to="/login">로그인</Link>
               <Link to="/signup" className="signup-link">회원가입</Link>
-
             </>
           )}
         </nav>

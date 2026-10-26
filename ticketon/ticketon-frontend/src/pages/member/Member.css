@@ -651,3 +651,472 @@ section.panel:not(.auth) {
         margin-top: 12px;
     }
 }
+
+/* ===================== 마이페이지 (내 정보 · 예매 내역 · 선호 장르) =====================
+   내 정보 카드 → 회원정보 수정, 예매 줄 → 예매 상세 / 예매 취소 (/mypage/bookings/:id) */
+.member .mypage-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.member .mypage-head h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.member .mypage-head h2 small {
+    margin-left: 8px;
+    color: var(--to-sub);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.member .mypage-more {
+    flex-shrink: 0;
+    color: var(--to-sub);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.member .mypage-more:hover {
+    color: var(--to-red);
+}
+
+/* 내 정보 카드 전체가 링크 */
+.member .mypage-info {
+    display: block;
+    margin: -12px;
+    padding: 12px;
+    border-radius: 16px;
+    color: inherit;
+    text-decoration: none;
+    transition: background-color 0.15s;
+}
+
+.member .mypage-info:hover {
+    background: #fcfbf9;
+}
+
+.member .mypage-info:hover .info {
+    border-color: var(--to-black);
+}
+
+.member .mypage-info:focus-visible,
+.member .mypage-booking:focus-visible,
+.member .mypage-more:focus-visible,
+.member .mypage-back:focus-visible {
+    outline: 2px solid var(--to-red);
+    outline-offset: 2px;
+}
+
+/* 예매 목록: 한 줄 = 작은 티켓 (왼쪽 정보 | 점선 | 오른쪽 상태) */
+.member .mypage-bookings {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.member .mypage-booking {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--to-field-line);
+    border-radius: 12px;
+    background: #ffffff;
+    color: inherit;
+    text-decoration: none;
+    overflow: hidden;
+    transition: border-color 0.15s, transform 0.15s;
+}
+
+.member .mypage-booking:hover {
+    border-color: var(--to-black);
+    transform: translateY(-1px);
+}
+
+.member .mypage-booking-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 14px 16px;
+}
+
+.member .mypage-booking-main strong {
+    overflow: hidden;
+    color: var(--to-black);
+    font-size: 15px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.member .mypage-booking-main .muted {
+    margin-top: 4px;
+    word-break: keep-all; /* "238,000원" 이 줄 중간에서 끊기지 않게 */
+}
+
+/* 상태 표시 (목록 오른쪽 조각 · 상세 제목 옆 공용) */
+.member .mypage-booking-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 88px;
+    padding: 0 12px;
+    background: var(--to-field);
+    color: var(--to-black);
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.member .mypage-booking .mypage-booking-status {
+    border-left: 2px dashed var(--to-field-line);
+}
+
+.member .mypage-booking-status.is-PENDING {
+    background: var(--to-red-soft);
+    color: var(--to-red);
+}
+
+.member .mypage-booking-status.is-CONFIRMED {
+    background: var(--to-red);
+    color: #ffffff;
+}
+
+.member .mypage-booking-status.is-CANCELLED,
+.member .mypage-booking-status.is-EXPIRED {
+    color: #999999;
+}
+
+/* 상세 제목 옆 상태는 알약 모양 */
+.member .mypage-head > .mypage-booking-status {
+    height: 28px;
+    min-width: 0;
+    border-radius: 999px;
+}
+
+.member .mypage-empty {
+    padding: 28px 16px;
+    border: 1px dashed var(--to-field-line);
+    border-radius: 12px;
+    text-align: center;
+}
+
+.member .mypage-empty .muted {
+    margin: 0;
+}
+
+.member .mypage-empty .button {
+    display: inline-flex;
+    align-items: center;
+    height: 42px;
+    margin-top: 14px;
+    text-decoration: none;
+}
+
+.member .mypage-toggle {
+    width: 100%;
+    height: 42px;
+    margin-top: 12px;
+    border: 1px solid var(--to-field-line);
+    border-radius: 10px;
+    background: #ffffff;
+    color: var(--to-black);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.member .mypage-toggle:hover {
+    border-color: var(--to-black);
+}
+
+.member .mypage-hint {
+    margin-top: 12px;
+}
+
+/* 선호 장르: 두 카드 아래 전체 폭 */
+.member .mypage-prefs {
+    margin-top: 40px;
+    padding-top: 32px;
+    border-top: 1px solid var(--to-line);
+}
+
+.member .mypage-prefs .save {
+    max-width: 320px;
+}
+
+/* ===== 예매 상세 / 예매 취소 ===== */
+.member .mypage-due {
+    color: var(--to-red) !important;
+}
+
+.member .mypage-sub {
+    margin: 28px 0 10px;
+    color: var(--to-black);
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.member .mypage-seats {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.member .mypage-seats li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px dashed var(--to-field-line);
+}
+
+.member .mypage-seats li .muted {
+    flex: 1;
+    margin: 0;
+}
+
+.member .mypage-seat-grade {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--to-black);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.member .mypage-price {
+    margin: 0;
+    padding: 18px 20px;
+    border-radius: 14px;
+    background: var(--to-field);
+}
+
+.member .mypage-price div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    font-size: 14px;
+}
+
+.member .mypage-price dt {
+    color: var(--to-sub);
+    font-weight: 700;
+}
+
+.member .mypage-price dd {
+    margin: 0;
+    color: var(--to-black);
+    font-weight: 700;
+}
+
+.member .mypage-price .mypage-price-total {
+    margin-top: 8px;
+    padding-top: 14px;
+    border-top: 2px dashed var(--to-field-line);
+}
+
+.member .mypage-price .mypage-price-total dd {
+    color: var(--to-red);
+    font-size: 22px;
+    font-weight: 800;
+}
+
+.member .mypage-pay {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 56px;
+    margin-top: 20px;
+    border-radius: 12px;
+    background: var(--to-red);
+    color: #ffffff;
+    font-size: 17px;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.member .mypage-pay:hover {
+    background: var(--to-red-dark);
+}
+
+.member .mypage-cancel {
+    margin-top: 32px;
+    padding-top: 26px;
+    border-top: 1px solid var(--to-line);
+}
+
+.member .mypage-cancel h2 {
+    color: var(--to-red);
+}
+
+.member .mypage-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.member .mypage-actions .button {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+.member .mypage-back {
+    display: inline-block;
+    margin-top: 32px;
+    color: var(--to-black);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.member .mypage-back:hover {
+    color: var(--to-red);
+}
+
+@media (max-width: 650px) {
+    .member .mypage-booking-status {
+        min-width: 72px;
+        padding: 0 8px;
+        font-size: 12px;
+    }
+
+    .member .mypage-prefs .save {
+        max-width: none;
+    }
+
+    .member .mypage-actions {
+        flex-direction: column;
+    }
+}
+
+/* ===================== 관리자 회원 관리 =====================
+   회원 관리 목록·상세는 공연 관리와 같은 Admin.css 공용 스타일(.admin-page, .admin-card …)을 쓰고
+   여기에는 회원 상세 화면에만 필요한 부분만 둔다. */
+
+/* 상세: 왼쪽 정보·수정 카드 + 오른쪽 카드 묶음 */
+.member-admin {
+    grid-template-columns: minmax(0, 1fr) 360px;
+}
+
+.member-admin-side > .admin-card:last-child {
+    margin-bottom: 0;
+}
+
+/* 요약 정보: 2열 */
+.member-admin-summary {
+    grid-template-columns: 72px 1fr 72px 1fr;
+    margin-bottom: 20px;
+    padding: 14px 16px;
+    border-radius: var(--admin-radius-sm);
+    background: #f7f7f7;
+}
+
+/* 카드 제목 아래 본문 간격 */
+.member-admin .admin-card-header + .admin-card-body {
+    padding-top: 4px;
+}
+
+.member-admin .admin-empty {
+    padding: 24px 12px;
+}
+
+/* 읽기 전용 입력칸은 흐리게 */
+.admin-page .member-admin input[readonly] {
+    background: #f7f7f7;
+    color: var(--admin-sub);
+}
+
+.member-admin-save {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.member-admin-save .admin-btn {
+    min-width: 140px;
+}
+
+/* 로그인 기기 목록 */
+.member-admin-tokens {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.member-admin-tokens li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--admin-line);
+    font-size: 13px;
+}
+
+.member-admin-tokens li span + span {
+    color: var(--admin-sub);
+}
+
+/* 위험 동작 버튼 (강제 로그아웃·탈퇴 처리) */
+.member-admin .member-admin-danger {
+    border-color: var(--admin-primary);
+    color: var(--admin-primary);
+    font-weight: 700;
+}
+
+.member-admin .member-admin-danger:hover:not(:disabled) {
+    border-color: var(--admin-primary);
+    background: var(--admin-primary);
+    color: #fff;
+}
+
+.member-admin-withdraw {
+    width: 100%;
+    margin-top: 14px;
+}
+
+@media (max-width: 1200px) {
+    .member-admin {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .member-admin-summary {
+        grid-template-columns: 72px 1fr;
+    }
+
+    /* 회원 관리 검색: 상태·검색어는 한 줄씩 전체 폭, 조회·초기화는 나란히 */
+    .member-admin-list .admin-filter .admin-field {
+        flex: 1 1 100%;
+    }
+
+    .member-admin-list .admin-filter > .admin-btn {
+        flex: 1;
+    }
+
+    .member-admin-list .admin-card-header {
+        flex-wrap: wrap;
+    }
+
+    .member-admin-save .admin-btn {
+        width: 100%;
+    }
+
+    .admin-page .member-admin-summary,
+    .member-admin .admin-card-body {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+}

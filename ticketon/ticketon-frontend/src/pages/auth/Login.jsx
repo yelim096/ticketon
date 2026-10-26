@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../api/store";
 import { api, errorText, PASSWORD_PATTERN } from "../../api/api";
-import { AuthBrand, TypeSelect, ContactVerify } from "./Signup";
+import { AuthBrand, TypeSelect, ContactVerify, PasswordInput } from "./Signup";
 import "./Auth.css";
 
 /*
@@ -13,12 +13,40 @@ import "./Auth.css";
 - 같은 아이디로 5번 실패하면 서버가 data.captchaRequired=true 를 준다.
   그때부터 보안문자(GET /api/auth/captcha)를 보여주고 X-Captcha-Id, X-Captcha-Answer 헤더로 함께 보낸다.
 - 일반 로그인 화면에는 "비밀번호 찾기"(아이디 + 이메일 또는 휴대폰 인증 후 새 비밀번호 설정)가 있다.
+- "아이디 저장"을 체크하고 로그인에 성공하면 아이디만 이 브라우저(localStorage)에 저장해
+  다음에 로그인 화면을 열 때 채워 준다. (비밀번호는 저장하지 않는다)
 */
+const SAVED_ID_KEY = "ticketon.savedId";
+
+// 저장된 아이디 읽기 (사생활 보호 모드 등으로 localStorage 를 못 쓰면 빈 값)
+function readSavedId() {
+    try {
+        return localStorage.getItem(SAVED_ID_KEY) ?? "";
+    } catch {
+        return "";
+    }
+}
+
+// 아이디 저장 / 삭제 (id 가 빈 값이면 삭제)
+function writeSavedId(id) {
+    try {
+        if (id) {
+            localStorage.setItem(SAVED_ID_KEY, id);
+        } else {
+            localStorage.removeItem(SAVED_ID_KEY);
+        }
+    } catch {
+        // 저장할 수 없는 환경이면 조용히 넘어간다 (로그인에는 영향 없음)
+    }
+}
+
 export default function Login() {
-    const [form, setForm] = useState({
-        id: "",
+    const [form, setForm] = useState(() => ({
+        id: readSavedId(),
         password: "",
-    });
+    }));
+    // 저장된 아이디가 있으면 체크된 상태로 시작
+    const [saveId, setSaveId] = useState(() => readSavedId() !== "");
     const [captcha, setCaptcha] = useState(null); // { captchaId, image, expiresInSeconds }
     const [captchaAnswer, setCaptchaAnswer] = useState("");
     const [message, setMessage] = useState("");
@@ -53,6 +81,8 @@ export default function Login() {
                 { id: form.id, password: form.password },
                 captcha ? { headers: { "X-Captcha-Id": captcha.captchaId, "X-Captcha-Answer": captchaAnswer } } : {}
             );
+            // 로그인에 성공했을 때만 아이디 저장 여부를 반영한다
+            writeSavedId(saveId ? form.id.trim() : "");
             login(res.data.data); // MemberDto
             // 일반 로그인 화면에서도 관리자는 관리자 대시보드로
             navigate(res.data.data.role === "ADMIN" ? "/admin" : "/mypage");
@@ -96,18 +126,31 @@ export default function Login() {
                             required
                             maxLength={20}
                             autoComplete="username"
+                            autoFocus={!form.id}
                         />
                     </label>
                     <label>
                         비밀번호
-                        <input
+                        <PasswordInput
                             name="password"
-                            type="password"
                             value={form.password}
                             onChange={change}
                             required
                             autoComplete="current-password"
+                            autoFocus={form.id !== ""}
                         />
+                    </label>
+                    <label className="save-id">
+                        <input
+                            type="checkbox"
+                            checked={saveId}
+                            onChange={(e) => {
+                                setSaveId(e.target.checked);
+                                // 체크를 풀면 저장해 둔 아이디를 바로 지운다
+                                if (!e.target.checked) writeSavedId("");
+                            }}
+                        />
+                        아이디 저장
                     </label>
                     {captcha && (
                         <div className="captcha">
@@ -235,9 +278,8 @@ function PasswordReset({ onCancel, onDone }) {
                         <>
                             <label>
                                 새 비밀번호
-                                <input
+                                <PasswordInput
                                     name="password"
-                                    type="password"
                                     value={form.password}
                                     onChange={change}
                                     required
@@ -248,9 +290,8 @@ function PasswordReset({ onCancel, onDone }) {
                             </label>
                             <label>
                                 새 비밀번호 확인
-                                <input
+                                <PasswordInput
                                     name="passwordConfirm"
-                                    type="password"
                                     value={form.passwordConfirm}
                                     onChange={change}
                                     required
