@@ -154,7 +154,7 @@
   width: 340px;
   min-width: 0;
   height: 52px;
-  margin: 0 auto 36px;
+  margin: 0 auto 16px;
   border-radius: 8px 8px 40% 40%;
   background: #F0F1F4;
   color: #555B65;
@@ -544,6 +544,13 @@
   outline: 2px solid rgb(251 9 41 / 12%);
 }
 
+.to-seat__captcha-error {
+  margin: 10px 0 0;
+  color: #C00;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .to-seat__captcha-actions {
   display: flex;
   gap: 10px;
@@ -593,6 +600,65 @@
   }
 }
 
+/* ========================================
+   동적 구역명 및 좌석 경계선
+======================================== */
+
+.to-seat__map {
+  position: relative;
+  isolation: isolate;
+}
+
+.to-seat__floor-divider,
+.to-seat__section-divider {
+  position: absolute;
+  z-index: 0;
+  display: block;
+  background: #D9DDE5;
+  pointer-events: none;
+}
+
+.to-seat__floor-divider {
+  height: 1px;
+}
+
+.to-seat__section-divider {
+  width: 1px;
+}
+
+.to-seat__section-label,
+.to-seat__floor-label {
+  position: absolute;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  background: #FFFFFF;
+  color: #555B65;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* 좌석은 구분선보다 위에 표시 */
+.to-seat__item {
+  z-index: 1;
+}
+
+/* 맵 안에 배치되는 스테이지 (좌표는 JSX에서 계산) */
+.to-seat__stage.to-seat__stage--map {
+  position: absolute;
+  z-index: 0;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+.to-seat__section-label {
+  text-align: center;
+}
+
+
 @media (max-width: 600px) {
   .to-seat-page {
     padding: 24px 12px 36px;
@@ -638,15 +704,6 @@
     gap: 4px;
   }
 
-  .to-seat__item {
-    flex-basis: 29px;
-    width: 29px;
-    min-width: 29px;
-    height: 30px;
-    border-radius: 6px 6px 3px 3px;
-    font-size: 10px;
-  }
-
   .to-seat__check {
     font-size: 15px;
   }
@@ -665,59 +722,5 @@
 
   .to-seat__captcha-modal {
     padding: 22px 18px;
-  }
-}
-
-/* ========================================
-   섹션별 좌석 경계
-======================================== */
-
-.to-seat__map {
-  position: relative;
-  isolation: isolate;
-}
-
-.to-seat__section-frame {
-  position: absolute;
-  z-index: 0;
-  border: 2px solid #D9DDE5;
-  border-radius: 8px;
-  background: transparent;
-  pointer-events: none;
-}
-
-.to-seat__section-label {
-  position: absolute;
-  top: -13px;
-  left: 12px;
-  padding: 2px 8px;
-  background: #FFFFFF;
-  color: #555B65;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 20px;
-}
-
-.to-seat__section-floor {
-  position: absolute;
-  bottom: -12px;
-  left: 50%;
-  padding: 0 8px;
-  transform: translateX(-50%);
-  background: #FFFFFF;
-  color: #555B65;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.to-seat__item {
-  z-index: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .to-seat__item,
-  .to-seat__button {
-    transition: none;
   }
 }

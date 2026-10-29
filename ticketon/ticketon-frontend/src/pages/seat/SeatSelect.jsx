@@ -1,16 +1,33 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "./Seat.css";
 
 import {
   getSeats,
   getSeatCaptcha,
+  getSeatCaptchaStatus,
   verifySeatCaptcha,
   holdSeats,
 } from "../../services/seatService";
 import { createBooking } from "../../services/bookingService";
 
 const MAX_SEATS = 4;
+const CAPTCHA_LENGTH = 5; // 서버 SeatCaptchaService.LENGTH 와 같아야 함
+const HANGUL_PATTERN = /[ㄱ-ㅎㅏ-ㅣ가-힣]/;
+
+const RELOAD_FLAG = "ticketon:seat-reload";
+
+// 새로고침 직후의 진입인지 확인한다. 표시는 한 번 읽으면 지운다.
+const consumeReloadFlag = (scheduleId) => {
+  try {
+    const flagged = sessionStorage.getItem(RELOAD_FLAG) === String(scheduleId);
+    sessionStorage.removeItem(RELOAD_FLAG);
+    const nav = performance.getEntriesByType("navigation")[0];
+    return flagged && nav?.type === "reload";
+  } catch (err) {
+    return false;
+  }
+};
 
 const GRADE_PRIORITY = ["VIP", "R", "S", "A"];
 
@@ -26,6 +43,25 @@ const WHEELCHAIR_COLOR = "#64748B";
 const SEAT_WIDTH = 12;
 const SEAT_HEIGHT = 14;
 const SECTION_PADDING = 12;
+
+const CLUSTER_GAP = SEAT_HEIGHT * 2; // 이 간격 이내의 같은 층·구역 좌석은 한 덩어리
+const STAGE_HEIGHT = 52;             // Seat.css의 .to-seat__stage height와 동일
+const STAGE_GAP = 40;                // 스테이지와 가장 낮은 층 첫 줄 사이 간격
+const LABEL_OFFSET = 6;
+const LABEL_HEIGHT = 18;
+const MAP_PADDING_X = 24;
+const MAP_PADDING_BOTTOM = 8;
+
+const formatFloor = (floor) => {
+  const text = String(floor).trim();
+  return /층$/.test(text) ? text : `${text}층`;
+};
+
+const getFloorNumber = (floor) => {
+  if (floor == null) return Number.POSITIVE_INFINITY;
+  const match = String(floor).match(/-?\d+(?:\.\d+)?/);
+  return match ? Number(match[0]) : Number.POSITIVE_INFINITY;
+};
 
 const formatMoney = (amount) =>
   Number(amount ?? 0).toLocaleString("ko-KR") + "원";
@@ -128,12 +164,14 @@ export default function SeatSelect() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const [captchaOpen, setCaptchaOpen] = useState(true);
+  const [captchaOpen, setCaptchaOpen] = useState(false);
   const [captchaId, setCaptchaId] = useState("");
   const [captchaImage, setCaptchaImage] = useState("");
   const [captchaInput, setCaptchaInput] = useState("");
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [captchaVerified, setCaptchaVerified] = useState(false);
+  const [captchaError, setCaptchaError] = useState("");
+  const reloadRef = useRef(null);
 
   const totalPrice = useMemo(
     () =>
@@ -194,73 +232,120 @@ export default function SeatSelect() {
 
   // CAPTCHA 발급
   const loadCaptcha = useCallback(async () => {
-    setCaptchaLoading(true);
-    setError("");
-    setCaptchaInput("");
-    setCaptchaVerified(false);
+  setCaptchaLoading(true);
+  setCaptchaError("");
+  setCaptchaInput("");
+  setCaptchaVerified(false);
 
-    try {
-      const response = await getSeatCaptcha();
-      const data = response.data.data;
+  try {
+    const response = await getSeatCaptcha();
+    const data = response.data.data;
 
-      setCaptchaId(data.captchaId ?? "");
-      setCaptchaImage(data.image ?? "");
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setCaptchaLoading(false);
+    setCaptchaId(data.captchaId ?? "");
+    setCaptchaImage(data.image ?? "");
+  } catch (err) {
+    setCaptchaError("보안문자를 불러오지 못했습니다. 새로고침을 눌러 주세요.");
+  } finally {
+    setCaptchaLoading(false);
+  }
+}, []);
+
+  // 서버에 저장된 보안문자 인증 상태 확인
+  const checkCaptchaStatus = useCallback(async (allowSkip) => {
+    if (allowSkip) {
+      try {
+        const response = await getSeatCaptchaStatus();
+
+        if (response.data.data.verified) {
+          setCaptchaVerified(true);
+          setCaptchaOpen(false);
+          return;
+        }
+      } catch (err) {
+        // 상태 조회에 실패하면 안전하게 보안문자를 요구한다.
+      }
     }
-  }, []);
 
-  useEffect(() => {
-    loadSeats();
+    setCaptchaVerified(false);
+    setCaptchaOpen(true);
     loadCaptcha();
-  }, [loadSeats, loadCaptcha]);
+  }, [loadCaptcha]);
+
+    useEffect(() => {
+      if (reloadRef.current === null) {
+        reloadRef.current = consumeReloadFlag(scheduleId);
+      }
+      loadSeats();
+      checkCaptchaStatus(reloadRef.current);
+    }, [loadSeats, checkCaptchaStatus, scheduleId]);
+
+  // 새로고침·탭 닫기·주소 이동 때만 발생한다. 라우터 이동에서는 발생하지 않는다.
+  useEffect(() => {
+    const markReload = () => {
+      try {
+        sessionStorage.setItem(RELOAD_FLAG, String(scheduleId));
+      } catch (err) {
+        // 저장소를 쓸 수 없으면 새로고침도 캡챠를 다시 요구한다.
+      }
+    };
+
+    window.addEventListener("pagehide", markReload);
+    return () => window.removeEventListener("pagehide", markReload);
+  }, [scheduleId]);
 
   // CAPTCHA 검증
   const submitCaptcha = async () => {
-    if (!captchaId) {
-      setError(
-        "보안문자 식별자가 없습니다. 보안문자를 새로 발급해 주세요."
-      );
-      return;
-    }
+  if (captchaLoading) return;
 
-    if (!captchaInput.trim()) {
-      setError("보안문자를 입력해 주세요.");
-      return;
-    }
+  if (!captchaId) {
+    setCaptchaError("보안문자를 새로 발급해 주세요.");
+    return;
+  }
+  if (captchaInput.length < CAPTCHA_LENGTH) {
+    setCaptchaError(`보안문자 ${CAPTCHA_LENGTH}자리를 모두 입력해 주세요.`);
+    return;
+  }
 
-    setCaptchaLoading(true);
+  setCaptchaLoading(true);
+  setCaptchaError("");
+
+  try {
+    await verifySeatCaptcha(captchaId, captchaInput.trim());
+    setCaptchaVerified(true);
+    setCaptchaOpen(false);
     setError("");
+  } catch (err) {
+    const status = err.response?.status;
 
-    try {
-      const response = await verifySeatCaptcha(
-        captchaId,
-        captchaInput.trim()
-      );
-
-      const data = response.data;
-      const verified =
-        data.verified ??
-        data.success ??
-        data.valid ??
-        false;
-
-      if (!verified) {
-        setError(data.message || "보안문자가 일치하지 않습니다.");
-        return;
-      }
-
-      setCaptchaVerified(true);
-      setCaptchaOpen(false);
-      setError("");
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setCaptchaLoading(false);
+    if (status === 400) {
+      // 오답: 같은 이미지로 다시 입력
+      setCaptchaInput("");
+      setCaptchaError("보안문자가 일치하지 않습니다. 다시 입력해 주세요.");
+    } else if (status === 410) {
+      // 만료 또는 오답 횟수 초과: 새로 발급
+      await loadCaptcha();
+      setCaptchaError("보안문자가 만료되었거나 오답 횟수를 초과해 새로 발급했습니다.");
+    } else {
+      setCaptchaError(getErrorMessage(err));
     }
-  };
+  } finally {
+    setCaptchaLoading(false);
+  }
+};
+
+const handleCaptchaChange = (event) => {
+  const raw = event.target.value;
+
+  if (HANGUL_PATTERN.test(raw)) {
+    setCaptchaError("한글은 입력할 수 없습니다. 영문 대문자와 숫자로 입력해 주세요.");
+  } else {
+    setCaptchaError("");
+  }
+
+  setCaptchaInput(
+    raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CAPTCHA_LENGTH)
+  );
+};
 
   // 좌석 클릭은 화면상 선택만 수행한다.
   const toggleSeat = (seat) => {
@@ -331,27 +416,20 @@ export default function SeatSelect() {
         (seat) => seat.scheduleSeatId
       );
 
-      // 1) 좌석 임시 선점
       await holdSeats(scheduleSeatIds);
 
-      // 2) 결제 대기(PENDING) 예매 생성
-      const bookingResponse = await createBooking(scheduleSeatIds);
-      const booking = bookingResponse.data;
-
-      // 3) 예매 확인 화면으로 이동 (여기서 '결제하기'로 /payments/:bookingId 이동)
-      navigate("/booking/confirm", {
-        state: {
-          scheduleId,
-          booking,
-          selectedSeats,
-        },
-      });
-      return;
+      navigate("/booking/confirm", { state: { scheduleId } });
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (err.response?.status === 403) {
+        // 세션 만료: 선택한 좌석은 유지하고 보안문자만 다시 요구
+        setCaptchaVerified(false);
+        setCaptchaOpen(true);
+        loadCaptcha();
+        setCaptchaError("보안문자 인증이 만료되었습니다. 다시 입력해 주세요.");
+      } else {
+        setError(getErrorMessage(err));
+      }
       await loadSeats();
-    } finally {
-      setHolding(false);
     }
   };
 
@@ -373,188 +451,275 @@ export default function SeatSelect() {
     );
   }, [gradeColorMap]);
 
-  // 층별·구역별 좌석을 실제 좌표상 떨어진 영역으로 분리해 외곽선을 계산한다.
-const sectionFrames = useMemo(() => {
-  const SEAT_WIDTH = 12;
-  const SEAT_HEIGHT = 14;
-  const PADDING = 10;
+  // DB 좌표만으로 층/구역 덩어리, 라벨, 구분선, 스테이지 위치, 맵 크기를 계산
+const seatMap = useMemo(() => {
+  if (positionedSeats.length === 0) return null;
 
-  // 같은 층·구역의 좌석을 먼저 모은다.
+  const items = positionedSeats.map((seat) => {
+    const left = Number(seat.posX ?? 0);
+    const top = Number(seat.posY ?? 0);
+    const floor =
+      seat.floor == null || String(seat.floor).trim() === ""
+        ? null
+        : seat.floor;
+    const section = String(seat.section ?? "").trim();
+
+    return {
+      key: `${floor ?? ""}|${section}`,
+      floor,
+      section,
+      left,
+      top,
+      right: left + SEAT_WIDTH,
+      bottom: top + SEAT_HEIGHT,
+    };
+  });
+
+  // 1) 같은 floor+section 안에서 가까운 좌석끼리 하나의 덩어리로 묶기
+  const parent = items.map((_, index) => index);
+  const find = (index) => {
+    while (parent[index] !== index) {
+      parent[index] = parent[parent[index]];
+      index = parent[index];
+    }
+    return index;
+  };
+
+  for (let i = 0; i < items.length; i += 1) {
+    for (let j = i + 1; j < items.length; j += 1) {
+      const a = items[i];
+      const b = items[j];
+      if (a.key !== b.key) continue;
+
+      const dx = Math.max(0, a.left - b.right, b.left - a.right);
+      const dy = Math.max(0, a.top - b.bottom, b.top - a.bottom);
+
+      if (dx <= CLUSTER_GAP && dy <= CLUSTER_GAP) {
+        parent[find(i)] = find(j);
+      }
+    }
+  }
+
   const groups = new Map();
-
-  positionedSeats.forEach((seat) => {
-    const floor = seat.floor ?? "미지정";
-    const section = String(seat.section ?? "기타").trim() || "기타";
-    const key = `${floor}::${section}`;
-
-    if (!groups.has(key)) {
-      groups.set(key, {
-        floor,
-        section,
-        seats: [],
-      });
-    }
-
-    groups.get(key).seats.push(seat);
+  items.forEach((item, index) => {
+    const root = find(index);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(item);
   });
 
-  const frames = [];
+  const clusters = [...groups.values()].map((members) => ({
+    key: members[0].key,
+    floor: members[0].floor,
+    section: members[0].section,
+    left: members.reduce((v, m) => Math.min(v, m.left), Infinity),
+    top: members.reduce((v, m) => Math.min(v, m.top), Infinity),
+    right: members.reduce((v, m) => Math.max(v, m.right), -Infinity),
+    bottom: members.reduce((v, m) => Math.max(v, m.bottom), -Infinity),
+  }));
 
-  groups.forEach((group, groupKey) => {
-    const seats = [...group.seats].sort((a, b) => {
-      const yDiff = Number(a.posY ?? 0) - Number(b.posY ?? 0);
+  const allLeft = Math.min(...clusters.map((c) => c.left));
+  const allRight = Math.max(...clusters.map((c) => c.right));
+  const allTop = Math.min(...clusters.map((c) => c.top));
+  const centerX = (allLeft + allRight) / 2;
 
-      if (yDiff !== 0) return yDiff;
+  const baseFloor = Math.min(...clusters.map((c) => getFloorNumber(c.floor)));
+  const isBaseFloor = (cluster) => getFloorNumber(cluster.floor) === baseFloor;
 
-      return Number(a.posX ?? 0) - Number(b.posX ?? 0);
+  // 2) 층별 구역 개수 (구역이 하나뿐이면 구역명 숨김)
+  const sectionsByFloor = new Map();
+  clusters.forEach((cluster) => {
+    const floorKey = String(cluster.floor ?? "");
+    if (!sectionsByFloor.has(floorKey)) sectionsByFloor.set(floorKey, new Set());
+    if (cluster.section) sectionsByFloor.get(floorKey).add(cluster.section);
+  });
+
+  // 3) 라벨
+  const labels = [];
+
+  // 3-1) 가장 낮은 층: 구역이 둘 이상일 때 구역명만, 덩어리 아래 중앙
+  clusters.forEach((cluster, index) => {
+    if (!isBaseFloor(cluster)) return;
+    const multiSection =
+      (sectionsByFloor.get(String(cluster.floor ?? ""))?.size ?? 0) > 1;
+    if (!multiSection || !cluster.section) return;
+
+    labels.push({
+      key: `section-${index}`,
+      text: cluster.section,
+      left: (cluster.left + cluster.right) / 2,
+      top: cluster.bottom + LABEL_OFFSET,
     });
+  });
 
-    // 좌석 좌표상 서로 가까운 좌석끼리만 같은 영역으로 묶는다.
-    const components = [];
+  // 3-2) 나머지 층: 층마다 한 개, 전체 좌석 범위의 가로 중앙 / 그 층 맨 아래 줄 높이
+  const floorGroups = new Map();
+  clusters.forEach((cluster) => {
+    if (isBaseFloor(cluster) || cluster.floor == null) return;
+    const floorKey = String(cluster.floor);
+    if (!floorGroups.has(floorKey)) floorGroups.set(floorKey, []);
+    floorGroups.get(floorKey).push(cluster);
+  });
 
-    seats.forEach((seat) => {
-      const x = Number(seat.posX ?? 0);
-      const y = Number(seat.posY ?? 0);
+  floorGroups.forEach((group, floorKey) => {
+    const floorBottom = Math.max(...group.map((c) => c.bottom));
+    const bottomRow = group.filter((c) => c.bottom >= floorBottom - SEAT_HEIGHT);
+    const rowTop = Math.min(...bottomRow.map((c) => c.top));
 
-      const seatBounds = {
-        left: x,
-        right: x + SEAT_WIDTH,
-        top: y,
-        bottom: y + SEAT_HEIGHT,
-        seats: [seat],
-      };
+    labels.push({
+      key: `floor-${floorKey}`,
+      text: formatFloor(group[0].floor),
+      left: centerX,
+      top: (rowTop + floorBottom) / 2 - LABEL_HEIGHT / 2,
+    });
+  });
 
-      // 기존 영역과 좌석 사이의 가로·세로 간격을 확인한다.
-      const matchingIndexes = [];
+  // 4) 구분선
+  const dividers = [];
+  const horizontals = new Map();
 
-      components.forEach((component, index) => {
-        const horizontalGap = Math.max(
-          0,
-          component.left - seatBounds.right,
-          seatBounds.left - component.right
+  for (let i = 0; i < clusters.length; i += 1) {
+    for (let j = i + 1; j < clusters.length; j += 1) {
+      const a = clusters[i];
+      const b = clusters[j];
+      if (a.key === b.key) continue;
+
+      const overlapTop = Math.max(a.top, b.top);
+      const overlapBottom = Math.min(a.bottom, b.bottom);
+      const overlapLeft = Math.max(a.left, b.left);
+      const overlapRight = Math.min(a.right, b.right);
+
+      // 좌우로 이웃 → 세로선
+      const leftCluster =
+        a.right <= b.left ? a : b.right <= a.left ? b : null;
+      if (leftCluster && overlapBottom > overlapTop) {
+        const rightCluster = leftCluster === a ? b : a;
+        const gapLeft = leftCluster.right;
+        const gapRight = rightCluster.left;
+
+        const blocked = clusters.some(
+          (c) =>
+            c !== a &&
+            c !== b &&
+            c.right > gapLeft &&
+            c.left < gapRight &&
+            c.bottom > overlapTop &&
+            c.top < overlapBottom
         );
 
-        const verticalGap = Math.max(
-          0,
-          component.top - seatBounds.bottom,
-          seatBounds.top - component.bottom
-        );
+        if (!blocked) {
+          // 이웃한 두 덩어리 중 층 번호가 낮은 쪽(안쪽 층)이 기준 층이 아닐 때만,
+          // 그 층 좌석 전체(하단 줄 포함)의 맨 아래까지 선을 확장
+          const innerCluster =
+            getFloorNumber(a.floor) <= getFloorNumber(b.floor) ? a : b;
 
-        // 인접 좌석의 간격은 좁고, 떨어진 좌석 묶음은 분리한다.
-        if (horizontalGap <= 10 && verticalGap <= 24) {
-          matchingIndexes.push(index);
+          let extendedBottom = Math.max(a.bottom, b.bottom);
+          if (!isBaseFloor(innerCluster)) {
+            extendedBottom = clusters
+              .filter(
+                (c) => String(c.floor ?? "") === String(innerCluster.floor ?? "")
+              )
+              .reduce((v, c) => Math.max(v, c.bottom), extendedBottom);
+          }
+
+          const top = Math.min(a.top, b.top);
+          dividers.push({
+            key: `v-${i}-${j}`,
+            type: "vertical",
+            left: (gapLeft + gapRight) / 2,
+            top,
+            height: extendedBottom - top,
+          });
         }
-      });
-
-      if (matchingIndexes.length === 0) {
-        components.push(seatBounds);
-        return;
+        continue;
       }
 
-      const firstIndex = matchingIndexes[0];
-      const target = components[firstIndex];
+      // 상하로 이웃 → 가로선
+      const topCluster =
+        a.bottom <= b.top ? a : b.bottom <= a.top ? b : null;
+      if (topCluster && overlapRight > overlapLeft) {
+        const bottomCluster = topCluster === a ? b : a;
+        const gapTop = topCluster.bottom;
+        const gapBottom = bottomCluster.top;
 
-      target.left = Math.min(target.left, seatBounds.left);
-      target.right = Math.max(target.right, seatBounds.right);
-      target.top = Math.min(target.top, seatBounds.top);
-      target.bottom = Math.max(target.bottom, seatBounds.bottom);
-      target.seats.push(seat);
+        const blocked = clusters.some(
+          (c) =>
+            c !== a &&
+            c !== b &&
+            c.bottom > gapTop &&
+            c.top < gapBottom &&
+            c.right > overlapLeft &&
+            c.left < overlapRight
+        );
 
-      // 좌석이 여러 기존 영역에 인접하면 해당 영역들을 하나로 합친다.
-      for (
-        let i = matchingIndexes.length - 1;
-        i >= 1;
-        i -= 1
-      ) {
-        const index = matchingIndexes[i];
-        const other = components[index];
+        if (!blocked) {
+          // 윗층 좌석 전체(양측 열 포함)의 좌우 범위까지 선을 확장
+          const upperFloorClusters = clusters.filter(
+            (c) => String(c.floor ?? "") === String(topCluster.floor ?? "")
+          );
+          const left = Math.min(
+            a.left,
+            b.left,
+            ...upperFloorClusters.map((c) => c.left)
+          );
+          const right = Math.max(
+            a.right,
+            b.right,
+            ...upperFloorClusters.map((c) => c.right)
+          );
+          const y = (gapTop + gapBottom) / 2;
+          const yKey = Math.round(y);
 
-        target.left = Math.min(target.left, other.left);
-        target.right = Math.max(target.right, other.right);
-        target.top = Math.min(target.top, other.top);
-        target.bottom = Math.max(target.bottom, other.bottom);
-        target.seats.push(...other.seats);
-
-        components.splice(index, 1);
+          // 같은 높이의 선은 하나로 합쳐 끊기지 않게
+          const prev = horizontals.get(yKey);
+          if (prev) {
+            prev.left = Math.min(prev.left, left);
+            prev.right = Math.max(prev.right, right);
+          } else {
+            horizontals.set(yKey, { key: `h-${yKey}`, top: y, left, right });
+          }
+        }
       }
-    });
-
-    components.forEach((component, index) => {
-      frames.push({
-        key: `${groupKey}::${index}`,
-        floor: group.floor,
-        section: group.section,
-        left: component.left - PADDING,
-        top: component.top - PADDING,
-        width:
-          component.right -
-          component.left +
-          PADDING * 2,
-        height:
-          component.bottom -
-          component.top +
-          PADDING * 2,
-      });
-    });
-  });
-
-  return frames.sort((a, b) => {
-    const floorDiff = Number(a.floor) - Number(b.floor);
-
-    if (Number.isFinite(floorDiff) && floorDiff !== 0) {
-      return floorDiff;
     }
+  }
 
-    return a.section.localeCompare(b.section, "ko", {
-      numeric: true,
+  horizontals.forEach((line) => {
+    dividers.push({
+      key: line.key,
+      type: "horizontal",
+      left: line.left,
+      top: line.top,
+      width: line.right - line.left,
     });
   });
+
+  // 5) 스테이지: 전체 좌석 중 가장 위 좌표 기준 STAGE_GAP 위
+  const baseClusters = clusters.filter(isBaseFloor);
+  const baseLeft = Math.min(...baseClusters.map((c) => c.left));
+  const baseRight = Math.max(...baseClusters.map((c) => c.right));
+
+  const stage = {
+    left: (baseLeft + baseRight) / 2,
+    width: baseRight - baseLeft,
+    top: allTop - STAGE_GAP - STAGE_HEIGHT,
+  };
+
+  // 6) 전체 범위로 맵 크기와 이동량 계산
+  const minX = Math.min(allLeft, stage.left - stage.width / 2);
+  const maxX = Math.max(allRight, stage.left + stage.width / 2);
+  const minY = Math.min(stage.top, allTop);
+  const maxY =
+    Math.max(...clusters.map((c) => c.bottom)) + LABEL_OFFSET + LABEL_HEIGHT;
+
+  return {
+    labels,
+    dividers,
+    stage,
+    offsetX: MAP_PADDING_X - minX,
+    offsetY: -minY,
+    width: maxX - minX + MAP_PADDING_X * 2,
+    height: maxY - minY + MAP_PADDING_BOTTOM,
+  };
 }, [positionedSeats]);
-
-  // 실제 floor 값이 제공되는 경우에만 층별 구분선을 계산한다.
-  const floorDividers = useMemo(() => {
-    const seatsWithFloor = positionedSeats.filter(
-      (seat) =>
-        seat.floor != null &&
-        String(seat.floor).trim() !== ""
-    );
-
-    if (seatsWithFloor.length === 0) return [];
-
-    const floorBounds = new Map();
-
-    seatsWithFloor.forEach((seat) => {
-      const floor = String(seat.floor).trim();
-      const y = Number(seat.posY ?? 0);
-
-      if (!floorBounds.has(floor)) {
-        floorBounds.set(floor, { minY: y, maxY: y });
-      } else {
-        const bounds = floorBounds.get(floor);
-        bounds.minY = Math.min(bounds.minY, y);
-        bounds.maxY = Math.max(bounds.maxY, y);
-      }
-    });
-
-    const floors = [...floorBounds.entries()].sort(
-      ([a], [b]) =>
-        Number(a) - Number(b)
-    );
-
-    const dividers = [];
-
-    for (let index = 0; index < floors.length - 1; index += 1) {
-      const current = floors[index][1];
-      const next = floors[index + 1][1];
-
-      dividers.push({
-        key: `${floors[index][0]}-${floors[index + 1][0]}`,
-        top: (current.maxY + next.minY) / 2,
-      });
-    }
-
-    return dividers;
-  }, [positionedSeats]);
 
   return (
     <div className="to-seat-page">
@@ -586,45 +751,71 @@ const sectionFrames = useMemo(() => {
 
       <div className="to-seat__layout">
         <main className="to-seat__panel">
-          <div className="to-seat__stage">STAGE</div>
+          {(loading || seats.length === 0) && (
+            <div className="to-seat__stage">STAGE</div>
+          )}
 
           {loading ? (
             <p>좌석 정보를 불러오는 중입니다...</p>
           ) : seats.length === 0 ? (
             <p>조회된 좌석이 없습니다.</p>
           ) : (
-            <div className="to-seat__map">
-              {sectionFrames.map((frame) => (
+            <div
+              className="to-seat__map"
+              style={{
+                width: `${seatMap.width}px`,
+                minWidth: `${seatMap.width}px`,
+                height: `${seatMap.height}px`,
+              }}
+            >
+              <div
+                className="to-seat__stage to-seat__stage--map"
+                style={{
+                  left: `${seatMap.stage.left + seatMap.offsetX}px`,
+                  top: `${seatMap.stage.top + seatMap.offsetY}px`,
+                  width: `${seatMap.stage.width}px`,
+                }}
+              >
+                STAGE
+              </div>
+
+              {seatMap.dividers.map((line) => (
                 <div
-                  key={frame.key}
-                  className="to-seat__section-frame"
+                  key={line.key}
+                  className={
+                    line.type === "vertical"
+                      ? "to-seat__section-divider"
+                      : "to-seat__floor-divider"
+                  }
+                  style={
+                    line.type === "vertical"
+                      ? {
+                          left: `${line.left + seatMap.offsetX}px`,
+                          top: `${line.top + seatMap.offsetY}px`,
+                          height: `${line.height}px`,
+                        }
+                      : {
+                          left: `${line.left + seatMap.offsetX}px`,
+                          top: `${line.top + seatMap.offsetY}px`,
+                          width: `${line.width}px`,
+                        }
+                  }
+                  aria-hidden="true"
+                />
+              ))}
+
+              {seatMap.labels.map((label) => (
+                <span
+                  key={label.key}
+                  className="to-seat__section-label"
                   style={{
-                    left: `${frame.left}px`,
-                    top: `${frame.top}px`,
-                    width: `${frame.width}px`,
-                    height: `${frame.height}px`,
+                    left: `${label.left + seatMap.offsetX}px`,
+                    top: `${label.top + seatMap.offsetY}px`,
                   }}
                   aria-hidden="true"
                 >
-                  <span className="to-seat__section-label">
-                    {frame.section}구역
-                  </span>
-
-                  {frame.floor != null && (
-                    <span className="to-seat__section-floor">
-                      {frame.floor}층
-                    </span>
-                  )}
-                </div>
-              ))}
-
-              {floorDividers.map((divider) => (
-                <div
-                  key={divider.key}
-                  className="to-seat__floor-divider"
-                  style={{ top: `${divider.top}px` }}
-                  aria-hidden="true"
-                />
+                  {label.text}
+                </span>
               ))}
 
               {positionedSeats.map((seat) => {
@@ -647,8 +838,8 @@ const sectionFrames = useMemo(() => {
                     )}
                     style={{
                       position: "absolute",
-                      left: `${Number(seat.posX ?? 0)}px`,
-                      top: `${Number(seat.posY ?? 0)}px`,
+                      left: `${Number(seat.posX ?? 0) + seatMap.offsetX}px`,
+                      top: `${Number(seat.posY ?? 0) + seatMap.offsetY}px`,
                       "--seat-grade-color": wheelchair
                         ? WHEELCHAIR_COLOR
                         : gradeColorMap.get(
@@ -849,35 +1040,42 @@ const sectionFrames = useMemo(() => {
               <p>보안문자 이미지를 불러오지 못했습니다.</p>
             )}
 
-            <input
-              className="to-seat__captcha-input"
-              type="text"
-              value={captchaInput}
-              onChange={(event) =>
-                setCaptchaInput(event.target.value.toUpperCase())
-              }
-              placeholder="보안문자 입력"
-              autoComplete="off"
-              disabled={captchaLoading}
-            />
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                submitCaptcha();
+              }}
+            >
+              <input
+                className="to-seat__captcha-input"
+                type="text"
+                value={captchaInput}
+                onChange={handleCaptchaChange}
+                placeholder={`보안문자 ${CAPTCHA_LENGTH}자리 입력`}
+                autoComplete="off"
+                autoCapitalize="characters"
+                inputMode="latin"
+                lang="en"
+                maxLength={CAPTCHA_LENGTH * 2}
+                readOnly={captchaLoading}
+                autoFocus
+              />
 
-            <div className="to-seat__captcha-actions">
-              <button
-                type="button"
-                onClick={loadCaptcha}
-                disabled={captchaLoading}
-              >
-                새로고침
-              </button>
+              {captchaError && (
+                <p className="to-seat__captcha-error" role="alert">
+                  {captchaError}
+                </p>
+              )}
 
-              <button
-                type="button"
-                onClick={submitCaptcha}
-                disabled={captchaLoading}
-              >
-                {captchaLoading ? "확인 중..." : "인증하기"}
-              </button>
-            </div>
+              <div className="to-seat__captcha-actions">
+                <button type="button" onClick={loadCaptcha} disabled={captchaLoading}>
+                  새로고침
+                </button>
+                <button type="submit" disabled={captchaLoading}>
+                  {captchaLoading ? "확인 중..." : "인증하기"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

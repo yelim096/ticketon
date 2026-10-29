@@ -2,6 +2,7 @@ package kr.co.ticketon.booking.cancel;
 
 import kr.co.ticketon.booking.dto.BookingResponse;
 import kr.co.ticketon.booking.dto.CancelBookingRequest;
+import kr.co.ticketon.booking.dto.CancelPendingRequest;
 import kr.co.ticketon.global.security.MemberPrincipal;
 
 import org.springframework.http.HttpStatus;
@@ -44,5 +45,16 @@ public class BookingCancelController {
                 );
 
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/pending/cancel")
+    public ResponseEntity<Void> cancelPending(
+            @RequestBody CancelPendingRequest request,
+            @AuthenticationPrincipal MemberPrincipal principal) {
+        if (principal == null || principal.getMemberId() == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        bookingCancelService.cancelMyPendingBySeats(request.scheduleSeatIds(), principal.getMemberId());
+        return ResponseEntity.noContent().build();
     }
 }

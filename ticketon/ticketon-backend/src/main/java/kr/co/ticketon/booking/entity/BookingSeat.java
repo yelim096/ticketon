@@ -2,18 +2,10 @@ package kr.co.ticketon.booking.entity;
 
 import java.math.BigDecimal;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
-import jakarta.persistence.Index;
+import jakarta.persistence.*;
 
 import kr.co.ticketon.seat.entity.ScheduleSeat;
+import kr.co.ticketon.seat.pricing.TicketType;
 
 @Entity
 @Table(
@@ -54,6 +46,11 @@ public class BookingSeat {
     @Column(name = "seat_price", nullable = false, precision = 12, scale = 0)
     private BigDecimal seatPrice;
 
+    // 예매 당시 좌석 권종
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ticket_type", length = 20)
+    private TicketType ticketType;
+
     protected BookingSeat() {
         // JPA 기본 생성자
     }
@@ -62,12 +59,14 @@ public class BookingSeat {
             Booking booking,
             ScheduleSeat scheduleSeat,
             String seatGrade,
-            BigDecimal seatPrice
+            BigDecimal seatPrice,
+            TicketType ticketType
     ) {
         this.booking = booking;
         this.scheduleSeat = scheduleSeat;
         this.seatGrade = seatGrade;
-        this.seatPrice = seatPrice;
+        this.seatPrice = seatPrice;   // 권종 할인이 적용된 좌석 1개 가격
+        this.ticketType = ticketType;
     }
 
     public Long getBookingSeatId() {
@@ -89,4 +88,6 @@ public class BookingSeat {
     public BigDecimal getSeatPrice() {
         return seatPrice;
     }
+
+    public TicketType getTicketType() { return ticketType; }
 }

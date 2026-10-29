@@ -1,8 +1,7 @@
 import { api } from '../api/api';
 
-// 내 예매 목록 조회
-export const getBookings = () => api.get('/bookings');
+// 권종 확정 후 결제 대기 예매 생성 (items: [{ scheduleSeatId, ticketType }])
+export const createBooking = (items) => api.post('/bookings', { items });
 
-// 임시 선점한 좌석으로 결제 대기(PENDING) 예매 생성
-export const createBooking = (scheduleSeatIds) =>
-  api.post('/bookings', { scheduleSeatIds });
+export const cancelPendingBySeats = (scheduleSeatIds) =>
+  api.post('/bookings/pending/cancel', { scheduleSeatIds });

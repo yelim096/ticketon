@@ -8,6 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(
         name = "venue_seat",
@@ -59,12 +61,15 @@ public class VenueSeat {
     private boolean wheelchair = false;
 
     // 좌석 배치도상의 X 좌표
-    @Column(name = "pos_x")
-    private Integer posX;
+    @Column(name = "pos_x", precision = 7, scale = 2)
+    private BigDecimal posX;
 
     // 좌석 배치도상의 Y 좌표
-    @Column(name = "pos_y")
-    private Integer posY;
+    @Column(name = "pos_y", precision = 7, scale = 2)
+    private BigDecimal posY;
+
+    @Column(name = "rotation", nullable = false, precision = 5, scale = 2)
+    private BigDecimal rotation = BigDecimal.ZERO;
 
     // 좌석 사용 여부
     @Column(name = "is_active", nullable = false)
@@ -82,8 +87,8 @@ public class VenueSeat {
             String seatNumber,
             String seatGrade,
             boolean wheelchair,
-            Integer posX,
-            Integer posY
+            BigDecimal posX,
+            BigDecimal posY
     ) {
         this.venueId = venueId;
         this.floor = floor;
@@ -125,12 +130,18 @@ public class VenueSeat {
 
     public boolean isWheelchair() { return wheelchair; }
 
-    public Integer getPosX() {
+    public BigDecimal getPosX() {
         return posX;
     }
 
-    public Integer getPosY() {
+    public BigDecimal getPosY() {
         return posY;
+    }
+
+    public BigDecimal getRotation() { return rotation; }
+
+    public void changeRotation(BigDecimal rotation) {
+        this.rotation = rotation == null ? BigDecimal.ZERO : rotation;
     }
 
     public boolean isActive() {

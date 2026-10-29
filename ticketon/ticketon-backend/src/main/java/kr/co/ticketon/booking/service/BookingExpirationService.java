@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +15,9 @@ import kr.co.ticketon.booking.entity.BookingStatus;
 import kr.co.ticketon.booking.repository.BookingRepository;
 import kr.co.ticketon.booking.repository.BookingSeatRepository;
 import kr.co.ticketon.seat.entity.ScheduleSeat;
+import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
 import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
+import kr.co.ticketon.payment.service.PaymentService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,23 +31,20 @@ public class BookingExpirationService {
     private final BookingSeatRepository bookingSeatRepository;
     private final ScheduleSeatRepository scheduleSeatRepository;
 
+    private static final int HOLD_CLEANUP_BATCH = 200;
+    private final PaymentService paymentService;   // @RequiredArgsConstructor 가 주입
     /**
      * 30초마다 결제 기한이 지난 예매를 만료 처리한다.
      */
     @Scheduled(fixedDelay = 30_000)
     @Transactional
     public void expirePendingBookings() {
+
         LocalDateTime now = LocalDateTime.now();
 
+        // 1) 결제 기한이 지난 PENDING 예매 먼저 처리
         List<Booking> expiredBookings =
-                bookingRepository.findExpiredBookingsWithLock(
-                        BookingStatus.PENDING,
-                        now
-                );
-
-        if (expiredBookings.isEmpty()) {
-            return;
-        }
+                bookingRepository.findExpiredBookingsWithLock(BookingStatus.PENDING, now);
 
         int expiredCount = 0;
 
@@ -86,12 +86,23 @@ public class BookingExpirationService {
                 }
             }
 
+            paymentService.cancelBeforePay(booking.getBookingId());   // booking.expire() 바로 앞에 추가
             booking.expire();
             expiredCount++;
         }
 
         if (expiredCount > 0) {
             log.info("결제 기한 만료 예매 {}건 처리 완료", expiredCount);
+        }
+
+        // 2) 예매 없이 선점만 남은 만료 좌석 해제
+        List<ScheduleSeat> expiredHolds = scheduleSeatRepository.findExpiredHoldsWithLock(
+                ScheduleSeatStatus.HELD, now, Limit.of(HOLD_CLEANUP_BATCH));
+        for (ScheduleSeat seat : expiredHolds) {
+            seat.releaseHold();
+        }
+        if (!expiredHolds.isEmpty()) {
+            log.info("만료된 임시 선점 좌석 {}건 해제", expiredHolds.size());
         }
     }
 }

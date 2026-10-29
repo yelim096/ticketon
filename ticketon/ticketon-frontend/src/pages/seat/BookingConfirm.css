@@ -1,0 +1,329 @@
+.to-booking-page {
+  --booking-primary: var(--to-primary, #fb0929);
+  --booking-error: var(--to-error, #c00);
+
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+  color: #202124;
+}
+
+.to-booking-page *,
+.to-booking-page *::before,
+.to-booking-page *::after {
+  box-sizing: border-box;
+}
+
+/* 단계 표시: 결제 페이지와 동일 */
+.to-booking__steps {
+  display: flex;
+  justify-content: flex-end;
+  gap: 22px;
+  padding: 0 0 22px;
+  margin-bottom: 30px;
+  border-bottom: 1px solid #dedede;
+  color: #777;
+  font-size: 13px;
+}
+
+.to-booking__steps span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.to-booking__steps b {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid #ccc;
+  border-radius: 50%;
+  font-weight: 500;
+}
+
+.to-booking__steps .is-active {
+  color: #181818;
+  font-weight: 700;
+}
+
+.to-booking__steps .is-active b {
+  color: #fff;
+  border-color: var(--booking-primary);
+  background: var(--booking-primary);
+}
+
+/* 2단 레이아웃 */
+.to-booking__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
+
+.to-booking__main h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+.to-booking__hint {
+  margin: 0 0 20px;
+  color: #777;
+  font-size: 13px;
+}
+
+.to-booking__error {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid #f3c4ca;
+  border-radius: 8px;
+  background: #fff3f4;
+  color: #c5223b;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* 등급별 패널 */
+.to-booking__panel {
+  padding: 22px 24px;
+  margin-bottom: 18px;
+  border: 1px solid #d8d8d8;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.to-booking__panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  font-size: 17px;
+}
+
+.to-booking__panel h2 span {
+  color: #c5223b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.to-booking__panel h2 span.is-done {
+  color: #237b4b;
+}
+
+.to-booking__seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  color: #777;
+  font-size: 13px;
+}
+
+.to-booking__options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.to-booking__options li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #f0f0f0;
+}
+
+.to-booking__option-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.to-booking__option-name small {
+  color: #888;
+  font-size: 12px;
+}
+
+.to-booking__counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.to-booking__counter button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #ccc;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.to-booking__counter button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.to-booking__counter b {
+  min-width: 18px;
+  text-align: center;
+}
+
+/* 우측 요약 사이드 */
+.to-booking__aside {
+  position: sticky;
+  top: 20px;
+  padding: 24px;
+  border: 1px solid #d8d8d8;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.to-booking__summary-lines {
+  padding: 0 0 14px;
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.to-booking__summary-lines p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 7px 0;
+  color: #777;
+  font-size: 13px;
+}
+
+.to-booking__summary-lines strong {
+  color: #333;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.to-booking__empty {
+  color: #999;
+}
+
+.to-booking__final {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 17px 0;
+  border-top: 2px solid #242424;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.to-booking__final strong {
+  font-size: 22px;
+}
+
+.to-booking__timer {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f4f4f4;
+  font-size: 12px;
+}
+
+.to-booking__timer.is-urgent {
+  color: var(--booking-error);
+}
+
+.to-booking__button {
+  width: 100%;
+  min-height: 56px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.to-booking__button:focus-visible {
+  outline: 3px solid #252525;
+  outline-offset: 3px;
+}
+
+.to-booking__button--primary {
+  color: #fff;
+  background: var(--booking-primary);
+}
+
+.to-booking__button--secondary {
+  margin-top: 14px;
+  border: 1px solid #ccc;
+  color: #454a52;
+  background: #fff;
+}
+
+.to-booking__button:disabled {
+  color: #fff;
+  background: #bbb;
+  cursor: not-allowed;
+}
+
+.to-booking__back {
+  width: 100%;
+  padding: 14px 0 0;
+  border: 0;
+  color: #777;
+  background: none;
+  cursor: pointer;
+}
+
+.to-booking__back:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* 반응형 */
+@media (max-width: 900px) {
+  .to-booking__layout {
+    grid-template-columns: minmax(0, 1fr) 290px;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 680px) {
+  .to-booking-page {
+    padding: 18px 16px 40px;
+  }
+
+  .to-booking__steps {
+    justify-content: flex-start;
+    gap: 9px;
+    overflow-x: auto;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  .to-booking__steps b {
+    width: 25px;
+    height: 25px;
+  }
+
+  .to-booking__layout {
+    grid-template-columns: 1fr;
+  }
+
+  .to-booking__aside {
+    position: static;
+    grid-row: 1;
+  }
+
+  .to-booking__panel {
+    padding: 18px;
+  }
+}

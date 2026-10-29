@@ -4,8 +4,10 @@ import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.ArrayList;
 
 import kr.co.ticketon.seat.dto.MySeatHoldResponseDto;
+import kr.co.ticketon.seat.port.PendingBookingChecker;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +16,9 @@ import org.springframework.web.server.ResponseStatusException;
 import kr.co.ticketon.seat.entity.ScheduleSeat;
 import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
 import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
+import kr.co.ticketon.seat.port.PendingBookingChecker;
+import kr.co.ticketon.seat.pricing.SeatPricing;
+import kr.co.ticketon.seat.pricing.TicketType;
 
 @Service
 public class SeatHoldService {
@@ -22,11 +27,14 @@ public class SeatHoldService {
     private static final long HOLD_MINUTES = 30;
 
     private final ScheduleSeatRepository scheduleSeatRepository;
+    private final PendingBookingChecker pendingBookingChecker;
 
     public SeatHoldService(
-            ScheduleSeatRepository scheduleSeatRepository
+            ScheduleSeatRepository scheduleSeatRepository,
+            PendingBookingChecker pendingBookingChecker
     ) {
         this.scheduleSeatRepository = scheduleSeatRepository;
+        this.pendingBookingChecker = pendingBookingChecker;
     }
 
     /**
@@ -144,6 +152,13 @@ public class SeatHoldService {
             }
         }
 
+        if (pendingBookingChecker.hasPendingBooking(scheduleSeatIds)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "결제 대기 중인 예매의 좌석은 해제할 수 없습니다. 마이페이지에서 예매를 취소하거나 결제 시간 만료까지 기다려주세요."
+            );
+        }
+
         for (ScheduleSeat seat : seats) {
             seat.releaseHold();
         }
@@ -238,17 +253,26 @@ public class SeatHoldService {
                         );
 
         return seats.stream()
-                .map(seat -> new MySeatHoldResponseDto(
-                        seat.getScheduleSeatId(),
-                        seat.getVenueSeat().getVenueSeatId(),
-                        seat.getSeatGrade(),
-                        seat.getPrice(),
-                        seat.getHoldExpiresAt(),
-                        java.time.Duration.between(
-                                now,
-                                seat.getHoldExpiresAt()
-                        ).toSeconds()
-                ))
+                .map(seat -> {
+                    List<MySeatHoldResponseDto.TicketOption> options = SeatPricing.allowedTypes(seat).stream()
+                            .map(t -> new MySeatHoldResponseDto.TicketOption(
+                                    t, t.getLabel(), SeatPricing.price(seat, t)))
+                            .toList();
+                    return new MySeatHoldResponseDto(
+                            seat.getScheduleSeatId(),
+                            seat.getSchedule().getScheduleId(),
+                            seat.getVenueSeat().getVenueSeatId(),
+                            seat.getVenueSeat().getFloor(),
+                            seat.getVenueSeat().getSection(),
+                            seat.getVenueSeat().getRowLabel(),
+                            seat.getVenueSeat().getSeatNumber(),
+                            seat.getSeatGrade(),
+                            seat.getVenueSeat().isWheelchair(),
+                            SeatPricing.displayPrice(seat),
+                            options,
+                            seat.getHoldExpiresAt(),
+                            java.time.Duration.between(now, seat.getHoldExpiresAt()).toSeconds());
+                })
                 .toList();
     }
 }

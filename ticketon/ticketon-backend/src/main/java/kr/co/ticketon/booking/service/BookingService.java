@@ -2,17 +2,16 @@ package kr.co.ticketon.booking.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 import kr.co.ticketon.booking.dto.BookingDetailResponse;
 import kr.co.ticketon.booking.dto.BookingResponse;
 import kr.co.ticketon.booking.dto.BookingSeatResponse;
+import kr.co.ticketon.booking.dto.CreateBookingRequest;
 import kr.co.ticketon.booking.entity.BookingStatus;
+import kr.co.ticketon.seat.pricing.SeatPricing;
+import kr.co.ticketon.seat.pricing.TicketType;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,132 +57,116 @@ public class BookingService {
      */
     @Transactional
     public Booking createPendingBooking(
-            List<Long> scheduleSeatIds,
+            List<CreateBookingRequest.Item> items,
             Long memberId
     ) {
+        List<Long> scheduleSeatIds = items == null ? null
+                : items.stream().map(CreateBookingRequest.Item::scheduleSeatId).toList();
         validateRequest(scheduleSeatIds, memberId);
 
         LocalDateTime now = LocalDateTime.now();
 
-        // 중복 좌석 ID 검사
         Set<Long> uniqueIds = new HashSet<>(scheduleSeatIds);
-
         if (uniqueIds.size() != scheduleSeatIds.size()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "동일한 좌석을 중복으로 선택할 수 없습니다."
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "동일한 좌석을 중복으로 선택할 수 없습니다.");
         }
 
-        // 요청한 좌석을 비관적 락으로 조회
-        List<ScheduleSeat> seats =
-                scheduleSeatRepository.findAllByIdsWithLock(scheduleSeatIds);
-
+        List<ScheduleSeat> seats = scheduleSeatRepository.findAllByIdsWithLock(scheduleSeatIds);
         if (seats.size() != scheduleSeatIds.size()) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "요청한 좌석 중 존재하지 않는 좌석이 있습니다."
-            );
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "요청한 좌석 중 존재하지 않는 좌석이 있습니다.");
         }
 
-        // 모든 좌석을 먼저 검증한다.
-        // 하나라도 실패하면 예매를 생성하지 않는다.
         for (ScheduleSeat seat : seats) {
             validateSeatHold(seat, memberId, now);
         }
 
-        // 모든 좌석이 동일한 공연 회차에 속하는지 확인한다.
         Long scheduleId = seats.get(0).getSchedule().getScheduleId();
-
         for (ScheduleSeat seat : seats) {
-            Long seatScheduleId = seat.getSchedule().getScheduleId();
-
-            if (!scheduleId.equals(seatScheduleId)) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "서로 다른 공연 회차의 좌석은 함께 예매할 수 없습니다."
-                );
+            if (!scheduleId.equals(seat.getSchedule().getScheduleId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "서로 다른 공연 회차의 좌석은 함께 예매할 수 없습니다.");
             }
         }
 
-        // 회원 조회 및 회원 상태 확인
+        // 권종 확정: 휠체어석은 서버가 '장애인 및 국가유공자'로 고정한다.
+        Map<Long, TicketType> requested = new LinkedHashMap<>();
+        for (CreateBookingRequest.Item item : items) {
+            requested.put(item.scheduleSeatId(), item.ticketType());
+        }
+        Map<Long, TicketType> resolved = new LinkedHashMap<>();
+        for (ScheduleSeat seat : seats) {
+            resolved.put(seat.getScheduleSeatId(),
+                    SeatPricing.resolve(seat, requested.get(seat.getScheduleSeatId())));
+        }
+
+        // 이미 내 결제 대기 예매에 포함된 좌석이면: 완전히 같을 때만 기존 예매를 돌려준다.
+        List<BookingSeat> pendingSeats = bookingSeatRepository
+                .findByMemberAndStatusAndSeatIds(memberId, BookingStatus.PENDING, scheduleSeatIds);
+        if (!pendingSeats.isEmpty()) {
+            Booking existing = pendingSeats.get(0).getBooking();
+            boolean singleBooking = pendingSeats.stream()
+                    .allMatch(bs -> bs.getBooking().getBookingId().equals(existing.getBookingId()));
+            List<BookingSeat> existingSeats = singleBooking
+                    ? bookingSeatRepository.findAllByBooking_BookingId(existing.getBookingId())
+                    : List.of();
+            boolean same = singleBooking
+                    && existingSeats.size() == seats.size()
+                    && existingSeats.stream().allMatch(bs ->
+                    bs.getTicketType() == resolved.get(bs.getScheduleSeat().getScheduleSeatId()));
+            if (same) {
+                return existing;
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "결제 대기 중인 예매가 있습니다. 마이페이지에서 취소하거나 결제 대기 시간이 만료된 후 다시 선택해 주세요.");
+        }
+
         Member member = entityManager.find(Member.class, memberId);
-
         if (member == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "회원을 찾을 수 없습니다."
-            );
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다.");
         }
-
         if (!member.isActive()) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "활성 상태의 회원만 예매할 수 있습니다."
-            );
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "활성 상태의 회원만 예매할 수 있습니다.");
         }
 
-        // 좌석 금액 합산 및 결제 기한 계산
+        // 합계 = 권종 할인 적용 후 좌석 가격의 합, 결제 기한 = 가장 이른 선점 만료
         BigDecimal totalAmount = BigDecimal.ZERO;
         LocalDateTime paymentDueAt = null;
+        Map<Long, BigDecimal> unitPrices = new LinkedHashMap<>();
 
         for (ScheduleSeat seat : seats) {
-            if (seat.getPrice() == null
-                    || seat.getPrice().compareTo(BigDecimal.ZERO) < 0) {
-                throw new ResponseStatusException(
-                        HttpStatus.INTERNAL_SERVER_ERROR,
-                        "좌석 가격 정보가 올바르지 않습니다."
-                );
+            if (seat.getPrice() == null || seat.getPrice().compareTo(BigDecimal.ZERO) < 0) {
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                        "좌석 가격 정보가 올바르지 않습니다.");
             }
-
-            totalAmount = totalAmount.add(seat.getPrice());
+            BigDecimal unit = SeatPricing.price(seat, resolved.get(seat.getScheduleSeatId()));
+            unitPrices.put(seat.getScheduleSeatId(), unit);
+            totalAmount = totalAmount.add(unit);
 
             LocalDateTime expiresAt = seat.getHoldExpiresAt();
-
             if (paymentDueAt == null || expiresAt.isBefore(paymentDueAt)) {
                 paymentDueAt = expiresAt;
             }
         }
 
-        // 현재 할인 기능은 연결 전이므로 할인 금액은 0원
         BigDecimal couponDiscount = BigDecimal.ZERO;
         BigDecimal pointUsed = BigDecimal.ZERO;
         BigDecimal finalAmount = totalAmount;
 
-        // 예매 번호 생성
-        String bookingNumber = generateBookingNumber();
+        Booking savedBooking = bookingRepository.save(new Booking(
+                generateBookingNumber(), member, scheduleId, paymentDueAt,
+                totalAmount, couponDiscount, pointUsed, finalAmount));
 
-        // 결제 대기 예매 생성
-        Booking booking = new Booking(
-                bookingNumber,
-                member,
-                scheduleId,
-                paymentDueAt,
-                totalAmount,
-                couponDiscount,
-                pointUsed,
-                finalAmount
-        );
-
-        Booking savedBooking = bookingRepository.save(booking);
-
-        // 예매 좌석 내역 생성
         List<BookingSeat> bookingSeats = new ArrayList<>();
-
         for (ScheduleSeat seat : seats) {
-            BookingSeat bookingSeat = new BookingSeat(
-                    savedBooking,
-                    seat,
-                    seat.getSeatGrade(),
-                    seat.getPrice()
-            );
-
-            bookingSeats.add(bookingSeat);
+            Long id = seat.getScheduleSeatId();
+            bookingSeats.add(new BookingSeat(
+                    savedBooking, seat, seat.getSeatGrade(),
+                    unitPrices.get(id), resolved.get(id)));
         }
-
         bookingSeatRepository.saveAll(bookingSeats);
 
-        // 이 단계에서는 좌석 상태를 BOOKED로 변경하지 않는다.
         return savedBooking;
     }
 

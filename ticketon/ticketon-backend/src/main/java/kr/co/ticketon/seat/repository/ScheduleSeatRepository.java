@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.QueryHint;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -77,4 +78,19 @@ public interface ScheduleSeatRepository
             ScheduleSeatStatus status,
             LocalDateTime now
     );
+
+    // 만료 선점 조회
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "1000"))
+    @Query("""
+        SELECT s FROM ScheduleSeat s
+        WHERE s.status = :status
+          AND s.holdExpiresAt IS NOT NULL
+          AND s.holdExpiresAt <= :now
+        ORDER BY s.scheduleSeatId ASC
+        """)
+    List<ScheduleSeat> findExpiredHoldsWithLock(
+            @Param("status") ScheduleSeatStatus status,
+            @Param("now") LocalDateTime now,
+            Limit limit);
 }

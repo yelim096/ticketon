@@ -30,3 +30,7 @@ export const releaseSeats = (scheduleSeatIds) =>
   api.delete("/seats/hold", {
     data: { scheduleSeatIds },
   });
+
+  // 좌석 보안문자 인증 상태 조회
+export const getSeatCaptchaStatus = () =>
+  api.get("/seats/captcha/status");
