@@ -4,7 +4,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import kr.co.ticketon.payment.entity.PaymentStatus;
+import jakarta.persistence.LockModeType;
 
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -113,6 +115,7 @@ public interface AdminBookingRepository extends JpaRepository<Booking, Long> {
      * - 기간: 예매일(createdAt) 기준, to 는 "다음 날 0시 미만"으로 넘어온다
      * - 검색어: 예매번호·아이디·이메일 중 하나라도 포함
      * - 결제 상태: 그 상태의 결제가 하나라도 있는 예매
+     * - 회원: 회원 번호로 정확히 일치 (회원 상세 → 예매 내역 바로가기). 아이디 검색(like)은 user1 이 user10 까지 찾아서 따로 둔다
      * member 는 목록에 바로 쓰므로 join fetch (N+1 방지)
      */
     @Query(
@@ -121,6 +124,7 @@ public interface AdminBookingRepository extends JpaRepository<Booking, Long> {
                     from Booking b
                     join fetch b.member m
                     where (:status is null or b.status = :status)
+                      and (:memberId is null or m.id = :memberId)
                       and (:from is null or b.createdAt >= :from)
                       and (:to is null or b.createdAt < :to)
                       and (:keyword = ''
@@ -136,6 +140,7 @@ public interface AdminBookingRepository extends JpaRepository<Booking, Long> {
                     from Booking b
                     join b.member m
                     where (:status is null or b.status = :status)
+                      and (:memberId is null or m.id = :memberId)
                       and (:from is null or b.createdAt >= :from)
                       and (:to is null or b.createdAt < :to)
                       and (:keyword = ''
@@ -153,6 +158,7 @@ public interface AdminBookingRepository extends JpaRepository<Booking, Long> {
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to,
             @Param("keyword") String keyword,
+            @Param("memberId") Long memberId,
             Pageable pageable
     );
 
@@ -164,4 +170,16 @@ public interface AdminBookingRepository extends JpaRepository<Booking, Long> {
             where b.bookingId = :bookingId
             """)
     Optional<Booking> findDetailById(@Param("bookingId") Long bookingId);
+
+    /*
+     * 예매 하나를 쓰기 잠금(SELECT ... FOR UPDATE)으로 조회 (관리자 취소).
+     * 회원 취소도 같은 예매 행을 먼저 잠그기 때문에, 동시에 눌러도 한쪽은 기다렸다가 "이미 취소됨"으로 막힌다
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select b
+            from Booking b
+            where b.bookingId = :bookingId
+            """)
+    Optional<Booking> findByIdForUpdate(@Param("bookingId") Long bookingId);
 }

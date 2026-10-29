@@ -181,9 +181,11 @@ public class PerformanceService {
             );
         }
 
+        // 관리자가 취소한 회차(CANCELLED)는 사용자에게 보이지 않게 뺀다
         return scheduleRepository
-                .findByPerformance_PerformanceIdAndStartAtBetween(
+                .findByPerformance_PerformanceIdAndStatusNotAndStartAtBetweenOrderByStartAtAsc(
                         performanceId,
+                        "CANCELLED",
                         start,
                         end
                 );

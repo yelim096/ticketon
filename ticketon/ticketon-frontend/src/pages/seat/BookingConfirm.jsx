@@ -70,15 +70,7 @@ export default function BookingConfirm() {
   } = booking;
 
   const handleProceedToPayment = () => {
-    navigate('/payment', {
-      state: {
-        scheduleId,
-        booking,
-        bookingId,
-        bookingNumber,
-        selectedSeats,
-      },
-    });
+    navigate(`/payments/${bookingId}`);
   };
 
   const handleBackToSeats = () => {

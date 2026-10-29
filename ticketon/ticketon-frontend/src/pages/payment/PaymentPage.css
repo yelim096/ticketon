@@ -21,6 +21,8 @@
 .payment-methods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .payment-methods label { display: flex; min-height: 54px; justify-content: center; align-items: center; gap: 8px; padding: 8px; border: 1px solid #d6d6d6; border-radius: 9px; font-size: 13px; cursor: pointer; }
 .payment-methods label.is-selected { border: 2px solid #292929; font-weight: 700; }
+.payment-methods label.is-disabled { flex-direction: column; gap: 2px; border-color: #eee; color: #aaa; background: #f7f7f7; cursor: not-allowed; }
+.payment-methods .method-soon { color: #aaa; font-size: 11px; }
 .payment-methods input, .term-line input { accent-color: var(--to-primary); }
 .checkout-terms { padding-bottom: 12px; }
 .term-line { display: flex; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid #f0f0f0; font-size: 13px; }

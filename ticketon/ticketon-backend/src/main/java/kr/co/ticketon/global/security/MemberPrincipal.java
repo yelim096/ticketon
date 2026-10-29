@@ -2,6 +2,7 @@ package kr.co.ticketon.global.security;
 
 import kr.co.ticketon.member.entity.Role;
 import lombok.AllArgsConstructor;
+import lombok.Data;
 import lombok.Getter;
 
 /**
@@ -16,6 +17,7 @@ import lombok.Getter;
  */
 @Getter
 @AllArgsConstructor
+@Data
 public class MemberPrincipal {
 
     private final Long memberId;

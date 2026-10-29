@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 /*
 대시보드 차트 2개 (차트 라이브러리 없이 SVG·HTML로 그림)
-- TrendChart : 최근 7일 일별 막대 (예매 건수 / 결제 금액을 탭으로 전환)
+- TrendChart : 최근 7일 일별 막대 (예매 건수 / 매출(환불 제외)을 탭으로 전환)
   → 두 값은 단위가 달라(건 / 원) 한 차트에 축 두 개로 겹치지 않고 탭으로 나눈다
   → 지난 날은 연한 색, 오늘만 진한 빨강으로 강조. 마우스를 올리면 그날의 건수·금액 말풍선
 - GenreChart : 최근 7일 장르별 예매 비중 (순위 + 얇은 막대)
@@ -34,7 +34,7 @@ export const compactWon = (value) => (value >= 10000 ? `${(value / 10000).toLoca
 
 const METRICS = {
   bookingCount: { label: '예매 건수', axis: (v) => v.toLocaleString(), full: count },
-  paymentAmount: { label: '결제 금액', axis: compactWon, full: won },
+  paymentAmount: { label: '매출', axis: compactWon, full: won },   // 순매출 (결제 - 환불)
 };
 
 // 차트 크기: 가로는 패널 너비를 재서 맞추고, 높이·막대 굵기는 화면 크기와 상관없이 고정 (px)
@@ -186,18 +186,18 @@ export function TrendChart({ stats }) {
                   {hover === lastIndex ? '오늘' : `${dayLabel(hovered.date).label} (${dayLabel(hovered.date).weekday})`}
                 </span>
                 <span>예매 {count(hovered.bookingCount)}</span>
-                <span>결제 {won(hovered.paymentAmount)}</span>
+                <span>매출 {won(hovered.paymentAmount)}</span>
               </div>
             )}
 
             {/* 화면 읽기 프로그램용 표 (화면에는 안 보임) */}
             <table className="sr-only">
-              <caption>최근 7일 일별 예매 건수와 결제 금액</caption>
+              <caption>최근 7일 일별 예매 건수와 매출(환불 제외)</caption>
               <thead>
                 <tr>
                   <th>날짜</th>
                   <th>예매 건수</th>
-                  <th>결제 금액</th>
+                  <th>매출</th>
                 </tr>
               </thead>
               <tbody>

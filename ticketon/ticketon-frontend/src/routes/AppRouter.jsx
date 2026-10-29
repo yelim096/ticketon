@@ -8,6 +8,8 @@ import SupportLayout from '../pages/support/SupportLayout';
 
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
+
+// 사이트 정보 (회사 소개·약관 등)
 import CompanyPage from '../pages/info/CompanyPage';
 import TermsPage from '../pages/info/TermsPage';
 import PrivacyPage from '../pages/info/PrivacyPage';
@@ -36,25 +38,22 @@ import BookingConfirm from '../pages/seat/BookingConfirm';
 // 4번: 연승혁 (결제/티켓)
 import PaymentPage from '../pages/payment/PaymentPage';
 import PaymentResult from '../pages/payment/PaymentResult';
-
 import TicketList from '../pages/ticket/TicketList';
 import TicketDetail from '../pages/ticket/TicketDetail';
 
 // 5번: 정연서 (관리자·고객센터)
 import AdminDashboard from '../pages/admin/AdminDashboard';
+import SalesStats from '../pages/admin/SalesStats';
 import PerformanceManage from '../pages/admin/PerformanceManage';
 import ScheduleManage from '../pages/admin/ScheduleManage';
+import BookingManage from '../pages/admin/BookingManage';
+import NoticeManage from '../pages/admin/NoticeManage';
 import FaqManage from '../pages/admin/FaqManage';
 import InquiryManage from '../pages/admin/InquiryManage';
-
-import BookingManage from '../pages/admin/BookingManage';
-import FaqPage from '../pages/support/FaqPage';
-import InquiryPage from '../pages/support/InquiryPage';
-
-import SalesStats from '../pages/admin/SalesStats';
-import NoticeManage from '../pages/admin/NoticeManage';
 import NoticePage from '../pages/support/NoticePage';
 import NoticeDetail from '../pages/support/NoticeDetail';
+import FaqPage from '../pages/support/FaqPage';
+import InquiryPage from '../pages/support/InquiryPage';
 
 export default function AppRouter() {
   // 쿠키로 로그인 상태를 복원한 뒤에 화면을 그린다. (새로고침해도 로그인 유지)
@@ -69,11 +68,13 @@ export default function AppRouter() {
   return (
     <Router>
       <Routes>
-        {/* 공통 레이아웃이 적용되는 영역 */}
+        {/* 공통 레이아웃(헤더·푸터)이 적용되는 영역 */}
         <Route element={<MainLayout />}>
           <Route path="/" element={<MainPage />} />
           <Route path="/performances" element={<PerformanceList />} />
           <Route path="/performances/:id" element={<PerformanceDetail />} />
+
+          {/* 사이트 정보 */}
           <Route path="/company" element={<CompanyPage />} />
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
@@ -97,18 +98,16 @@ export default function AppRouter() {
             />
           </Route>
 
-          {/* 인증 및 마이페이지 */}
+          {/* 인증 및 마이페이지 (1번 곽예림) */}
           <Route path="/login" element={<Login />} />
           <Route path="/admin/login" element={<Navigate to="/login" replace />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
+          <Route path="/mypage/bookings/:bookingId" element={<PrivateRoute><MyPage booking /></PrivateRoute>} />
           <Route path="/mypage/edit" element={<PrivateRoute allowAdmin><MemberEdit /></PrivateRoute>} />
 
-
-
-          {/* 예매 및 결제 영역 */}
+          {/* 예매 및 결제 (3번 박지민, 4번 연승혁) */}
           <Route path="/schedules/:scheduleId/seats" element={<PrivateRoute><SeatSelect /></PrivateRoute>} />
-
           <Route path="/booking/confirm" element={<BookingConfirm />} />
           <Route path="/booking/:bookingId" element={<PrivateRoute><BookingConfirm /></PrivateRoute>} />
           <Route path="/payments/:bookingId" element={<PrivateRoute><PaymentPage /></PrivateRoute>} />
@@ -123,30 +122,25 @@ export default function AppRouter() {
           <Route path="/support/notices/:id" element={<NoticeDetail />} />
           <Route path="/support/faq" element={<FaqPage />} />
           <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />
-          <Route path="/support/notices" element={<NoticePage />} />
-          <Route path="/support/notices/:id" element={<NoticeDetail />} />
         </Route>
 
-        {/* 관리자 전용 영역 */}
-        {/* 관리자 사이트: 관리자 전용 사이드바 레이아웃 */}
+        {/* 관리자 사이트: 관리자 전용 사이드바 레이아웃 (AdminRoute 한 번으로 아래 전부 보호) */}
         <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
           {/* 관리자 회원 관리 (1번 곽예림) */}
-          <Route path="/admin/members" element={<AdminRoute><MyPage admin /></AdminRoute>} />
-          <Route path="/admin/members/:memberId" element={<AdminRoute><MemberEdit admin /></AdminRoute>} />
           <Route path="members" element={<MyPage admin />} />
           <Route path="members/:memberId" element={<MemberEdit admin />} />
 
-          {/* (5번 정연서) */}
+          {/* 관리자 (5번 정연서) */}
           <Route index element={<AdminDashboard />} />
-          <Route path="/admin/sales" element={<AdminRoute><SalesStats /></AdminRoute>} />
+          <Route path="sales" element={<SalesStats />} />
           <Route path="performances" element={<PerformanceManage />} />
           <Route path="performances/:performanceId/schedules" element={<ScheduleManage />} />
-
+          <Route path="bookings" element={<BookingManage />} />
           <Route path="notices" element={<NoticeManage />} />
           <Route path="faqs" element={<FaqManage />} />
           <Route path="inquiries" element={<InquiryManage />} />
-          <Route path="bookings" element={<BookingManage />} />
         </Route>
+
         {/* 없는 주소는 홈으로 */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

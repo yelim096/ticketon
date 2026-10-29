@@ -7,6 +7,8 @@ import {
 } from "../../api/api";
 import "../admin/Admin.css";
 import "./Member.css";
+import AdminPointPanel from "../admin/AdminPointPanel";
+import AdminMemberSummary from "../admin/AdminMemberSummary";
 
 /*
 <MemberEdit />       → 회원정보 수정 (일반 회원): 닉네임·이메일·휴대폰(변경 시 인증), 비밀번호 변경, 회원 탈퇴
@@ -422,6 +424,7 @@ function AdminEdit() {
     const [tokens, setTokens] = useState([]); // RefreshTokenDto[] (로그인 기기)
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
+    const [showTokens, setShowTokens] = useState(false); // 로그인 기기 목록 펼침 여부 (처음엔 접어 둠)
 
     const path = `/admin/members/${encodeURIComponent(memberId)}`;
     useEffect(() => {
@@ -543,6 +546,13 @@ function AdminEdit() {
             <div className="admin-page-header">
                 <h1>회원 상세 / 수정</h1>
                 <div className="admin-page-actions">
+                    {/* 이 회원의 예매만 보기 (관리자 예매 관리 화면, 회원 번호로 정확히 거름) */}
+                    <Link
+                        className="admin-btn admin-btn-outline admin-btn-lg"
+                        to={`/admin/bookings?memberId=${form.memberId}&member=${encodeURIComponent(form.id)}`}
+                    >
+                        예매 내역
+                    </Link>
                     <Link className="admin-btn admin-btn-lg" to="/admin/members">
                         목록으로
                     </Link>
@@ -550,6 +560,8 @@ function AdminEdit() {
             </div>
 
             <div className="admin-split member-admin">
+                {/* 왼쪽: 회원 정보 + 수정 → 그 아래 활동 요약 */}
+                <div className="member-admin-main">
                 {/* 회원 정보 + 수정 */}
                 <div className="admin-card">
                     <div className="admin-card-header">
@@ -635,6 +647,10 @@ function AdminEdit() {
                     </div>
                 </div>
 
+                    {/* 활동 요약: 예매·결제·문의 숫자 (관리자 코드, 데이터는 카드가 따로 불러옴) */}
+                    <AdminMemberSummary memberId={form.memberId} loginId={form.id} />
+                </div>
+
                 {/* 오른쪽: 로그인 기기 · 탈퇴 처리 */}
                 <div className="member-admin-side">
                     <div className="admin-card">
@@ -642,26 +658,48 @@ function AdminEdit() {
                             <h2 className="admin-card-title">
                                 로그인 기기<small>{tokens.length}대</small>
                             </h2>
-                            {/* 관리자 본인 정보에서는 숨김 (본인을 강제 로그아웃하지 않도록) */}
-                            {form.memberId !== user.memberId && (
-                                <button type="button" className="admin-btn member-admin-danger" onClick={revokeAll} disabled={busy || !tokens.length}>
-                                    강제 로그아웃
-                                </button>
-                            )}
+                            <div className="member-admin-token-actions">
+                                {/* 기기 목록은 접어 두고, 보기를 눌렀을 때만 펼침 */}
+                                {tokens.length > 0 && (
+                                    <button
+                                        type="button"
+                                        className="admin-btn admin-btn-text"
+                                        onClick={() => setShowTokens((v) => !v)}
+                                        aria-expanded={showTokens}
+                                    >
+                                        {showTokens ? "접기" : "보기"}
+                                    </button>
+                                )}
+                                {/* 관리자 본인 정보에서는 숨김 (본인을 강제 로그아웃하지 않도록) */}
+                                {form.memberId !== user.memberId && (
+                                    <button type="button" className="admin-btn member-admin-danger" onClick={revokeAll} disabled={busy || !tokens.length}>
+                                        강제 로그아웃
+                                    </button>
+                                )}
+                            </div>
                         </div>
-                        {tokens.length ? (
-                            <ul className="member-admin-tokens">
-                                {tokens.map((t) => (
-                                    <li key={t.refreshTokenId}>
-                                        <span>로그인 {formatDateTime(t.createdAt)}</span>
-                                        <span>만료 {formatDateTime(t.expiresAt)}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        ) : (
+                        {tokens.length === 0 ? (
                             <p className="admin-empty">로그인한 기기가 없습니다.</p>
+                        ) : (
+                            showTokens && (
+                                <ul className="member-admin-tokens">
+                                    {tokens.map((t) => (
+                                        <li key={t.refreshTokenId}>
+                                            <span>로그인 {formatDateTime(t.createdAt)}</span>
+                                            <span>만료 {formatDateTime(t.expiresAt)}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )
                         )}
                     </div>
+
+                    {/* 포인트 지급·회수 (5번 정연서) */}
+                    <AdminPointPanel
+                        memberId={form.memberId}
+                        disabled={withdrawn}
+                        onBalanceChange={(pointBalance) => setForm((prev) => ({ ...prev, pointBalance }))}
+                    />
 
                     {canWithdraw && (
                         <div className="admin-card">

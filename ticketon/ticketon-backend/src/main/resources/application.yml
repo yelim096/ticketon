@@ -62,10 +62,10 @@ app:
     captcha-threshold: 5
     failure-reset: 30m
 
-  portone:
+    portone:
     v1:
       api-key: ${PORTONE_API_KEY:}
-      api-secret: ${PORTONE_API_SECRET}
+      api-secret: ${PORTONE_API_SECRET:}
 
   kopis:
     api:

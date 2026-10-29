@@ -68,6 +68,9 @@ public enum ErrorCode {
     PERFORMANCE_NOT_FOUND(HttpStatus.NOT_FOUND),
     INVALID_PERFORMANCE_PERIOD(HttpStatus.BAD_REQUEST),  // 공연 종료일이 시작일보다 앞
     VENUE_NOT_FOUND(HttpStatus.NOT_FOUND),              // 없는 공연장
+    PERFORMANCE_NOT_EDITABLE(HttpStatus.BAD_REQUEST),   // KOPIS 공연은 관리자 수정 불가 (관리자 등록 TO... 만)
+    PERFORMANCE_SCHEDULE_CONFLICT(HttpStatus.CONFLICT), // 등록된 회차와 맞지 않음 (기간 밖 회차 / 회차 있는데 공연장 변경)
+
     // 회차 (관리자)
     SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND),
     SCHEDULE_VENUE_REQUIRED(HttpStatus.BAD_REQUEST),     // 공연에 공연장이 없음
@@ -75,6 +78,7 @@ public enum ErrorCode {
     SCHEDULE_TIME_OVERLAP(HttpStatus.CONFLICT),          // 같은 공연장에 시간이 겹치는 회차
     SCHEDULE_ALREADY_CANCELLED(HttpStatus.CONFLICT),     // 이미 취소된 회차
     SCHEDULE_HAS_RESERVATIONS(HttpStatus.CONFLICT),     // 예매·선점이 있어 수정·취소 불가
+
     // 고객센터
     NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND),
     FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
@@ -95,7 +99,22 @@ public enum ErrorCode {
     TICKET_ALREADY_USED(HttpStatus.CONFLICT),
 
     // 예매 (관리자)
-    BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND);
+    BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND),
+    BOOKING_NOT_CANCELLABLE(HttpStatus.CONFLICT), // 예매 확정(CONFIRMED)이 아니라 관리자 취소 불가
+
+    // 포인트 (관리자)
+    POINT_INSUFFICIENT(HttpStatus.BAD_REQUEST),
+
+    // 엑셀(CSV) 다운로드 (관리자)
+    EXPORT_TOO_LARGE(HttpStatus.BAD_REQUEST),  // 내려받을 건수가 너무 많음 → 기간을 줄이도록 안내 ({0} = 최대 건수)
+
+    // 회차 일괄 등록 (관리자)
+    SCHEDULE_BULK_TOO_MANY(HttpStatus.BAD_REQUEST),     // 한 번에 만들 회차가 너무 많음 ({0} = 최대 개수)
+
+    // 공연 삭제 (관리자)
+    PERFORMANCE_NOT_DELETABLE(HttpStatus.BAD_REQUEST),  // KOPIS 공연(TO 로 시작하지 않음)은 삭제 불가
+    PERFORMANCE_HAS_RESERVATIONS(HttpStatus.CONFLICT);  // 예매 내역 또는 선점 중인 좌석이 있어 삭제 불가
+
     private final HttpStatus status;
 
     public String messageKey() {

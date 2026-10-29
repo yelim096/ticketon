@@ -14,6 +14,7 @@ import kr.co.ticketon.payment.entity.PaymentStatus;
 import kr.co.ticketon.support.dto.AdminInquiryResponse;
 import kr.co.ticketon.support.entity.InquiryStatus;
 import kr.co.ticketon.support.repository.InquiryRepository;
+import kr.co.ticketon.admin.dto.AdminBadgeResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -37,7 +38,11 @@ public class AdminDashboardService {
     private static final int TOP_GENRES = 5;      // 장르 차트: 상위 5개 + 기타
     private static final String OTHER_GENRE = "기타";
 
-    /* 결제 금액에 포함할 상태: 결제 완료 + 결제 후 환불된 건 (결제가 일어난 금액 기준) */
+    /*
+     * 매출에 포함할 상태: 결제 완료 + 결제 후 환불된 건.
+     * 금액은 순매출(결제금액 - 환불금액)로 계산 → 전액 환불된 건은 0원, 부분 환불은 수수료만 남는다
+     * (매출 통계 화면의 순매출과 같은 기준)
+     */
     private static final List<PaymentStatus> PAID_STATUSES =
             List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED);
 
@@ -105,6 +110,15 @@ public class AdminDashboardService {
                 dailyStats(chartStart, chartFrom, startOfTomorrow),
                 genreStats(chartFrom, startOfTomorrow)
         );
+    }
+
+    /*
+     * 사이드바 알림 숫자 (쿼리 2번). 화면이 1분마다·메뉴 이동 때마다 불러서 대시보드 전체 대신 따로 둔다
+     */
+    public AdminBadgeResponse getBadges() {
+        return new AdminBadgeResponse(
+                inquiryRepository.countByStatus(InquiryStatus.WAITING),
+                bookingRepository.countRefundPending(BookingStatus.CANCELLED, PaymentStatus.PAID));
     }
 
     /*
