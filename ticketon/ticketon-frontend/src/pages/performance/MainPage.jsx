@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { performanceService } from '../../services/performanceService';
@@ -97,7 +96,7 @@ export default function MainPage() {
   };
 
   const goToGenre = (genre) => {
-    navigate(`/performances#${encodeURIComponent(genre)}`);
+    navigate(`/performances?genre=${encodeURIComponent(genre)}`);
   };
 
   const goToPerformances = () => {

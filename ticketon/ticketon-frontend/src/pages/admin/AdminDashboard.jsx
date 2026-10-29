@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getDashboard } from '../../services/adminService';
-import { errorText, formatDateTime } from '../../api/api';
+import { api, errorText, formatDateTime } from '../../api/api';
 import { TrendChart, GenreChart } from './DashboardCharts';
 import './Admin.css';
 
@@ -17,20 +17,26 @@ const BOOKING_STATUS_LABEL = {
   EXPIRED: '기한 만료',
 };
 
-// 증감률 표시: null이면 '-', 양수면 '+3.2%', 음수면 '-1.5%'
 const formatRate = (rate) => {
   if (rate === null || rate === undefined) return '-';
+
   const sign = rate > 0 ? '+' : '';
   return `${sign}${rate.toFixed(1)}%`;
 };
 
-// 금액 표시: 150000 → '150,000원' (BigDecimal은 숫자로 옴)
-const formatWon = (amount) => `${Number(amount ?? 0).toLocaleString()}원`;
+const formatWon = (amount) =>
+  `${Number(amount ?? 0).toLocaleString()}원`;
 
 export default function AdminDashboard() {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [kopisSyncing, setKopisSyncing] = useState(false);
+  const [kopisResult, setKopisResult] = useState(null);
+  const [kopisJobId, setKopisJobId] = useState(null);
+
+  const pollingRef = useRef(false);
 
   useEffect(() => {
     const load = async () => {
@@ -44,8 +50,126 @@ export default function AdminDashboard() {
         setLoading(false);
       }
     };
+
     load();
   }, []);
+
+  useEffect(() => {
+    if (!kopisJobId) return;
+
+    let cancelled = false;
+    let timeoutId;
+
+    const pollStatus = async () => {
+      if (cancelled || pollingRef.current) return;
+
+      pollingRef.current = true;
+
+      try {
+        const response = await api.get(
+          `/kopis/sync/status/${encodeURIComponent(kopisJobId)}`
+        );
+
+        if (cancelled) return;
+
+        const job = response.data;
+
+        if (job.status === 'SUCCEEDED') {
+          setKopisResult({
+            type: 'success',
+            message:
+              `${job.message} 공연완료 변경: ${job.completedUpdated ?? 0}건, ` +
+              `공연 상세 처리 성공: ${job.processedCount ?? 0}건`,
+          });
+
+          setKopisSyncing(false);
+          setKopisJobId(null);
+          return;
+        }
+
+        if (job.status === 'FAILED') {
+          setKopisResult({
+            type: 'error',
+            message: job.message ?? '동기화 작업에 실패했습니다.',
+          });
+
+          setKopisSyncing(false);
+          setKopisJobId(null);
+          return;
+        }
+
+        setKopisResult({
+          type: 'success',
+          message:
+            job.message ??
+            (job.status === 'QUEUED'
+              ? '동기화 작업을 준비하고 있습니다.'
+              : 'KOPIS 동기화 진행 중...'),
+        });
+      } catch (e) {
+        if (!cancelled) {
+          setKopisResult({
+            type: 'error',
+            message: `작업 상태를 조회하지 못했습니다. ${errorText(e)}`,
+          });
+
+          setKopisSyncing(false);
+          setKopisJobId(null);
+        }
+
+        return;
+      } finally {
+        pollingRef.current = false;
+      }
+
+      if (!cancelled) {
+        timeoutId = window.setTimeout(pollStatus, 2500);
+      }
+    };
+
+    pollStatus();
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [kopisJobId]);
+
+  const handleKopisSync = async () => {
+    const confirmed = window.confirm(
+      'KOPIS 공연예정(01)과 공연중(02) 데이터를 통합 동기화할까요?\n\n' +
+      '종료일이 지난 공연은 공연완료 상태로 갱신됩니다.'
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setKopisSyncing(true);
+      setKopisResult(null);
+
+      const response = await api.post('/kopis/sync');
+      const job = response.data;
+
+      if (!job?.jobId) {
+        throw new Error(job?.message ?? '동기화 작업 ID를 받지 못했습니다.');
+      }
+
+      setKopisJobId(job.jobId);
+      setKopisResult({
+        type: 'success',
+        message: '동기화 작업을 시작했습니다. 완료될 때까지 상태를 확인합니다.',
+      });
+    } catch (e) {
+      const job = e.response?.data;
+
+      setKopisResult({
+        type: 'error',
+        message: job?.message ?? errorText(e),
+      });
+
+      setKopisSyncing(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -54,15 +178,17 @@ export default function AdminDashboard() {
       </section>
     );
   }
+
   if (error) {
     return (
       <section className="admin-page">
-        <p className="admin-message admin-error">대시보드를 불러오지 못했습니다. {error}</p>
+        <p className="admin-message admin-error">
+          대시보드를 불러오지 못했습니다. {error}
+        </p>
       </section>
     );
   }
 
-  // 요약 카드 4개 (디자인 순서)
   const cards = [
     {
       label: '오늘 예매',
@@ -70,7 +196,7 @@ export default function AdminDashboard() {
       sub: `전일 대비 ${formatRate(dashboard.bookingChangeRate)}`,
     },
     {
-      label: '오늘 결제 금액',
+      label: '오늘 매출 (환불 제외)',
       value: formatWon(dashboard.todayPaymentAmount),
       sub: `전일 대비 ${formatRate(dashboard.paymentChangeRate)}`,
     },
@@ -87,31 +213,66 @@ export default function AdminDashboard() {
   ];
 
   const recentBookings = dashboard.recentBookings ?? [];
+  const recentInquiries = dashboard.recentInquiries ?? [];
 
   return (
     <section className="admin-page">
-      {/* 경로 + 제목 + 기간별 통계 링크 */}
       <p className="admin-breadcrumb">관리자 › 대시보드</p>
+
       <div className="admin-page-header">
         <h1>대시보드</h1>
-        {/* 대시보드는 '오늘' 기준. 기간을 골라 보는 통계는 매출 통계 화면에서 */}
-        <Link className="admin-link" to="/admin/sales">
-          기간별 매출 통계 ›
-        </Link>
+
+        <div className="admin-page-actions">
+          <button
+            type="button"
+            className="admin-btn admin-btn-primary admin-btn-lg"
+            onClick={handleKopisSync}
+            disabled={kopisSyncing}
+          >
+            {kopisSyncing
+              ? '동기화 중...'
+              : 'KOPIS 통합 동기화'}
+          </button>
+
+          <Link className="admin-link" to="/admin/sales">
+            기간별 매출 통계 ›
+          </Link>
+        </div>
       </div>
 
-      {/* 요약 카드 */}
+      {kopisResult && (
+        <p
+          className={`admin-message ${kopisResult.type === 'error' ? 'admin-error' : ''
+            }`}
+          role="status"
+          aria-live="polite"
+          style={{
+            color:
+              kopisResult.type === 'success'
+                ? '#26734d'
+                : undefined,
+          }}
+        >
+          {kopisResult.message}
+        </p>
+      )}
+
       <ul className="dashboard-cards">
         {cards.map((card) => (
           <li key={card.label} className="dashboard-card">
-            <span className="dashboard-card-label">{card.label}</span>
-            <strong className="dashboard-card-value">{card.value}</strong>
-            <span className="dashboard-card-sub">{card.sub}</span>
+            <span className="dashboard-card-label">
+              {card.label}
+            </span>
+            <strong className="dashboard-card-value">
+              {card.value}
+            </strong>
+            <span className="dashboard-card-sub">
+              {card.sub}
+            </span>
           </li>
         ))}
       </ul>
 
-           {/* 차트 영역 */}
       <div className="dashboard-charts">
         <div className="dashboard-panel">
           <TrendChart stats={dashboard.dailyStats ?? []} />
@@ -121,15 +282,19 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* 하단 표 2개 */}
       <div className="dashboard-tables">
-        {/* 1:1 문의 */}
         <div className="dashboard-panel">
           <div className="dashboard-panel-header">
             <h2>
-              1:1 문의 <small>(답변 대기 {dashboard.waitingInquiryCount}건)</small>
+              1:1 문의{' '}
+              <small>
+                (답변 대기 {dashboard.waitingInquiryCount}건)
+              </small>
             </h2>
-            <Link className="admin-link" to="/admin/inquiries?status=WAITING">
+            <Link
+              className="admin-link"
+              to="/admin/inquiries?status=WAITING"
+            >
               문의 관리 ›
             </Link>
           </div>
@@ -145,24 +310,35 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {dashboard.recentInquiries.length === 0 ? (
+                {recentInquiries.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="admin-empty">문의가 없습니다.</td>
+                    <td colSpan={4} className="admin-empty">
+                      문의가 없습니다.
+                    </td>
                   </tr>
                 ) : (
-                  dashboard.recentInquiries.map((inquiry) => (
+                  recentInquiries.map((inquiry) => (
                     <tr key={inquiry.id}>
                       <td>
-                        {/* 최근 문의에는 답변 완료도 섞여 있으니 전체 탭으로 이동 (기존 그대로) */}
-                        <Link className="admin-link-btn" to="/admin/inquiries">
+                        <Link
+                          className="admin-link-btn"
+                          to="/admin/inquiries"
+                        >
                           {inquiry.title}
                         </Link>
                       </td>
-                      <td>{inquiry.loginId ?? inquiry.nickname}</td>
-                      <td className="nowrap">{formatDateTime(inquiry.createdAt)}</td>
                       <td>
-                        <span className={`status-badge status-${inquiry.status.toLowerCase()}`}>
-                          {INQUIRY_STATUS_LABEL[inquiry.status]}
+                        {inquiry.loginId ?? inquiry.nickname}
+                      </td>
+                      <td className="nowrap">
+                        {formatDateTime(inquiry.createdAt)}
+                      </td>
+                      <td>
+                        <span
+                          className={`status-badge status-${inquiry.status.toLowerCase()}`}
+                        >
+                          {INQUIRY_STATUS_LABEL[inquiry.status] ??
+                            inquiry.status}
                         </span>
                       </td>
                     </tr>
@@ -173,11 +349,12 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* 최근 예매 */}
         <div className="dashboard-panel">
           <div className="dashboard-panel-header">
             <h2>최근 예매</h2>
-             <Link className="admin-link" to="/admin/bookings">예매 관리 ›</Link>
+            <Link className="admin-link" to="/admin/bookings">
+              예매 관리 ›
+            </Link>
           </div>
 
           <div className="admin-table-wrap">
@@ -193,17 +370,28 @@ export default function AdminDashboard() {
               <tbody>
                 {recentBookings.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="admin-empty">예매 내역이 없습니다.</td>
+                    <td colSpan={4} className="admin-empty">
+                      예매 내역이 없습니다.
+                    </td>
                   </tr>
                 ) : (
                   recentBookings.map((booking) => (
                     <tr key={booking.bookingId}>
-                      <td className="nowrap">{booking.bookingNumber}</td>
-                      <td>{booking.loginId ?? booking.nickname}</td>
-                      <td className="nowrap">{formatWon(booking.finalAmount)}</td>
+                      <td className="nowrap">
+                        {booking.bookingNumber}
+                      </td>
                       <td>
-                        <span className={`status-badge status-${booking.status.toLowerCase()}`}>
-                          {BOOKING_STATUS_LABEL[booking.status] ?? booking.status}
+                        {booking.loginId ?? booking.nickname}
+                      </td>
+                      <td className="nowrap">
+                        {formatWon(booking.finalAmount)}
+                      </td>
+                      <td>
+                        <span
+                          className={`status-badge status-${booking.status.toLowerCase()}`}
+                        >
+                          {BOOKING_STATUS_LABEL[booking.status] ??
+                            booking.status}
                         </span>
                       </td>
                     </tr>

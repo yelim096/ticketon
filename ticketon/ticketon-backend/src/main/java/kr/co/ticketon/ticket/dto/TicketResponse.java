@@ -3,13 +3,15 @@ package kr.co.ticketon.ticket.dto;
 import kr.co.ticketon.ticket.entity.Ticket;
 import java.time.LocalDateTime;
 
-/** 목록/상세 공용. 공연명·좌석 정보 등은 booking/schedule 조회 결과와 합쳐서 채운다(TODO). */
+/** 내 티켓 목록과 상세에 사용하는 티켓 및 예매·공연·좌석 정보. */
 public record TicketResponse(
         Long ticketId, String ticketNumber, String qrToken, String status,
-        LocalDateTime issuedAt, LocalDateTime usedAt) {
+        LocalDateTime issuedAt, LocalDateTime usedAt,
+        String bookingNumber, String performanceTitle, LocalDateTime startAt,
+        String venueName, String seatLabel, String seatGrade, String bookingStatus) {
 
     public static TicketResponse from(Ticket t) {
         return new TicketResponse(t.getId(), t.getTicketNumber(), t.getQrToken(),
-                t.getStatus().name(), t.getIssuedAt(), t.getUsedAt());
+                t.getStatus().name(), t.getIssuedAt(), t.getUsedAt(), null, null, null, null, null, null, null);
     }
 }

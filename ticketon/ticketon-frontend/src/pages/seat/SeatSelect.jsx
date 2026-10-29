@@ -9,6 +9,7 @@ import {
   verifySeatCaptcha,
   holdSeats,
 } from "../../services/seatService";
+import { createBooking } from "../../services/bookingService";
 
 const MAX_SEATS = 4;
 const CAPTCHA_LENGTH = 5; // 서버 SeatCaptchaService.LENGTH 와 같아야 함

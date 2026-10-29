@@ -116,7 +116,6 @@ export default function TicketSalesPage() {
           </p>
           <Link to="/" className="ticket-sales-home-link">
             TicketON 홈으로
-            <span aria-hidden="true">→</span>
           </Link>
         </div>
       </section>

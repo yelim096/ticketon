@@ -169,6 +169,31 @@
   white-space: nowrap;
 }
 
+/* ===================== 사이드바 알림 숫자 (답변 대기 문의 · 환불 대기) ===================== */
+.admin-nav-link {
+  position: relative;
+}
+
+.admin-nav-badge {
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #fb0929;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+/* 선택된 메뉴(빨간 배경) 위에서는 흰 바탕으로 뒤집어 보이게 */
+.admin-nav-link.is-active .admin-nav-badge {
+  background: #fff;
+  color: #fb0929;
+}
+
 .admin-sidebar-bottom {
   padding: 12px;
   border-top: 1px solid rgba(255, 255, 255, .1);
@@ -428,5 +453,19 @@
   .admin-topbar-avatar {
     width: 29px;
     height: 29px;
+  }
+}
+
+/* 메뉴를 접었을 때(PC): 숫자 대신 아이콘 오른쪽 위 빨간 점 */
+@media (min-width: 761px) {
+  .admin-shell--collapsed .admin-nav-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    min-width: 8px;
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    font-size: 0;
   }
 }

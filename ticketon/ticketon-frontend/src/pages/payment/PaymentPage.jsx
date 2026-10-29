@@ -4,11 +4,12 @@ import { confirmPayment, createPayment, fetchPaymentSummary } from '../../api/pa
 import Loading from '../../components/common/Loading';
 import './PaymentPage.css';
 
+// MVP: 카드만 활성화. 나머지 수단은 PG 별도 계약이 필요해 '준비 중'으로 비활성화한다.
 const METHODS = [
-  { key: 'CARD', label: '신용·체크카드', pg: 'card' },
-  { key: 'TRANSFER', label: '계좌이체', pg: 'trans' },
-  { key: 'EASY_PAY', label: '간편결제', pg: 'card' },
-  { key: 'VBANK', label: '무통장입금', pg: 'vbank' },
+  { key: 'CARD', label: '신용·체크카드', pg: 'card', enabled: true },
+  { key: 'TRANSFER', label: '계좌이체', pg: 'trans', enabled: false },
+  { key: 'EASY_PAY', label: '간편결제', pg: 'card', enabled: false },
+  { key: 'VBANK', label: '무통장입금', pg: 'vbank', enabled: false },
 ];
 const REQUIRED_TERMS = [
   '예매 및 취소 수수료 규정 동의',
@@ -111,8 +112,12 @@ export default function PaymentPage() {
           buyer_tel: buyerTel,
           m_redirect_url: `${window.location.origin}/payment/result?paymentId=${payment.paymentId}`,
         }, (response) => {
-          if (response?.imp_uid) resolve(response);
-          else reject(new Error(response?.error_msg || '결제가 취소되었거나 실패했습니다.'));
+          // 포트원은 결제가 실패·취소돼도 imp_uid 를 내려주므로 success 로 승인 여부를 판단한다
+          if (response?.success === true && response?.imp_uid) resolve(response);
+          else {
+            console.warn('[PortOne] 결제 미승인', response);
+            reject(new Error(response?.error_msg || '결제가 취소되었거나 실패했습니다.'));
+          }
         });
       });
 
@@ -172,9 +177,10 @@ export default function PaymentPage() {
             <h2>결제 수단</h2>
             <div className="payment-methods">
               {METHODS.map((item) => (
-                <label className={method === item.key ? 'is-selected' : ''} key={item.key}>
-                  <input type="radio" name="payment-method" value={item.key} checked={method === item.key} onChange={() => setMethod(item.key)} />
+                <label className={[method === item.key ? 'is-selected' : '', item.enabled ? '' : 'is-disabled'].join(' ').trim()} key={item.key}>
+                  <input type="radio" name="payment-method" value={item.key} checked={method === item.key} disabled={!item.enabled} onChange={() => setMethod(item.key)} />
                   {item.label}
+                  {!item.enabled && <small className="method-soon">준비 중</small>}
                 </label>
               ))}
             </div>

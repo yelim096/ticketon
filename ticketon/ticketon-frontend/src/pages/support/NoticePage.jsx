@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getNotices } from '../../services/supportService';
 import { errorText } from '../../api/api';
+import './NoticePage.css';
 
 const PAGE_SIZE = 10;
 
@@ -58,13 +59,27 @@ export default function NoticePage() {
           </thead>
           <tbody>
             {notices.map((notice) => (
-              <tr key={notice.id} className={notice.pinned ? 'is-pinned' : undefined}>
+              <tr
+                key={notice.id}
+                className={notice.pinned ? 'is-pinned' : undefined}
+              >
                 {/* 고정 공지는 번호 대신 '공지' 표시 */}
-                <td>{notice.pinned ? '공지' : notice.id}</td>
+                <td>{notice.id}</td>
+
+                {/* 제목 및 고정 배지 */}
                 <td>
-                  <Link to={`/support/notices/${notice.id}`}>{notice.title}</Link>
+                  <Link to={`/support/notices/${notice.id}`}>
+                    {notice.pinned && (
+                      <span className="notice-badge">필독</span>
+                    )}
+                    {notice.title}
+                  </Link>
                 </td>
+
+                {/* 작성일 */}
                 <td>{formatDate(notice.createdAt)}</td>
+
+                {/* 조회수 */}
                 <td>{notice.viewCount.toLocaleString()}</td>
               </tr>
             ))}

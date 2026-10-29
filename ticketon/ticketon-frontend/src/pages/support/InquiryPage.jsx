@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createInquiry, getMyInquiries } from '../../services/supportService';
 import { errorText, formatDateTime } from '../../api/api';
+import './InquiryPage.css';
 
 const EMPTY_FORM = { title: '', content: '' };
 
@@ -75,8 +76,6 @@ export default function InquiryPage() {
 
   return (
     <section className="inquiry-page">
-      <h1>1:1 문의</h1>
-
       {!isWriting && (
         <button type="button" onClick={openForm}>
           문의하기

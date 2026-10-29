@@ -26,6 +26,17 @@ public class PaymentService {
     @Transactional
     public PaymentResponse create(Long memberId, PaymentCreateRequest req) {
         BigDecimal amount = bookingPort.preparePaymentAmount(req.bookingId(), memberId, req.usePoints());
+        // preparePaymentAmount locks the pending booking row. Reuse its active READY payment,
+        // so parallel/repeated create calls cannot create multiple payable orders.
+        var existingReady = paymentRepository.findFirstByBookingIdAndStatusOrderByIdDesc(
+                req.bookingId(), PaymentStatus.READY);
+        if (existingReady.isPresent()) {
+            Payment payment = existingReady.get();
+            if (payment.getAmount().compareTo(amount) != 0) {
+                throw new BusinessException(ErrorCode.INVALID_PAYMENT_STATUS);
+            }
+            return PaymentResponse.from(payment);
+        }
         String orderId = "ORDER-" + UUID.randomUUID().toString().replace("-", "");
         Payment payment = paymentRepository.save(
                 Payment.ready(req.bookingId(), amount, orderId, null, req.paymentMethod()));
@@ -41,7 +52,11 @@ public class PaymentService {
     /** 2단계: 결제 승인 → PAID → 예매 확정 → 티켓 발급 (한 트랜잭션) */
     @Transactional
     public PaymentResponse confirm(Long memberId, Long paymentId, PaymentConfirmRequest req) {
-        Payment payment = findOwned(paymentId, memberId);
+        Payment payment = paymentRepository.findByIdWithLock(paymentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND));
+        if (!bookingPort.isOwner(payment.getBookingId(), memberId)) {
+            throw new BusinessException(ErrorCode.PAYMENT_NOT_FOUND);
+        }
 
         if (payment.getStatus() == PaymentStatus.PAID) {
             if (req.paymentKey().equals(payment.getPaymentKey())) return PaymentResponse.from(payment);
@@ -54,6 +69,7 @@ public class PaymentService {
         }
 
         boolean pointsOnly = payment.getAmount().signum() == 0;
+        System.out.println("pointsOnly값 : " +pointsOnly);
         if (pointsOnly) {
             if (req.amount().signum() != 0 || !("POINTS-" + paymentId).equals(req.paymentKey())) {
                 payment.markFailed("포인트 전액 결제 정보가 일치하지 않습니다.");
@@ -96,7 +112,7 @@ public class PaymentService {
         Payment payment = latest(bookingId);
         BigDecimal refundAmount = payment.getAmount().subtract(cancelFee).max(BigDecimal.ZERO);
         if (payment.getAmount().signum() > 0) {
-            portOneClient.cancelPayment(payment.getPaymentKey(), refundAmount, reason);
+            portOneClient.cancelPayment(payment.getPaymentKey(), refundAmount, payment.getAmount(), reason);
         }
         payment.markRefunded(refundAmount);
         bookingPort.restoreUsedPoints(bookingId);
@@ -114,6 +130,7 @@ public class PaymentService {
         return paymentRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND));
     }
+
 
     /** 본인 예매의 결제만 조회·승인할 수 있다. 다른 회원의 결제는 없는 것으로 처리(404). */
     private Payment findOwned(Long paymentId, Long memberId) {

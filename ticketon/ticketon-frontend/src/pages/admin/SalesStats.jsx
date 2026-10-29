@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getSalesStats } from '../../services/adminService';
+import { getSalesStats, downloadSalesCsv } from '../../services/adminService';
 import { errorText } from '../../api/api';
 import { SalesTrendChart, ShareList } from './SalesCharts';
 import './Admin.css';
@@ -40,6 +40,20 @@ export default function SalesStats() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [downloading, setDownloading] = useState(false);   // 엑셀 다운로드 중
+
+  // 엑셀(CSV) 다운로드: 지금 화면의 기간·단위 그대로 (요약·추이·공연 순위 상위 20·장르별·결제수단별)
+  const handleDownload = async () => {
+    try {
+      setDownloading(true);
+      await downloadSalesCsv(search);
+    } catch (e) {
+      alert('다운로드에 실패했습니다. ' + errorText(e));
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   // 기간을 빠르게 바꿀 때 늦게 도착한 예전 응답이 화면을 덮어쓰지 않도록 (예매 관리와 같은 방식)
   const requestIdRef = useRef(0);
 
@@ -79,27 +93,27 @@ export default function SalesStats() {
   // 요약 카드 4개 (대시보드 카드와 같은 모양)
   const cards = summary
     ? [
-        {
-          label: '순매출',
-          value: won(summary.netAmount),
-          sub: `총 결제 ${won(summary.grossAmount)} · 환불 ${won(summary.refundAmount)}`,
-        },
-        {
-          label: '결제 예매',
-          value: `${summary.paidBookingCount.toLocaleString()}건`,
-          sub: `판매 좌석 ${summary.soldSeatCount.toLocaleString()}석`,
-        },
-        {
-          label: '객단가',
-          value: won(summary.avgOrderAmount),
-          sub: '총 결제 ÷ 결제 예매',
-        },
-        {
-          label: '취소',
-          value: `${summary.cancelledBookingCount.toLocaleString()}건`,
-          sub: `환불 대기 ${won(summary.refundPendingAmount)}`,
-        },
-      ]
+      {
+        label: '순매출',
+        value: won(summary.netAmount),
+        sub: `총 결제 ${won(summary.grossAmount)} · 환불 ${won(summary.refundAmount)}`,
+      },
+      {
+        label: '결제 예매',
+        value: `${summary.paidBookingCount.toLocaleString()}건`,
+        sub: `판매 좌석 ${summary.soldSeatCount.toLocaleString()}석`,
+      },
+      {
+        label: '객단가',
+        value: won(summary.avgOrderAmount),
+        sub: '총 결제 ÷ 결제 예매',
+      },
+      {
+        label: '취소',
+        value: `${summary.cancelledBookingCount.toLocaleString()}건`,
+        sub: `환불 대기 ${won(summary.refundPendingAmount)}`,
+      },
+    ]
     : [];
 
   return (
@@ -107,6 +121,17 @@ export default function SalesStats() {
       <p className="admin-breadcrumb">관리자 › 매출 통계</p>
       <div className="admin-page-header">
         <h1>매출 통계</h1>
+        <div className="admin-page-actions">
+          <button
+            type="button"
+            className="admin-btn admin-btn-lg"
+            onClick={handleDownload}
+            disabled={downloading || loading}
+            title="지금 기간의 매출 통계를 CSV(엑셀)로 받습니다"
+          >
+            {downloading ? '내려받는 중...' : '엑셀 다운로드'}
+          </button>
+        </div>
       </div>
 
       {/* 기간 선택 */}

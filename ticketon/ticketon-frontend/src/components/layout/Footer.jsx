@@ -1,10 +1,16 @@
-
 import React from 'react';
 import { Link } from 'react-router-dom';
 import './Footer.css';
 import ticketOnLogo from '../../assets/logo/ticketon-logo-dark.png';
 
 export default function Footer() {
+  const scrollToTop = () => {
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
+  };
+
   return (
     <footer className="site-footer">
       <div className="footer-inner">
@@ -14,14 +20,33 @@ export default function Footer() {
           </Link>
 
           <nav className="footer-links" aria-label="푸터 메뉴">
-            <Link to="/company">회사소개</Link>
-            <Link to="/terms">이용약관</Link>
-            <Link to="/privacy" className="footer-link-strong">
+            <Link to="/company" onClick={() => window.scrollTo(0, 0)}>
+              회사소개
+            </Link>
+
+            <Link to="/terms" onClick={() => window.scrollTo(0, 0)}>
+              이용약관
+            </Link>
+
+            <Link
+              to="/privacy"
+              className="footer-link-strong"
+              onClick={() => window.scrollTo(0, 0)}
+            >
               개인정보 처리방침
             </Link>
-            <Link to="/youth-policy">청소년 보호정책</Link>
-            <Link to="/support/faq">고객센터</Link>
-            <Link to="/ticket-sales">티켓판매안내</Link>
+
+            <Link to="/youth-policy" onClick={() => window.scrollTo(0, 0)}>
+              청소년 보호정책
+            </Link>
+
+            <Link to="/support/faq" onClick={() => window.scrollTo(0, 0)}>
+              고객센터
+            </Link>
+
+            <Link to="/ticket-sales" onClick={() => window.scrollTo(0, 0)}>
+              티켓판매안내
+            </Link>
           </nav>
         </div>
 

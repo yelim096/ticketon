@@ -44,10 +44,10 @@
   display: inline-block;
   margin-top: 28px;
   padding: 10px 14px;
-  border: 1px solid #e5defb;
+  border: 1px solid red;
   border-radius: 8px;
-  background: #faf8ff;
-  color: #6548c6;
+  background: red;
+  color: #fff;
   font-size: 13px;
   line-height: 1.6;
 }
@@ -95,8 +95,8 @@
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: #f0ebff;
-  color: #7657dc;
+  background: red;
+  color: #fff;
   font-size: 14px;
   font-weight: 800;
 }
@@ -145,14 +145,14 @@
 
 .ticket-sales-check-icon {
   flex-shrink: 0;
-  color: #7657dc;
+  color: red;
   font-weight: 800;
 }
 
 .ticket-sales-notice-section {
   padding: 64px 0;
-  background: #211c32;
-  color: #fff;
+  background: #fff;
+  color: #000;
 }
 
 .ticket-sales-notice-section h2 {
@@ -174,16 +174,16 @@
   gap: 10px;
   margin-top: 28px;
   padding: 12px 18px;
-  border: 1px solid #62577c;
+  border: 1px solid #fff;
   border-radius: 8px;
   color: #fff;
   font-size: 14px;
   text-decoration: none;
-  transition: background-color 0.2s ease;
+  background: red;
 }
 
 .ticket-sales-home-link:hover {
-  background: #39304f;
+  background: red;
 }
 
 @media (max-width: 900px) {

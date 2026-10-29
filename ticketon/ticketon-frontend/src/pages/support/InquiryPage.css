@@ -1,0 +1,275 @@
+
+.inquiry-page {
+  width: 100%;
+  min-width: 0;
+  color: #292929;
+}
+
+.inquiry-page h1 {
+  margin: 0 0 24px;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+}
+
+.inquiry-page h2 {
+  margin: 34px 0 16px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.inquiry-page > button {
+  display: block;
+  min-height: 40px;
+  margin-left: auto;
+  padding: 0 18px;
+  border: 1px solid #292b36;
+  border-radius: 5px;
+  background: #292b36;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inquiry-page > button:hover {
+  background: #414353;
+}
+
+/* 문의 작성 폼 */
+.inquiry-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 24px;
+  border: 1px solid #e8e8e8;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.inquiry-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 8px;
+  color: #333;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.inquiry-form input,
+.inquiry-form textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #dedede;
+  border-radius: 5px;
+  outline: none;
+  background: #fff;
+  color: #292929;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.7;
+  box-sizing: border-box;
+}
+
+.inquiry-form input {
+  min-height: 44px;
+}
+
+.inquiry-form textarea {
+  min-height: 180px;
+  resize: vertical;
+}
+
+.inquiry-form input:focus,
+.inquiry-form textarea:focus {
+  border-color: #777;
+  box-shadow: 0 0 0 3px rgba(41, 43, 54, 0.06);
+}
+
+.inquiry-form input::placeholder,
+.inquiry-form textarea::placeholder {
+  color: #aaa;
+}
+
+/* 서버 검증 오류 */
+.field-error {
+  margin: 0;
+  color: #c62828;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 취소 및 등록 버튼 */
+.inquiry-form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.inquiry-form button {
+  min-width: 76px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #dedede;
+  border-radius: 5px;
+  background: #fff;
+  color: #444;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.inquiry-form button[type='submit'] {
+  border-color: #292b36;
+  background: #292b36;
+  color: #fff;
+}
+
+.inquiry-form button:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.inquiry-form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 문의 목록 */
+.inquiry-list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid #292b36;
+  list-style: none;
+}
+
+.inquiry-list > li {
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.inquiry-list > li > button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  min-height: 62px;
+  padding: 16px 8px;
+  border: 0;
+  background: #fff;
+  color: #292929;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.inquiry-list > li > button:hover {
+  background: #faf8f8;
+}
+
+.inquiry-list > li > button span {
+  flex-shrink: 0;
+  color: #a45b75;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.inquiry-list > li > button small {
+  margin-left: auto;
+  color: #999;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 문의 내용 펼침 영역 */
+.inquiry-detail {
+  padding: 22px 16px;
+  border-top: 1px solid #eee;
+  background: #fafafa;
+  color: #555;
+  font-size: 14px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.inquiry-detail > p {
+  margin: 0 0 12px;
+}
+
+/* 관리자 답변 */
+.inquiry-answer {
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid #eee;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.inquiry-answer strong {
+  margin-right: 8px;
+  color: #292b36;
+  font-size: 14px;
+}
+
+.inquiry-answer small {
+  color: #999;
+  font-size: 12px;
+}
+
+.inquiry-answer p {
+  margin: 14px 0 0;
+  color: #555;
+  font-size: 14px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+/* 로딩 및 빈 목록 */
+.inquiry-page > p {
+  color: #777;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+@media (max-width: 640px) {
+  .inquiry-page h1 {
+    font-size: 22px;
+  }
+
+  .inquiry-page h2 {
+    margin-top: 28px;
+    font-size: 17px;
+  }
+
+  .inquiry-form {
+    padding: 16px;
+  }
+
+  .inquiry-form textarea {
+    min-height: 150px;
+  }
+
+  .inquiry-list > li > button {
+    gap: 8px;
+    padding: 14px 4px;
+    font-size: 13px;
+  }
+
+  .inquiry-list > li > button small {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .inquiry-detail {
+    padding: 18px 12px;
+  }
+
+  .inquiry-answer {
+    padding: 14px;
+  }
+}

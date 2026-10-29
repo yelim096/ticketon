@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getNotice } from '../../services/supportService';
 import { errorText } from '../../api/api';
+import './NoticeDetail.css';
 
 // '2026-10-26T10:25:00' → '2026.10.26 10:25'
 const formatDateTime = (v) => (v ? `${v.slice(0, 10).replaceAll('-', '.')} ${v.slice(11, 16)}` : '-');

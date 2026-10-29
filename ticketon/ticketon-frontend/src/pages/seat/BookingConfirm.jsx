@@ -143,6 +143,7 @@ export default function BookingConfirm() {
       0
     );
 
+
     const wheelchairTotal = wheelchairSeats.reduce(
       (sum, seat) => sum + Number(seat.ticketOptions?.[0]?.price ?? seat.price),
       0

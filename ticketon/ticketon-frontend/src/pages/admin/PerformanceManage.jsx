@@ -5,6 +5,8 @@ import {
   getAdminPerformance,
   getAdminVenues,
   createAdminPerformance,
+  updateAdminPerformance,
+  deleteAdminPerformance,
 } from '../../services/adminService';
 import { errorText } from '../../api/api';
 import AdminPagination from './AdminPagination';
@@ -14,15 +16,16 @@ const PAGE_SIZE = 10;
 
 // KOPIS 장르 이름 (DB의 genrenm 값과 같아야 함)
 const GENRES = ['', '연극', '뮤지컬', '서양음악(클래식)', '한국음악(국악)', '대중음악', '무용', '대중무용', '서커스/마술', '복합'];
-// 공연 상태: DB(prfstate)에는 KOPIS와 같은 코드(01/02/03)로 저장된다
+// 공연 상태: DB(prfstate)에는 KOPIS 수집과 같은 한글 이름(공연예정/공연중/공연완료)으로 저장된다
+// 검색은 이름으로 보내고, 서버가 예전 코드(01/02/03) 데이터도 같이 찾아 준다
 const STATES = [
   { value: '', label: '전체' },
-  { value: '01', label: '공연예정' },
-  { value: '02', label: '공연중' },
-  { value: '03', label: '공연완료' },
+  { value: '공연예정', label: '공연예정' },
+  { value: '공연중', label: '공연중' },
+  { value: '공연완료', label: '공연완료' },
 ];
 const STATE_NAME = { '01': '공연예정', '02': '공연중', '03': '공연완료' };
-// 예전 데이터처럼 한글('공연중')로 저장된 값도 코드로 바꿔서 같은 모양으로 보여준다
+// 표시·뱃지 색은 코드 기준으로 맞춘다 (한글 이름·예전 코드 어느 쪽이 와도 같은 모양)
 const STATE_CODE = { 공연예정: '01', 공연중: '02', 공연완료: '03' };
 const toStateCode = (state) => STATE_CODE[state] ?? state;
 const stateLabel = (state) => STATE_NAME[toStateCode(state)] ?? state ?? '-';
@@ -80,8 +83,9 @@ export default function PerformanceManage() {
 
   const [detail, setDetail] = useState(null); // 선택한 공연 상세
 
-  // 공연 등록 (모달)
+  // 공연 등록·수정 (같은 모달). editingId 가 있으면 수정, null 이면 등록
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [createForm, setCreateForm] = useState(EMPTY_CREATE);
   const [venues, setVenues] = useState([]);   // 공연장 select 목록 (처음 열 때 한 번만 불러옴)
   const [saving, setSaving] = useState(false);
@@ -141,16 +145,65 @@ export default function PerformanceManage() {
     }
   };
 
-  // ===== 공연 등록 =====
-  const openCreate = async () => {
-    setCreateForm(EMPTY_CREATE);
-    setIsCreateOpen(true);
+  // 공연장 select 목록 (처음 한 번만 불러옴)
+  const loadVenues = async () => {
     if (venues.length > 0) return;
     try {
       setVenues(await getAdminVenues());
     } catch (e) {
       alert('공연장 목록을 불러오지 못했습니다. ' + errorText(e));
     }
+  };
+
+  // ===== 공연 등록 =====
+  const openCreate = () => {
+    setEditingId(null);
+    setCreateForm(EMPTY_CREATE);
+    setIsCreateOpen(true);
+    loadVenues();
+  };
+
+  // 공연 삭제: 관리자 등록 공연(TO...)만, 예매 내역이 있으면 서버가 막는다 (409 PERFORMANCE_HAS_RESERVATIONS)
+  const handleDelete = async () => {
+    if (saving) return;
+    const message =
+      `${detail.performanceId} ${detail.title}\n` +
+      '공연과 회차·포스터를 모두 삭제할까요? 되돌릴 수 없습니다.\n' +
+      '(예매 내역이 있는 공연은 삭제할 수 없습니다)';
+    if (!window.confirm(message)) return;
+
+    try {
+      setSaving(true);
+      const result = await deleteAdminPerformance(detail.performanceId);
+      setDetail(null);
+      setSearch((prev) => ({ ...prev }));   // 목록 다시 불러오기
+      alert(`공연을 삭제했습니다. (회차 ${result.deletedSchedules}개 함께 삭제)`);
+    } catch (e) {
+      alert('삭제에 실패했습니다. ' + errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ===== 공연 수정: 상세 값으로 폼을 채워서 같은 모달을 연다 =====
+  const openEdit = () => {
+    setEditingId(detail.performanceId);
+    setCreateForm({
+      title: detail.title ?? '',
+      genre: detail.genreName ?? '',
+      venueId: detail.venueId ?? '',
+      startDate: detail.startDate ?? '',
+      endDate: detail.endDate ?? '',
+      runtime: detail.runtime ?? '',
+      age: detail.age ?? '',
+      cast: detail.cast ?? '',
+      producer: detail.producer ?? '',
+      priceGuidance: detail.priceGuidance ?? '',
+      timeGuidance: detail.timeGuidance ?? '',
+      posterUrl: detail.posterUrl ?? '',
+    });
+    setIsCreateOpen(true);
+    loadVenues();
   };
 
   const closeCreate = () => {
@@ -177,6 +230,25 @@ export default function PerformanceManage() {
       return;
     }
 
+    // ----- 수정 -----
+    if (editingId) {
+      try {
+        setSaving(true);
+        const updated = await updateAdminPerformance(editingId, f);
+        setSaving(false);
+        setIsCreateOpen(false);
+        setDetail(updated);                   // 오른쪽 상세를 바로 새 값으로
+        setSearch((prev) => ({ ...prev }));   // 목록도 다시 불러오기 (공연명·상태가 바뀌었을 수 있음)
+        alert('공연 정보가 수정되었습니다.');
+      } catch (err) {
+        alert('수정에 실패했습니다. ' + (firstFieldError(err) ?? errorText(err)));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    // ----- 등록 -----
     try {
       setSaving(true);
       const newId = await createAdminPerformance(f);
@@ -234,25 +306,25 @@ export default function PerformanceManage() {
             </select>
           </label>
           <div className="admin-field">
-          기간
-          <div className="admin-date-range">
-            <input
-              type="date"
-              aria-label="기간 시작일"
-              value={form.from}
-              max={form.to || undefined}
-              onChange={(e) => changeFilter('from', e.target.value)}
-            />
-            <span>~</span>
-            <input
-              type="date"
-              aria-label="기간 종료일"
-              value={form.to}
-              min={form.from || undefined}
-              onChange={(e) => changeFilter('to', e.target.value)}
-            />
+            기간
+            <div className="admin-date-range">
+              <input
+                type="date"
+                aria-label="기간 시작일"
+                value={form.from}
+                max={form.to || undefined}
+                onChange={(e) => changeFilter('from', e.target.value)}
+              />
+              <span>~</span>
+              <input
+                type="date"
+                aria-label="기간 종료일"
+                value={form.to}
+                min={form.from || undefined}
+                onChange={(e) => changeFilter('to', e.target.value)}
+              />
+            </div>
           </div>
-        </div>
           <label className="admin-field admin-field-grow">
             공연명
             <input
@@ -275,7 +347,7 @@ export default function PerformanceManage() {
         <div className="admin-card">
           <div className="admin-card-header">
             <h2 className="admin-card-title">총 {pageInfo.totalElements.toLocaleString()}건</h2>
-            <span className="admin-card-hint">줄을 누르면 오른쪽에 상세가 표시됩니다</span> 
+            <span className="admin-card-hint">줄을 누르면 오른쪽에 상세가 표시됩니다</span>
           </div>
 
           {loading && <p className="admin-empty">불러오는 중...</p>}
@@ -364,7 +436,27 @@ export default function PerformanceManage() {
               </dd>
               <dt>상태</dt>
               <dd>{stateLabel(detail.prfState)}</dd>
+              <dt>관람 시간</dt>
+              <dd>{detail.runtime ?? '-'}</dd>
+              <dt>관람 연령</dt>
+              <dd>{detail.age ?? '-'}</dd>
+              <dt>가격</dt>
+              <dd>{detail.priceGuidance ?? '-'}</dd>
             </dl>
+
+            {/* KOPIS 공연은 새벽 동기화가 덮어쓰므로 관리자 등록 공연(TO...)만 수정 */}
+            {detail.editable ? (
+              <div className="perf-edit-actions">
+                <button type="button" className="admin-btn admin-btn-outline" onClick={openEdit} disabled={saving}>
+                  공연 정보 수정
+                </button>
+                <button type="button" className="admin-btn perf-delete-btn" onClick={handleDelete} disabled={saving}>
+                  {saving ? '삭제 중...' : '삭제'}
+                </button>
+              </div>
+            ) : (
+              <p className="admin-form-help perf-edit-help">KOPIS에서 가져온 공연은 수정할 수 없습니다.</p>
+            )}
 
             <h3 className="admin-section-title">이미지</h3>
             {detail.images.length === 0 ? (
@@ -397,12 +489,12 @@ export default function PerformanceManage() {
         )}
       </div>
 
-      {/* 공연 등록 (모달) */}
+      {/* 공연 등록·수정 (모달) */}
       {isCreateOpen && (
         <div className="admin-modal-backdrop" onClick={closeCreate}>
           {/* 모달 안쪽을 클릭해도 닫히지 않도록 */}
           <div className="admin-modal admin-modal-lg" onClick={(e) => e.stopPropagation()}>
-            <h2>공연 등록</h2>
+            <h2>{editingId ? `공연 수정 (${editingId})` : '공연 등록'}</h2>
 
             <form onSubmit={handleCreate} className="admin-form">
               <label>
@@ -464,6 +556,7 @@ export default function PerformanceManage() {
               </div>
               <p className="admin-form-help">
                 상태는 기간으로 자동 정해집니다
+                {editingId && ' (회차가 있으면 공연장 변경·회차 밖으로 기간 줄이기는 안 됩니다)'}
                 {createState && (
                   <>
                     {' '}→ <span className={`admin-badge ${STATE_BADGE[createState] ?? ''}`}>{STATE_NAME[createState]}</span>
@@ -544,7 +637,7 @@ export default function PerformanceManage() {
                   취소
                 </button>
                 <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
-                  {saving ? '등록 중...' : '등록'}
+                  {saving ? '저장 중...' : editingId ? '수정' : '등록'}
                 </button>
               </div>
             </form>
