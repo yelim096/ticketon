@@ -116,6 +116,8 @@ public class BookingCancelService {
             return BookingResponse.from(booking);
         }
 
+        paymentService.cancelBeforePay(bookingId);
+
         if (paymentExpired) {
             // 결제 기한이 지난 예매는 만료 처리한다.
             booking.expire();
@@ -126,5 +128,18 @@ public class BookingCancelService {
         }
 
         return BookingResponse.from(booking);
+    }
+
+    /** 좌석 재선택을 위해, 해당 좌석이 속한 내 결제 대기 예매를 취소한다. */
+    @Transactional
+    public void cancelMyPendingBySeats(List<Long> scheduleSeatIds, Long memberId) {
+        if (scheduleSeatIds == null || scheduleSeatIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "좌석 정보가 없습니다.");
+        }
+        List<Long> bookingIds = bookingSeatRepository.findPendingBookingIds(
+                memberId, BookingStatus.PENDING, scheduleSeatIds);
+        for (Long bookingId : bookingIds) {
+            cancelMyBooking(bookingId, memberId, "좌석 재선택");
+        }
     }
 }

@@ -43,6 +43,11 @@ public class SeatCaptchaService {
     private final Map<String, Instant> expires =
             new ConcurrentHashMap<>();
 
+    private static final int MAX_ATTEMPTS = 5;
+    private final Map<String, Integer> attempts = new ConcurrentHashMap<>();
+
+    public enum VerifyResult { SUCCESS, WRONG, EXPIRED }
+
     /**
      * 예매용 보안문자를 발급한다.
      */
@@ -71,27 +76,48 @@ public class SeatCaptchaService {
 
     /**
      * 보안문자 정답을 검증한다.
-     * 한 번 검증을 시도하면 해당 보안문자는 폐기된다.
+     * 오답은 MAX_ATTEMPTS 번까지 허용하고, 정답이거나 횟수를 넘기거나 시간이 지나면 폐기한다.
      */
-    public boolean verify(String captchaId, String answer) {
+    public VerifyResult verify(String captchaId, String answer) {
         if (captchaId == null || answer == null) {
-            return false;
+            return VerifyResult.WRONG;
         }
 
-        String storedAnswer = answers.remove(captchaId);
-        Instant expiresAt = expires.remove(captchaId);
-
-        if (storedAnswer == null || expiresAt == null) {
-            return false;
+        String stored = answers.get(captchaId);
+        Instant expiresAt = expires.get(captchaId);
+        if (stored == null || expiresAt == null) {
+            return VerifyResult.EXPIRED;
         }
 
         if (!Instant.now().isBefore(expiresAt)) {
-            return false;
+            discard(captchaId);
+            return VerifyResult.EXPIRED;
         }
 
-        return storedAnswer.equals(
-                answer.trim().toUpperCase()
-        );
+        if (stored.equals(answer.trim().toUpperCase())) {
+            // 정답: 한 번만 쓸 수 있게 폐기 (동시에 두 번 성공하는 것을 막는다)
+            return answers.remove(captchaId, stored)
+                    ? discardAndReturn(captchaId, VerifyResult.SUCCESS)
+                    : VerifyResult.EXPIRED;
+        }
+
+        int count = attempts.merge(captchaId, 1, Integer::sum);
+        if (count >= MAX_ATTEMPTS) {
+            discard(captchaId);
+            return VerifyResult.EXPIRED;
+        }
+        return VerifyResult.WRONG;
+    }
+
+    private void discard(String captchaId) {
+        answers.remove(captchaId);
+        expires.remove(captchaId);
+        attempts.remove(captchaId);
+    }
+
+    private VerifyResult discardAndReturn(String captchaId, VerifyResult result) {
+        discard(captchaId);
+        return result;
     }
 
     /**
@@ -105,8 +131,13 @@ public class SeatCaptchaService {
             if (!now.isBefore(expiresAt)) {
                 expires.remove(captchaId, expiresAt);
                 answers.remove(captchaId);
+                attempts.remove(captchaId);
             }
         });
+
+        sessions.entrySet().removeIf(e ->
+                !now.isBefore(e.getValue().idleExpiresAt())
+                || !now.isBefore(e.getValue().startedAt().plusSeconds(SESSION_MAX_SECONDS)));
     }
 
     /**
@@ -267,5 +298,38 @@ public class SeatCaptchaService {
                 charGraphics.dispose();
             }
         }
+    }
+
+    private static final int SESSION_IDLE_SECONDS = 600;   // 10분 무조작 만료
+    private static final int SESSION_MAX_SECONDS = 1800;   // 인증 후 최대 30분
+
+    private record Session(Instant startedAt, Instant idleExpiresAt) {}
+
+    private final Map<Long, Session> sessions = new ConcurrentHashMap<>();
+
+    public void markVerified(Long memberId) {
+        if (memberId == null) return;
+        Instant now = Instant.now();
+        sessions.put(memberId,
+                new Session(now, now.plusSeconds(SESSION_IDLE_SECONDS)));
+    }
+
+    public boolean touchIfActive(Long memberId) {
+        if (memberId == null) return false;
+
+        Instant now = Instant.now();
+        Session session = sessions.get(memberId);
+
+        if (session == null
+                || !now.isBefore(session.idleExpiresAt())
+                || !now.isBefore(session.startedAt().plusSeconds(SESSION_MAX_SECONDS))) {
+            sessions.remove(memberId);
+            return false;
+        }
+
+        // 시작 시각은 유지하고 무조작 만료만 10분 뒤로 갱신
+        sessions.put(memberId,
+                new Session(session.startedAt(), now.plusSeconds(SESSION_IDLE_SECONDS)));
+        return true;
     }
 }

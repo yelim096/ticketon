@@ -39,7 +39,7 @@ public class BookingController {
         }
 
         Booking booking = bookingService.createPendingBooking(
-                request.scheduleSeatIds(),
+                request.resolvedItems(),
                 principal.getMemberId()
         );
 

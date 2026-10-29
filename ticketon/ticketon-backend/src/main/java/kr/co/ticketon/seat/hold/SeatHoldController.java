@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
+import kr.co.ticketon.seat.captcha.SeatCaptchaService;
 import kr.co.ticketon.seat.dto.MySeatHoldResponseDto;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,15 +13,19 @@ import org.springframework.web.bind.annotation.*;
 
 import kr.co.ticketon.global.security.MemberPrincipal;
 import kr.co.ticketon.seat.dto.SeatHoldRequestDto;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/seats/hold")
 public class SeatHoldController {
 
     private final SeatHoldService seatHoldService;
+    private final SeatCaptchaService seatCaptchaService;
 
-    public SeatHoldController(SeatHoldService seatHoldService) {
+    public SeatHoldController(SeatHoldService seatHoldService,
+                              SeatCaptchaService seatCaptchaService) {
         this.seatHoldService = seatHoldService;
+        this.seatCaptchaService = seatCaptchaService;
     }
 
     /**
@@ -31,6 +36,12 @@ public class SeatHoldController {
             @AuthenticationPrincipal MemberPrincipal principal,
             @RequestBody SeatHoldRequestDto request
     ) {
+        if (!seatCaptchaService.touchIfActive(principal.getMemberId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "세션이 만료되었습니다. 보안문자를 다시 인증해 주세요."
+            );
+        }
         LocalDateTime expiresAt = seatHoldService.holdSeats(
                 request.getScheduleSeatIds(),
                 principal.getMemberId()

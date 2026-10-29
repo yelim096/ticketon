@@ -4,8 +4,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import kr.co.ticketon.seat.entity.ScheduleSeat;
 import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
 import kr.co.ticketon.seat.entity.VenueSeat;
+import kr.co.ticketon.seat.pricing.SeatPricing;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 public class SeatResponseDto {
 
@@ -23,8 +25,9 @@ public class SeatResponseDto {
     private final BigDecimal price;
     private final ScheduleSeatStatus status;
 
-    private final Integer posX;
-    private final Integer posY;
+    private final BigDecimal posX;
+    private final BigDecimal posY;
+    private final BigDecimal rotation;
 
     public SeatResponseDto(
             Long scheduleSeatId,
@@ -37,8 +40,9 @@ public class SeatResponseDto {
             boolean isWheelchair,
             BigDecimal price,
             ScheduleSeatStatus status,
-            Integer posX,
-            Integer posY
+            BigDecimal posX,
+            BigDecimal posY,
+            BigDecimal rotation
     ) {
         this.scheduleSeatId = scheduleSeatId;
         this.venueSeatId = venueSeatId;
@@ -52,10 +56,20 @@ public class SeatResponseDto {
         this.status = status;
         this.posX = posX;
         this.posY = posY;
+        this.rotation = rotation;
     }
 
     public static SeatResponseDto from(ScheduleSeat scheduleSeat) {
         VenueSeat venueSeat = scheduleSeat.getVenueSeat();
+
+        // 만료된 임시 선점은 정리 스케줄러가 돌기 전에도 예매 가능으로 표시한다.
+        ScheduleSeatStatus status = scheduleSeat.getStatus();
+        if (status == ScheduleSeatStatus.HELD
+                && scheduleSeat.getHoldExpiresAt() != null
+                && !scheduleSeat.getHoldExpiresAt().isAfter(LocalDateTime.now())) {
+            status = ScheduleSeatStatus.AVAILABLE;
+        }
+
 
         return new SeatResponseDto(
                 scheduleSeat.getScheduleSeatId(),
@@ -66,10 +80,11 @@ public class SeatResponseDto {
                 venueSeat.getSeatNumber(),
                 scheduleSeat.getSeatGrade(),
                 venueSeat.isWheelchair(),
-                scheduleSeat.getPrice(),
-                scheduleSeat.getStatus(),
+                SeatPricing.displayPrice(scheduleSeat),   // 휠체어석은 50% 적용가
+                status,
                 venueSeat.getPosX(),
-                venueSeat.getPosY()
+                venueSeat.getPosY(),
+                venueSeat.getRotation()
         );
     }
 
@@ -110,11 +125,13 @@ public class SeatResponseDto {
         return status;
     }
 
-    public Integer getPosX() {
+    public BigDecimal getPosX() {
         return posX;
     }
 
-    public Integer getPosY() {
+    public BigDecimal getPosY() {
         return posY;
     }
+
+    public BigDecimal getRotation() { return rotation; }
 }
