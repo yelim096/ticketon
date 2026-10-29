@@ -4,8 +4,6 @@ import { restoreLogin } from '../api/api';
 
 // Main Layout
 import MainLayout from '../components/layout/MainLayout';
-// 관리자 전용 레이아웃
-import AdminLayout from '../components/layout/AdminLayout';
 
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
@@ -29,7 +27,6 @@ import Login from '../pages/auth/Login';
 import Signup from '../pages/auth/Signup';
 import MyPage from '../pages/member/MyPage';
 import MemberEdit from '../pages/member/MemberEdit';
-import AdminLayout from '../components/layout/AdminLayout';  
 
 // 3번: 박지민 (좌석/예매)
 import SeatSelect from '../pages/seat/SeatSelect';
@@ -54,7 +51,6 @@ import FaqPage from '../pages/support/FaqPage';
 import InquiryPage from '../pages/support/InquiryPage';
 
 import SalesStats from '../pages/admin/SalesStats';
-import ScheduleManage from '../pages/admin/ScheduleManage';
 import NoticeManage from '../pages/admin/NoticeManage';
 import NoticePage from '../pages/support/NoticePage';
 import NoticeDetail from '../pages/support/NoticeDetail';
@@ -88,6 +84,7 @@ export default function AppRouter() {
           <Route path="/admin/login" element={<Navigate to="/login" replace />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
+          <Route path="/mypage/bookings/:bookingId" element={<PrivateRoute><MyPage booking /></PrivateRoute>} />
           <Route path="/mypage/edit" element={<PrivateRoute allowAdmin><MemberEdit /></PrivateRoute>} />
 
       
@@ -111,16 +108,6 @@ export default function AppRouter() {
           <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />
           <Route path="/support/notices" element={<NoticePage />} />
           <Route path="/support/notices/:id" element={<NoticeDetail />} />
-
-          {/* 관리자 (관리자 전용 레이아웃이 생기면 이 묶음을 그대로 옮긴다) */}
-          <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
-          <Route path="/admin/performances" element={<AdminRoute><PerformanceManage /></AdminRoute>} />
-          <Route path="/admin/performances/:performanceId/schedules" element={<AdminRoute><ScheduleManage /></AdminRoute>} />
-          <Route path="/admin/faqs" element={<AdminRoute><FaqManage /></AdminRoute>} />
-          <Route path="/admin/inquiries" element={<AdminRoute><InquiryManage /></AdminRoute>} />
-
-          <Route path="/admin/sales" element={<AdminRoute><SalesStats /></AdminRoute>} />
-          <Route path="/admin/bookings" element={<AdminRoute><BookingManage /></AdminRoute>} />
         </Route>
 
         {/* 관리자 전용 영역 */}

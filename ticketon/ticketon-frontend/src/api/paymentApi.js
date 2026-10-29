@@ -40,7 +40,11 @@ export const createPayment = (body, amount) => {
 
 // 결제 승인(결과 처리)
 export const confirmPayment = (paymentId, body) => {
-  if (!USE_MOCK) return api.post(`/payments/${paymentId}/confirm`, body).then(unwrap);
+  if (!USE_MOCK) {
+    let resultData = api.post(`/payments/${paymentId}/confirm`, body).then(unwrap);
+    console.log('resultData: ', resultData);
+    return resultData;
+  }
   const payments = readMockPayments();
   const payment = payments[paymentId];
   if (!payment) return Promise.reject(new Error('테스트 결제 정보를 찾을 수 없습니다.'));

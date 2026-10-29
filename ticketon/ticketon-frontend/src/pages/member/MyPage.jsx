@@ -249,7 +249,7 @@ function MyInfo() {
 }
 
 /* 예매 상세 / 예매 취소 (GET /api/bookings/{id} → { booking, seats }, POST /api/bookings/{id}/cancel { reason })
-   백엔드 규칙: 결제 대기(PENDING) 예매만 취소할 수 있다. 결제 기한이 지난 예매는 취소 대신 만료 처리된다. */
+   결제 대기 예매는 수수료 없이 취소하고, 확정 예매는 PG 환불 후 취소한다. */
 function BookingDetail() {
     const { bookingId } = useParams();
     const [detail, setDetail] = useState(null); // { booking, seats }
@@ -278,7 +278,11 @@ function BookingDetail() {
 
     async function cancelBooking(e) {
         e.preventDefault();
-        if (!window.confirm("이 예매를 취소할까요?\n선점한 좌석이 풀리고 되돌릴 수 없습니다.")) {
+        const confirmed = detail?.booking?.status === "CONFIRMED";
+        const prompt = confirmed
+            ? "확정된 예매를 취소하고 결제 환불을 요청할까요?\n환불 금액은 취소 수수료를 제외해 결제 수단으로 처리됩니다."
+            : "이 예매를 취소할까요?\n선점한 좌석이 풀리고 되돌릴 수 없습니다.";
+        if (!window.confirm(prompt)) {
             return;
         }
         setBusy(true);
@@ -417,19 +421,28 @@ function BookingDetail() {
                     )}
 
                     {booking.status === "CONFIRMED" && (
-                        <div className="section">
-                            <p className="muted">
-                                결제가 끝난 예매는 여기서 바로 취소할 수 없어요. 취소가 필요하면 1:1 문의로 요청해 주세요.
-                            </p>
+                        <>
                             <div className="mypage-actions">
-                                <Link className="button secondary" to="/tickets">
-                                    내 티켓 보기
-                                </Link>
-                                <Link className="button secondary" to="/support/inquiries">
-                                    1:1 문의
-                                </Link>
+                                <Link className="button secondary" to="/tickets">내 티켓 보기</Link>
                             </div>
-                        </div>
+                            <form className="mypage-cancel" onSubmit={cancelBooking}>
+                                <h2>예매 취소 및 환불</h2>
+                                <p className="muted">취소 수수료를 제외한 금액이 결제 수단으로 환불됩니다. 취소 후에는 되돌릴 수 없어요.</p>
+                                <label>
+                                    취소 사유 (선택)
+                                    <input
+                                        value={reason}
+                                        onChange={(e) => setReason(e.target.value)}
+                                        maxLength={100}
+                                        placeholder="예: 일정 변경"
+                                    />
+                                </label>
+                                <Message text={message} />
+                                <button className="danger" disabled={busy}>
+                                    {busy ? "환불 처리 중…" : "예매 취소 및 환불"}
+                                </button>
+                            </form>
+                        </>
                     )}
 
                     {(booking.status === "CANCELLED" || booking.status === "EXPIRED") && (
@@ -438,7 +451,7 @@ function BookingDetail() {
                         </p>
                     )}
 
-                    {!pending && <Message text={message} />}
+                    {!pending && booking.status !== "CONFIRMED" && <Message text={message} />}
                 </div>
             </div>
             <Link className="mypage-back" to="/mypage">

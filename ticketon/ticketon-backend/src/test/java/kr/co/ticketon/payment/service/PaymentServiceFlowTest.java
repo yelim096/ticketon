@@ -56,7 +56,7 @@ class PaymentServiceFlowTest {
 
     @Test
     void confirmsDummyBookingRefundsPaymentAndInvalidatesItsTicketQr() {
-        when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
+        when(paymentRepository.findByIdWithLock(1L)).thenReturn(Optional.of(payment));
         when(paymentRepository.findFirstByBookingIdOrderByIdDesc(100L)).thenReturn(Optional.of(payment));
         when(bookingPort.isOwner(100L, 7L)).thenReturn(true);
         when(bookingPort.getBookingSeatIds(100L)).thenReturn(List.of(501L));
