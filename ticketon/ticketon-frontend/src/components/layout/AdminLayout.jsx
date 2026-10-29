@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../api/store';
 import { logout as serverLogout, errorText } from '../../api/api';
+import { getAdminBadges, ADMIN_BADGES_REFRESH } from '../../services/adminService';
 import './AdminLayout.css';
+
+// 사이드바 알림 숫자를 다시 불러오는 간격 (1분). 메뉴를 옮길 때와 문의 답변 직후에도 다시 불러옴
+const BADGE_REFRESH_MS = 60_000;
 
 const menuGroups = [
   {
@@ -14,7 +18,7 @@ const menuGroups = [
   {
     title: '예매 운영',
     items: [
-      { label: '예매 관리', to: '/admin/bookings', icon: '▤' },
+      { label: '예매 관리', to: '/admin/bookings', icon: '▤', badge: 'refundPending', badgeTitle: '환불 대기' },
       { label: '매출 통계', to: '/admin/sales', icon: '₩' },
     ],
   },
@@ -29,7 +33,7 @@ const menuGroups = [
     items: [
       { label: '공지사항 관리', to: '/admin/notices', icon: '📢' },
       { label: 'FAQ 관리', to: '/admin/faqs', icon: '?' },
-      { label: '문의 관리', to: '/admin/inquiries', icon: '✉' },
+      { label: '문의 관리', to: '/admin/inquiries', icon: '✉', badge: 'waitingInquiries', badgeTitle: '답변 대기' },
     ],
   },
 ];
@@ -39,6 +43,32 @@ export default function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const user = useAuth((s) => s.user);
   const navigate = useNavigate();
+
+  const { pathname } = useLocation();
+
+  // ===== 사이드바 알림 숫자 (답변 대기 문의 · 환불 대기) =====
+  // 실패해도 메뉴는 그대로 써야 하므로 오류는 무시하고 숫자만 안 보이게 한다
+  const [badges, setBadges] = useState({});
+
+  useEffect(() => {
+    let ignore = false;
+    const load = () => {
+      if (document.hidden) return;   // 다른 탭을 보고 있을 때는 부르지 않음
+      getAdminBadges()
+        .then((data) => !ignore && setBadges(data ?? {}))
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, BADGE_REFRESH_MS);
+    window.addEventListener(ADMIN_BADGES_REFRESH, load);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      ignore = true;
+      clearInterval(timer);
+      window.removeEventListener(ADMIN_BADGES_REFRESH, load);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, [pathname]);   // 메뉴를 옮길 때마다 새로 불러옴
 
   const handleLogout = async () => {
     try {
@@ -87,6 +117,11 @@ export default function AdminLayout() {
                 >
                   <span className="admin-nav-icon">{item.icon}</span>
                   <span className="admin-nav-label">{item.label}</span>
+                  {item.badge && badges[item.badge] > 0 && (
+                    <span className="admin-nav-badge" title={`${item.badgeTitle} ${badges[item.badge]}건`}>
+                      {badges[item.badge] > 99 ? '99+' : badges[item.badge]}
+                    </span>
+                  )}
                 </NavLink>
               ))}
             </section>

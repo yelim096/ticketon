@@ -15,6 +15,8 @@ import kr.co.ticketon.performance.entity.Performance;
  * 관리자 전용 공연 조회 Repository.
  * 최현이 님의 PerformanceRepository는 건드리지 않고, 관리자 검색만 둔다.
  * - 장르·상태·공연명: 빈 문자열("")이면 조건 무시
+ * - 상태: DB 기준은 한글 이름(공연예정/공연중/공연완료).
+ *         예전에 코드(01/02/03)로 저장된 데이터도 같이 찾도록 이름·코드 둘 다 비교한다
  * - 기간(from~to): null이면 조건 무시. 공연 기간이 검색 기간과 하루라도 겹치면 포함
  *   겹침 조건: 공연 종료일 >= from  AND  공연 시작일 <= to
  */
@@ -26,7 +28,7 @@ public interface AdminPerformanceRepository extends JpaRepository<Performance, S
                     select p
                     from Performance p
                     where (:genre = '' or p.genrenm = :genre)
-                      and (:state = '' or p.prfState = :state)
+                      and (:stateName = '' or p.prfState = :stateName or p.prfState = :stateCode)
                       and (:keyword = '' or p.prfnm like concat('%', :keyword, '%'))
                       and (:from is null or p.prfpdto >= :from)
                       and (:to is null or p.prfpdfrom <= :to)
@@ -35,7 +37,7 @@ public interface AdminPerformanceRepository extends JpaRepository<Performance, S
                     select count(p)
                     from Performance p
                     where (:genre = '' or p.genrenm = :genre)
-                      and (:state = '' or p.prfState = :state)
+                      and (:stateName = '' or p.prfState = :stateName or p.prfState = :stateCode)
                       and (:keyword = '' or p.prfnm like concat('%', :keyword, '%'))
                       and (:from is null or p.prfpdto >= :from)
                       and (:to is null or p.prfpdfrom <= :to)
@@ -43,7 +45,8 @@ public interface AdminPerformanceRepository extends JpaRepository<Performance, S
     )
     Page<Performance> search(
             @Param("genre") String genre,
-            @Param("state") String state,
+            @Param("stateName") String stateName,   // 공연예정 / 공연중 / 공연완료 (빈 값이면 조건 무시)
+            @Param("stateCode") String stateCode,   // 01 / 02 / 03 (예전 코드로 저장된 데이터도 같이 찾기)
             @Param("keyword") String keyword,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to,

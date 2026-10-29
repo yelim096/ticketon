@@ -5,6 +5,8 @@ import kr.co.ticketon.admin.dto.AdminPerformanceResponse;
 import kr.co.ticketon.admin.service.AdminPerformanceService;
 import kr.co.ticketon.global.response.ApiResponse;
 import kr.co.ticketon.admin.dto.AdminPerformanceCreateRequest;
+import kr.co.ticketon.admin.service.AdminPerformanceDeleteService;
+import kr.co.ticketon.admin.dto.AdminPerformanceDeleteResponse;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
@@ -22,6 +24,7 @@ import jakarta.validation.Valid;
 public class AdminPerformanceController {
 
     private final AdminPerformanceService adminPerformanceService;
+    private final AdminPerformanceDeleteService adminPerformanceDeleteService;
 
     @GetMapping
     public ApiResponse<PagedModel<AdminPerformanceResponse>> getPerformances(
@@ -43,9 +46,25 @@ public class AdminPerformanceController {
         return ApiResponse.ok(adminPerformanceService.getPerformance(id));
     }
 
+    /* 공연 수정 (관리자가 등록한 TO... 공연만). 예) PUT /api/admin/performances/TO000001 → 수정된 상세 */
+    @PutMapping("/{id}")
+    public ApiResponse<AdminPerformanceDetailResponse> updatePerformance
+    (@PathVariable String id, @Valid @RequestBody AdminPerformanceCreateRequest request) {
+        return ApiResponse.ok(adminPerformanceService.updatePerformance(id, request));
+    }
+
     // 공연 등록
     @PostMapping
     public ApiResponse<String> createPerformance(@Valid @RequestBody AdminPerformanceCreateRequest request) {
         return ApiResponse.ok(adminPerformanceService.createPerformance(request));
+    }
+
+    /*
+     * 공연 삭제 (관리자가 등록한 TO... 공연 + 예매 내역 없음). 예) DELETE /api/admin/performances/TO000003
+     * 회차·회차 좌석·포스터도 함께 삭제. KOPIS 공연이면 400, 예매·선점이 있으면 409
+     */
+    @DeleteMapping("/{id}")
+    public ApiResponse<AdminPerformanceDeleteResponse> deletePerformance(@PathVariable String id) {
+        return ApiResponse.ok(adminPerformanceDeleteService.delete(id));
     }
 }

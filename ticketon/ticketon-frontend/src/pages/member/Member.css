@@ -1068,6 +1068,18 @@ section.panel:not(.auth) {
     color: var(--admin-sub);
 }
 
+/* 로그인 기기 카드 헤더: 보기/접기 + 강제 로그아웃 버튼 나란히 */
+.member-admin-token-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.member-admin-token-actions .admin-btn {
+    margin-left: 0;
+}
+
+
 /* 위험 동작 버튼 (강제 로그아웃·탈퇴 처리) */
 .member-admin .member-admin-danger {
     border-color: var(--admin-primary);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { getAdminInquiries, answerInquiry } from '../../services/adminService';
+import { getAdminInquiries, answerInquiry, refreshAdminBadges } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import AdminPagination from './AdminPagination';
 import './Admin.css';
@@ -115,6 +115,7 @@ export default function InquiryManage() {
     try {
       setSaving(true);
       await answerInquiry(selected.id, answer.trim());
+      refreshAdminBadges();   // 사이드바 '문의 관리' 대기 숫자 바로 갱신
       alert('답변이 저장되었습니다.');
       setSelected(null);
       await loadInquiries();

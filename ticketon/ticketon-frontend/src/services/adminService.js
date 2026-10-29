@@ -89,6 +89,13 @@ export const createSchedule = async (performanceId, schedule) => {
   return data.data;
 };
 
+// 회차 일괄 등록 (요일·시간 규칙). dryRun: true 면 미리보기만 (저장 안 함)
+// → { dryRun, createdCount, skippedCount, created: [{ scheduleId, startAt, endAt, bookingOpenAt, bookingCloseAt }], skipped: [{ startAt, reason }] }
+export const createSchedulesBulk = async (performanceId, request) => {
+  const { data } = await api.post(`/admin/performances/${performanceId}/schedules/bulk`, request);
+  return data.data;
+};
+
 // 회차 시간 수정
 export const updateSchedule = async (scheduleId, schedule) => {
   const { data } = await api.put(`/admin/schedules/${scheduleId}`, schedule);
@@ -103,8 +110,10 @@ export const cancelSchedule = async (scheduleId) => {
 
 // ===== 예매 관리 =====
 // 예매 목록 (기간·예매 상태·결제 상태·검색어). 값이 비어 있는 조건은 보내지 않는다
-export const getAdminBookings = async ({ from = '', to = '', status = '', paymentStatus = '', q = '', page = 0, size = 10 } = {}) => {
+// memberId: 회원 한 명의 예매만 (회원 상세 → 예매 내역)
+export const getAdminBookings = async ({ from = '', to = '', status = '', paymentStatus = '', q = '', memberId = '', page = 0, size = 10 } = {}) => {
   const params = { q, page, size };
+  if (memberId) params.memberId = memberId;
   if (from) params.from = from;
   if (to) params.to = to;
   if (status) params.status = status;
@@ -131,6 +140,12 @@ export const createAdminPerformance = async (performance) => {
   return data.data;
 };
 
+// 공연 수정 (관리자가 등록한 TO... 공연만) → 수정된 공연 상세
+export const updateAdminPerformance = async (id, performance) => {
+  const { data } = await api.put(`/admin/performances/${id}`, performance);
+  return data.data;
+};
+
 
 // ==== 공지사항 관리 ====
 // 목록 (숨김 포함). status: ACTIVE|HIDDEN (비우면 전체), q: 제목·내용 검색
@@ -148,6 +163,12 @@ export const createNotice = async (notice) => {
   return data.data;
 };
 
+// 공연 삭제 (관리자가 등록한 TO... 공연 + 예매 내역 없음) → { performanceId, deletedSchedules }
+export const deleteAdminPerformance = async (id) => {
+  const { data } = await api.delete(`/admin/performances/${id}`);
+  return data.data;
+};
+
 // 수정
 export const updateNotice = async (id, notice) => {
   await api.put(`/admin/notices/${id}`, notice);
@@ -161,3 +182,101 @@ export const hideNotice = async (id) => {
 export const showNotice = async (id) => {
   await api.patch(`/admin/notices/${id}/show`);
 };
+
+// 관리자 예매 취소·환불 → 바뀐 예매 상세를 그대로 돌려받음
+// cancelFee 는 비우면 0원(전액 환불)
+export const cancelAdminBooking = async (bookingId, { reason, cancelFee = 0 }) => {
+  const { data } = await api.post(`/admin/bookings/${bookingId}/cancel`, { reason, cancelFee });
+  return data.data;
+};
+
+// ==== 회원 포인트 (회원 상세 화면의 포인트 카드) ====
+// 현재 잔액 + 이력 → { memberId, pointBalance, histories: { content: [...], page: {...} } }
+export const getAdminMemberPoints = async (memberId, { page = 0, size = 5 } = {}) => {
+  const { data } = await api.get(`/admin/members/${memberId}/points`, { params: { page, size } });
+  return data.data;
+};
+
+// 지급 / 회수 → 새로 생긴 이력 한 줄 { amount, balanceAfter, ... }
+export const grantPoint = async (memberId, { amount, reason }) => {
+  const { data } = await api.post(`/admin/members/${memberId}/points/grant`, { amount, reason });
+  return data.data;
+};
+
+export const revokePoint = async (memberId, { amount, reason }) => {
+  const { data } = await api.post(`/admin/members/${memberId}/points/revoke`, { amount, reason });
+  return data.data;
+};
+
+// ==== 엑셀(CSV) 다운로드 ====
+// 서버가 만든 CSV 파일을 받아서 브라우저 다운로드로 저장한다.
+// 실패하면 서버는 JSON 오류를 보내는데, 파일로 받으려고 blob 으로 요청했으므로 다시 JSON 으로 바꿔서 errorText 가 읽을 수 있게 한다
+const downloadCsv = async (url, params, fileName) => {
+  try {
+    const res = await api.get(url, { params, responseType: 'blob' });
+    const href = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(href);
+  } catch (e) {
+    if (e.response?.data instanceof Blob) {
+      try {
+        e.response.data = JSON.parse(await e.response.data.text());
+      } catch {
+        /* JSON 이 아니면 그대로 둔다 */
+      }
+    }
+    throw e;
+  }
+};
+
+// 파일 이름: 접두어_시작일_종료일.csv (기간이 없으면 접두어_오늘.csv) — 서버와 같은 규칙
+const csvName = (prefix, from, to) => {
+  if (from || to) return `${prefix}_${from || ''}_${to || ''}.csv`;
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${prefix}_${today}.csv`;
+};
+
+// 예매 목록 CSV — 목록 화면과 같은 검색 조건. memberLabel(아이디)이 있으면 파일 이름에 붙임
+export const downloadBookingsCsv = async ({ from = '', to = '', status = '', paymentStatus = '', q = '', memberId = '', memberLabel = '' } = {}) => {
+  const params = { q };
+  if (memberId) params.memberId = memberId;
+  if (from) params.from = from;
+  if (to) params.to = to;
+  if (status) params.status = status;
+  if (paymentStatus) params.paymentStatus = paymentStatus;
+  const tag = memberLabel.replace(/[^A-Za-z0-9_-]/g, '');   // 파일 이름에 못 쓰는 글자는 뺌
+  const prefix = memberId ? `ticketon_bookings_${tag || memberId}` : 'ticketon_bookings';
+  await downloadCsv('/admin/bookings/export', params, csvName(prefix, from, to));
+};
+
+// 매출 통계 CSV — 화면과 같은 기간·단위
+export const downloadSalesCsv = async ({ from = '', to = '', unit = 'DAY' } = {}) => {
+  const params = { unit };
+  if (from) params.from = from;
+  if (to) params.to = to;
+  await downloadCsv('/admin/stats/sales/export', params, csvName('ticketon_sales', from, to));
+};
+
+// ==== 회원 상세 요약 ====
+// → { memberId, totalBookings, confirmedBookings, cancelledBookings, netPaidAmount, lastBookingAt, inquiryCount, waitingInquiryCount }
+export const getAdminMemberSummary = async (memberId) => {
+  const { data } = await api.get(`/admin/members/${memberId}/summary`);
+  return data.data;
+};
+
+// ==== 사이드바 알림 숫자 ====
+// → { waitingInquiries, refundPending }
+export const getAdminBadges = async () => {
+  const { data } = await api.get('/admin/dashboard/badges');
+  return data.data;
+};
+
+// 숫자가 바뀌는 작업(문의 답변 등) 뒤에 부르면 사이드바가 바로 다시 불러온다 (AdminLayout 이 이 이벤트를 듣고 있음)
+export const ADMIN_BADGES_REFRESH = 'admin-badges:refresh';
+export const refreshAdminBadges = () => window.dispatchEvent(new Event(ADMIN_BADGES_REFRESH));

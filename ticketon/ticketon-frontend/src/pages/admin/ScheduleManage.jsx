@@ -8,6 +8,7 @@ import {
   updateSchedule,
   cancelSchedule,
 } from '../../services/adminService';
+import ScheduleBulkModal from './ScheduleBulkModal';
 import './Admin.css';
 
 // 폼의 빈 상태 (등록할 때 사용)
@@ -49,6 +50,7 @@ export default function ScheduleManage() {
   const [editingId, setEditingId] = useState(null);     // null이면 등록, 숫자면 수정
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);          // 저장·취소 요청 중 (중복 클릭 방지)
+  const [isBulkOpen, setIsBulkOpen] = useState(false);  // 일괄 등록 모달
 
   // ===== 공연 정보 + 회차 목록 불러오기 =====
   // 다른 공연으로 빠르게 이동할 때 늦게 도착한 예전 응답이 화면을 덮어쓰지 않도록,
@@ -167,14 +169,25 @@ export default function ScheduleManage() {
 
       <div className="admin-page-header">
         <h1>회차 관리</h1>
-        <button
-          type="button"
-          className="admin-btn admin-btn-primary admin-btn-lg"
-          onClick={openCreateForm}
-          disabled={!hasVenue || saving}
-        >
-          + 회차 추가
-        </button>
+        <div className="admin-page-actions">
+          {/* 요일·시간 규칙으로 여러 회차를 한 번에 (미리보기 후 등록) */}
+          <button
+            type="button"
+            className="admin-btn admin-btn-outline admin-btn-lg"
+            onClick={() => setIsBulkOpen(true)}
+            disabled={!hasVenue || saving}
+          >
+            일괄 등록
+          </button>
+          <button
+            type="button"
+            className="admin-btn admin-btn-primary admin-btn-lg"
+            onClick={openCreateForm}
+            disabled={!hasVenue || saving}
+          >
+            + 회차 추가
+          </button>
+        </div>
       </div>
 
       {/* 공연 정보 */}
@@ -274,6 +287,18 @@ export default function ScheduleManage() {
           </div>
         )}
       </div>
+
+      {/* 일괄 등록 (모달) */}
+      {isBulkOpen && performance && (
+        <ScheduleBulkModal
+          performance={performance}
+          onClose={() => setIsBulkOpen(false)}
+          onCreated={() => {
+            setIsBulkOpen(false);
+            loadAll();
+          }}
+        />
+      )}
 
       {/* 등록·수정 폼 (모달) */}
       {isFormOpen && (

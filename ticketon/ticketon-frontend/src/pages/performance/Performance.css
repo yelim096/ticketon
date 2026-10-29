@@ -688,6 +688,19 @@
   object-position: center;
 }
 
+/* 포스터가 없거나 못 불러왔을 때 (이미지 파일 없이 글자만, 포스터 비율 3:4) */
+.detail-poster-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: inherit;
+  background-color: #e8e8e6;
+  color: #9a9a98;
+  font-size: 15px;
+}
+
 /* 공연 정보 */
 
 .detail-info-wrapper {

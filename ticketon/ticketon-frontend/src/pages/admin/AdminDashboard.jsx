@@ -70,7 +70,7 @@ export default function AdminDashboard() {
       sub: `전일 대비 ${formatRate(dashboard.bookingChangeRate)}`,
     },
     {
-      label: '오늘 결제 금액',
+      label: '오늘 매출 (환불 제외)',
       value: formatWon(dashboard.todayPaymentAmount),
       sub: `전일 대비 ${formatRate(dashboard.paymentChangeRate)}`,
     },

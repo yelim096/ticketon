@@ -98,4 +98,35 @@ public interface AdminScheduleRepository extends JpaRepository<PerformanceSchedu
             where s.scheduleId in :scheduleIds
             """)
     List<PerformanceSchedule> findWithPerformanceByIdIn(@Param("scheduleIds") Collection<Long> scheduleIds);
+
+    /*
+     * ===== 공연 수정 때 검사 (AdminPerformanceService.updatePerformance) =====
+     * 취소되지 않은 회차가 새 공연 기간 밖에 있는지 (시작 시각 기준)
+     * from = 새 시작일 0시, toExclusive = 새 종료일 다음 날 0시
+     */
+    @Query("""
+            select count(s) > 0
+            from PerformanceSchedule s
+            where s.performance.performanceId = :performanceId
+              and s.status <> :cancelledStatus
+              and (s.startAt < :from or s.startAt >= :toExclusive)
+            """)
+    boolean existsActiveOutsidePeriod(
+            @Param("performanceId") String performanceId,
+            @Param("from") LocalDateTime from,
+            @Param("toExclusive") LocalDateTime toExclusive,
+            @Param("cancelledStatus") String cancelledStatus
+    );
+
+    /* 취소되지 않은 회차가 하나라도 있는지 (공연장 변경 가능 여부) */
+    @Query("""
+            select count(s) > 0
+            from PerformanceSchedule s
+            where s.performance.performanceId = :performanceId
+              and s.status <> :cancelledStatus
+            """)
+    boolean existsActiveSchedule(
+            @Param("performanceId") String performanceId,
+            @Param("cancelledStatus") String cancelledStatus
+    );
 }

@@ -33,6 +33,8 @@ import kr.co.ticketon.schedule.entity.PerformanceSchedule;
 import kr.co.ticketon.seat.entity.VenueSeat;
 import kr.co.ticketon.ticket.entity.Ticket;
 import kr.co.ticketon.ticket.repository.TicketRepository;
+import kr.co.ticketon.admin.dto.AdminBookingExportRow;
+
 import lombok.RequiredArgsConstructor;
 
 /*
@@ -55,7 +57,7 @@ public class AdminBookingService {
 
     public Page<AdminBookingListResponse> getBookings(BookingStatus status, PaymentStatus paymentStatus,
                                                       LocalDate from, LocalDate to, String keyword,
-                                                      int page, int size) {
+                                                      Long memberId, int page, int size) {
         // 시작일이 종료일보다 늦게 들어오면 서로 바꿔서 검색
         if (from != null && to != null && from.isAfter(to)) {
             LocalDate temp = from;
@@ -69,7 +71,7 @@ public class AdminBookingService {
                 paymentStatus,
                 from != null ? from.atStartOfDay() : null,
                 to != null ? to.plusDays(1).atStartOfDay() : null,   // 종료일 하루 전체 포함
-                keyword == null ? "" : keyword.trim(),
+                keyword == null ? "" : keyword.trim(),memberId,
                 pageable);
 
         List<Long> bookingIds = bookings.map(Booking::getBookingId).getContent();
@@ -89,6 +91,56 @@ public class AdminBookingService {
                 schedules.get(b.getScheduleId()),
                 seatCounts.getOrDefault(b.getBookingId(), 0L),
                 payments.get(b.getBookingId())));
+    }
+
+    // ===================== CSV 다운로드용 =====================
+
+    /* 한 번에 내려받을 수 있는 최대 건수 (넘으면 기간을 줄이도록 안내) */
+    public static final int EXPORT_MAX_ROWS = 10_000;
+
+    /*
+     * 목록과 같은 검색 조건으로 전체(페이지 없이) 조회 → CSV 한 줄씩.
+     * 회차·좌석 수·결제는 목록과 같은 방식으로 쿼리 1번씩 모아 온다 (N+1 방지)
+     */
+    public List<AdminBookingExportRow> getBookingsForExport(BookingStatus status, PaymentStatus paymentStatus,
+                                                            LocalDate from, LocalDate to, String keyword,
+                                                            Long memberId) {
+        if (from != null && to != null && from.isAfter(to)) {
+            LocalDate temp = from;
+            from = to;
+            to = temp;
+        }
+
+        Page<Booking> bookings = bookingRepository.search(
+                status,
+                paymentStatus,
+                from != null ? from.atStartOfDay() : null,
+                to != null ? to.plusDays(1).atStartOfDay() : null,
+                keyword == null ? "" : keyword.trim(),memberId,
+                PageRequest.of(0, EXPORT_MAX_ROWS, Sort.by(Sort.Direction.DESC, "bookingId")));
+
+        if (bookings.getTotalElements() > EXPORT_MAX_ROWS) {
+            throw BusinessException.withArgs(ErrorCode.EXPORT_TOO_LARGE, EXPORT_MAX_ROWS);
+        }
+
+        List<Booking> list = bookings.getContent();
+        if (list.isEmpty()) {
+            return List.of();
+        }
+        List<Long> bookingIds = list.stream().map(Booking::getBookingId).toList();
+        Map<Long, PerformanceSchedule> schedules = findSchedules(
+                list.stream().map(Booking::getScheduleId).collect(Collectors.toSet()));
+        Map<Long, Long> seatCounts = bookingSeatRepository.countByBookingIds(bookingIds).stream()
+                .collect(Collectors.toMap(AdminCountRow::id, AdminCountRow::count));
+        Map<Long, Payment> payments = latestPayments(bookingIds);
+
+        return list.stream()
+                .map(b -> AdminBookingExportRow.of(
+                        b,
+                        schedules.get(b.getScheduleId()),
+                        seatCounts.getOrDefault(b.getBookingId(), 0L),
+                        payments.get(b.getBookingId())))
+                .toList();
     }
 
     // ===================== 상세 =====================

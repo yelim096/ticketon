@@ -2,6 +2,7 @@ package kr.co.ticketon.admin.service;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+
 import kr.co.ticketon.admin.constant.PerformanceStateConst;
 import kr.co.ticketon.admin.dto.AdminPerformanceCreateRequest;
 import kr.co.ticketon.admin.dto.AdminPerformanceDetailResponse;
@@ -15,6 +16,9 @@ import kr.co.ticketon.performance.entity.Performance;
 import kr.co.ticketon.performance.entity.PerformanceImage;
 import kr.co.ticketon.performance.repository.PerformanceImageRepository;
 import kr.co.ticketon.venue.entity.Venue;
+import kr.co.ticketon.admin.constant.ScheduleStatusConst;
+import kr.co.ticketon.admin.repository.AdminScheduleRepository;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,6 +26,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+
+import java.util.Optional;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -36,6 +42,7 @@ public class AdminPerformanceService {
     private final AdminPerformanceRepository performanceRepository;       // 관리자 전용 (검색·상세·ID 생성)
     private final AdminVenueRepository venueRepository;                   // 관리자 전용 (공연장 목록)
     private final PerformanceImageRepository performanceImageRepository;  // 최현이 님 Repository (조회·포스터 저장)
+    private final AdminScheduleRepository scheduleRepository;             // 관리자 전용 (공연 수정 때 회차 검사)
 
     // save()는 ID를 직접 정하는 엔티티에서 merge(같은 ID가 있으면 덮어쓰기)로 동작하므로,
     // 새 공연은 persist(무조건 INSERT, 같은 ID가 있으면 에러)로 저장한다.
@@ -55,7 +62,11 @@ public class AdminPerformanceService {
 
         PageRequest pageable = PageRequest.of(page, size,
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("performanceId")));
-        return performanceRepository.search(trim(genre), trim(state), trim(keyword), from, to, pageable)
+        // 상태: DB 기준은 한글 이름. 예전 코드(01/02/03) 데이터도 함께 찾는다
+        String stateName = PerformanceStateConst.toName(trim(state));
+        String stateCode = PerformanceStateConst.toCode(stateName);
+
+        return performanceRepository.search(trim(genre), stateName, stateCode, trim(keyword), from, to, pageable)
                 .map(AdminPerformanceResponse::from);
     }
 
@@ -63,7 +74,7 @@ public class AdminPerformanceService {
     public AdminPerformanceDetailResponse getPerformance(String performanceId) {
         Performance performance = findPerformanceById(performanceId);
         List<PerformanceImage> images = performanceImageRepository.findByPerformanceId(performanceId);
-        return AdminPerformanceDetailResponse.from(performance, images);
+        return AdminPerformanceDetailResponse.from(performance, images, isAdminPerformance(performanceId));
     }
 
     // 공연장 목록 (등록 화면 select)
@@ -92,7 +103,7 @@ public class AdminPerformanceService {
                 .prfpdfrom(request.startDate())
                 .prfpdto(request.endDate())
                 .genrenm(request.genre())
-                // 상태는 기간으로 자동 계산 (KOPIS와 같은 01/02/03 코드)
+                // 상태는 기간으로 자동 계산 (KOPIS 수집과 같은 한글 이름: 공연예정/공연중/공연완료)
                 .prfState(PerformanceStateConst.of(request.startDate(), request.endDate(), LocalDate.now()))
                 .prfcast(request.cast())
                 .prfruntime(request.runtime())
@@ -114,6 +125,89 @@ public class AdminPerformanceService {
         }
 
         return performanceId;
+    }
+
+    /*
+     * 공연 수정 → 수정된 상세 반환.
+     * 등록과 같은 요청 형식(AdminPerformanceCreateRequest)을 쓰고, 상태는 바뀐 기간으로 다시 계산한다.
+     *
+     * 막는 경우:
+     *  - KOPIS 공연(TO 로 시작하지 않음): 매일 새벽 KOPIS 동기화가 다시 덮어쓰므로 관리자 수정 불가
+     *  - 취소되지 않은 회차가 새 기간 밖에 남게 되는 경우 (예: 회차가 12/20 인데 종료일을 12/10 으로)
+     *  - 취소되지 않은 회차가 있는데 공연장을 바꾸는 경우 (회차는 원래 공연장 기준으로 만들어져 있음)
+     */
+    @Transactional
+    public AdminPerformanceDetailResponse updatePerformance(String performanceId, AdminPerformanceCreateRequest request) {
+        if (!isAdminPerformance(performanceId)) {
+            throw new BusinessException(ErrorCode.PERFORMANCE_NOT_EDITABLE);
+        }
+        Performance performance = findPerformanceById(performanceId);
+
+        if (request.endDate().isBefore(request.startDate())) {
+            throw new BusinessException(ErrorCode.INVALID_PERFORMANCE_PERIOD);
+        }
+        Venue venue = venueRepository.findById(request.venueId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.VENUE_NOT_FOUND));
+
+        // 회차와 맞는지 검사
+        boolean venueChanged = performance.getVenue() == null
+                || !performance.getVenue().getVenueId().equals(venue.getVenueId());
+        if (venueChanged && scheduleRepository.existsActiveSchedule(performanceId, ScheduleStatusConst.CANCELLED)) {
+            throw new BusinessException(ErrorCode.PERFORMANCE_SCHEDULE_CONFLICT);
+        }
+        if (scheduleRepository.existsActiveOutsidePeriod(performanceId,
+                request.startDate().atStartOfDay(), request.endDate().plusDays(1).atStartOfDay(),
+                ScheduleStatusConst.CANCELLED)) {
+            throw new BusinessException(ErrorCode.PERFORMANCE_SCHEDULE_CONFLICT);
+        }
+
+        // 최현이 님 엔티티의 updatePerformance 그대로 사용. 등록 화면에 없는 prfcrew(제작진)는 기존 값 유지
+        performance.updatePerformance(
+                request.title(),
+                venue,
+                request.startDate(),
+                request.endDate(),
+                request.genre(),
+                PerformanceStateConst.of(request.startDate(), request.endDate(), LocalDate.now()),
+                request.cast(),
+                performance.getPrfcrew(),
+                request.runtime(),
+                request.age(),
+                request.producer(),
+                request.priceGuidance(),
+                request.timeGuidance());
+
+        updatePoster(performanceId, request.posterUrl());
+
+        return getPerformance(performanceId);
+    }
+
+    /*
+     * 포스터: 주소가 있으면 기존 POSTER 를 고치거나 새로 만들고, 비우면 POSTER 를 지운다.
+     * (수정 폼에는 지금 포스터 주소가 미리 채워져 있으므로, 빈 칸 = 관리자가 지운 것)
+     */
+    private void updatePoster(String performanceId, String posterUrl) {
+        Optional<PerformanceImage> poster = performanceImageRepository.findByPerformanceId(performanceId).stream()
+                .filter(image -> "POSTER".equals(image.getImageType()))
+                .findFirst();
+
+        if (posterUrl.isEmpty()) {
+            poster.ifPresent(performanceImageRepository::delete);
+        } else if (poster.isPresent()) {
+            poster.get().updateImageUrl(posterUrl);
+        } else {
+            performanceImageRepository.save(PerformanceImage.builder()
+                    .performanceId(performanceId)
+                    .imageType("POSTER")
+                    .imageUrl(posterUrl)
+                    .displayOrder(1)
+                    .build());
+        }
+    }
+
+    // 관리자가 등록한 공연인지 (ID가 TO 로 시작)
+    private boolean isAdminPerformance(String performanceId) {
+        return performanceId != null && performanceId.startsWith(ADMIN_ID_PREFIX);
     }
 
     // 다음 관리자 공연 ID: TO000001, TO000002, ...

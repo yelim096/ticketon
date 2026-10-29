@@ -1,6 +1,8 @@
 package kr.co.ticketon.admin.service;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -72,6 +74,7 @@ public class AdminScheduleService {
 
         // 2) 시간 검증
         validateTimes(request.startAt(), request.endAt(), request.bookingOpenAt(), request.bookingCloseAt());
+        validateInPeriod(performance, request.startAt());
         validateNotOverlap(performance.getPerformanceId(), request.startAt(), request.endAt(), null);
 
         // 3) 회차 저장
@@ -102,6 +105,7 @@ public class AdminScheduleService {
 
         validateNoActiveReservation(scheduleId);
         validateTimes(request.startAt(), request.endAt(), request.bookingOpenAt(), request.bookingCloseAt());
+        validateInPeriod(schedule.getPerformance(), request.startAt());
         validateNotOverlap(schedule.getPerformance().getPerformanceId(), request.startAt(), request.endAt(), scheduleId);
 
         int updated = scheduleRepository.updateTimes(
@@ -202,10 +206,23 @@ public class AdminScheduleService {
         return BusinessException.withArgs(ErrorCode.INVALID_SCHEDULE_TIME, reason);
     }
 
-    private void validateNotOverlap(String venueId, LocalDateTime startAt, LocalDateTime endAt,
+    /*
+     * 회차 시작일이 공연 기간(prfpdfrom ~ prfpdto) 안인지.
+     * 공연 수정(AdminPerformanceService)은 "기간 밖 회차가 있으면 수정 불가"로 막으므로, 회차도 같은 기준으로 맞춘다
+     */
+    private void validateInPeriod(Performance performance, LocalDateTime startAt) {
+        LocalDate from = performance.getPrfpdfrom();
+        LocalDate to = performance.getPrfpdto();
+        LocalDate day = startAt.toLocalDate();
+        if ((from != null && day.isBefore(from)) || (to != null && day.isAfter(to))) {
+            throw invalidTime("회차 날짜는 공연 기간(" + from + " ~ " + to + ") 안이어야 합니다.");
+        }
+    }
+
+    private void validateNotOverlap(String performanceId, LocalDateTime startAt, LocalDateTime endAt,
                                     Long excludeScheduleId) {
         boolean overlap = scheduleRepository.existsOverlap(
-                venueId, startAt, endAt, ScheduleStatusConst.CANCELLED, excludeScheduleId);
+                performanceId, startAt, endAt, ScheduleStatusConst.CANCELLED, excludeScheduleId);
         if (overlap) {
             throw new BusinessException(ErrorCode.SCHEDULE_TIME_OVERLAP);
         }
