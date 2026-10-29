@@ -85,6 +85,7 @@ export default function AppRouter() {
           <Route path="/admin/login" element={<Navigate to="/login" replace />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
+          <Route path="/mypage/bookings/:bookingId" element={<PrivateRoute><MyPage booking /></PrivateRoute>} />
           <Route path="/mypage/edit" element={<PrivateRoute allowAdmin><MemberEdit /></PrivateRoute>} />
 
           {/* 예매 및 결제 (3번 박지민, 4번 연승혁) */}

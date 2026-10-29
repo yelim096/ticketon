@@ -19,7 +19,7 @@ import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
 public class SeatHoldService {
 
     private static final int MAX_HOLD_SEATS = 4;
-    private static final long HOLD_MINUTES = 10;
+    private static final long HOLD_MINUTES = 30;
 
     private final ScheduleSeatRepository scheduleSeatRepository;
 

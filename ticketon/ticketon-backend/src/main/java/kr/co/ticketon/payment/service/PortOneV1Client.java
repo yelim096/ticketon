@@ -24,19 +24,21 @@ public class PortOneV1Client {
     private final String apiSecret;
 
     public PortOneV1Client(
-            @Value("${portone.v1.api-key:}") String apiKey,
-            @Value("${portone.v1.api-secret:}") String apiSecret) {
+            @Value("${app.portone.v1.api-key:${portone.v1.api-key:${PORTONE_API_KEY:}}}") String apiKey,
+            @Value("${app.portone.v1.api-secret:${portone.v1.api-secret:${PORTONE_API_SECRET:}}}") String apiSecret) {
         this.restClient = RestClient.builder().baseUrl("https://api.iamport.kr").build();
         this.apiKey = apiKey;
         this.apiSecret = apiSecret;
+        log.info("PortOne V1 자격 정보 로드: apiKey 길이={}, apiSecret 길이={}", apiKey.length(), apiSecret.length());
     }
 
     public PaymentSnapshot getPayment(String impUid) {
         try {
             String token = issueAccessToken();
+            System.out.println("토큰값: " + token);
 
             Map<String, Object> paymentResult = restClient.get()
-                    .uri("/payments/{impUid}", impUid)
+                    .uri("/payments/{impUid}/?include_sandbox=true", impUid)
                     .header("Authorization", token)
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {});
@@ -55,13 +57,18 @@ public class PortOneV1Client {
 
     /** 승인된 결제를 전액 또는 부분 취소한다. PG 응답 code가 0인 경우에만 성공으로 본다. */
     public void cancelPayment(String impUid, BigDecimal amount, String reason) {
+        cancelPayment(impUid, amount, amount, reason);
+    }
+
+    /** checksum은 포트원 기준 취소 가능 잔액으로, 취소 요청 금액과 분리해 전달한다. */
+    public void cancelPayment(String impUid, BigDecimal amount, BigDecimal checksum, String reason) {
         try {
             String token = issueAccessToken();
             Map<String, Object> result = restClient.post()
                     .uri("/payments/cancel")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("Authorization", token)
-                    .body(Map.of("imp_uid", impUid, "amount", amount, "reason", reason))
+                    .body(Map.of("imp_uid", impUid, "amount", amount, "checksum", checksum, "reason", reason))
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {});
             response(result);

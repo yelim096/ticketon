@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import "./Seat.css";
 
 import {
@@ -8,6 +8,7 @@ import {
   verifySeatCaptcha,
   holdSeats,
 } from "../../services/seatService";
+import { createBooking } from "../../services/bookingService";
 
 const MAX_SEATS = 4;
 
@@ -117,6 +118,7 @@ const getSeatClassName = (seat, selected, gradeColorMap) => {
 
 export default function SeatSelect() {
   const { scheduleId } = useParams();
+  const navigate = useNavigate();
 
   const [seats, setSeats] = useState([]);
   const [selectedSeats, setSelectedSeats] = useState([]);
@@ -329,16 +331,22 @@ export default function SeatSelect() {
         (seat) => seat.scheduleSeatId
       );
 
-      const response = await holdSeats(scheduleSeatIds);
-      const expiresAt = response.data.holdExpiresAt;
+      // 1) 좌석 임시 선점
+      await holdSeats(scheduleSeatIds);
 
-      setMessage(
-        expiresAt
-          ? `좌석 임시 선점에 성공했습니다. 만료 시각: ${expiresAt}`
-          : "좌석 임시 선점에 성공했습니다."
-      );
+      // 2) 결제 대기(PENDING) 예매 생성
+      const bookingResponse = await createBooking(scheduleSeatIds);
+      const booking = bookingResponse.data;
 
-      await loadSeats();
+      // 3) 예매 확인 화면으로 이동 (여기서 '결제하기'로 /payments/:bookingId 이동)
+      navigate("/booking/confirm", {
+        state: {
+          scheduleId,
+          booking,
+          selectedSeats,
+        },
+      });
+      return;
     } catch (err) {
       setError(getErrorMessage(err));
       await loadSeats();
