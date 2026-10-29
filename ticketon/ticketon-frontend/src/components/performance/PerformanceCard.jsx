@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './PerformanceCard.css';
 
@@ -27,7 +27,11 @@ export default function PerformanceCard({
     }
   };
 
-  const imageSrc = poster || posterUrl || '/images/default-poster.png';
+  // 포스터가 없거나 불러오기에 실패하면 <img> 대신 회색 칸('포스터 준비중')을 보여준다.
+  // (onError 에서 src 를 다시 바꾸면, 그 주소도 실패할 때 실패 → 다시 요청이 끝없이 반복됨)
+  const imageSrc = poster || posterUrl || '';
+  const [failedSrc, setFailedSrc] = useState(null);   // 실패한 주소 (주소가 바뀌면 자동으로 다시 시도)
+  const showImage = imageSrc !== '' && failedSrc !== imageSrc;
 
   const formatDate = (value) => {
     if (!value) return '미정';
@@ -49,15 +53,18 @@ export default function PerformanceCard({
       onKeyDown={handleKeyDown}
     >
       <div className="poster-wrapper">
-        <img
-          src={imageSrc}
-          alt={`${title || '공연'} 포스터`}
-          loading="lazy"
-          onError={(event) => {
-            event.currentTarget.onerror = null;
-            event.currentTarget.src = '/images/default-poster.png';
-          }}
-        />
+        {showImage ? (
+          <img
+            src={imageSrc}
+            alt={`${title || '공연'} 포스터`}
+            loading="lazy"
+            onError={() => setFailedSrc(imageSrc)}
+          />
+        ) : (
+          <div className="poster-empty" role="img" aria-label={`${title || '공연'} 포스터 없음`}>
+            포스터 준비중
+          </div>
+        )}
 
         {isUpcoming && (
           <span className="badge-upcoming">오픈예정</span>

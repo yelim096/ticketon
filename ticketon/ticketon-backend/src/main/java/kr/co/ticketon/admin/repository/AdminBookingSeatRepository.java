@@ -33,4 +33,24 @@ public interface AdminBookingSeatRepository extends JpaRepository<BookingSeat, L
             order by bs.bookingSeatId
             """)
     List<BookingSeat> findWithSeatByBookingId(@Param("bookingId") Long bookingId);
+
+    /* 예매의 좌석 ID 목록 (관리자 취소: 티켓 USED 확인용) */
+    @Query("""
+            select bs.bookingSeatId
+            from BookingSeat bs
+            where bs.booking.bookingId = :bookingId
+            """)
+    List<Long> findBookingSeatIdsByBookingId(@Param("bookingId") Long bookingId);
+
+    /*
+     * 예매의 회차 좌석 ID 목록 (관리자 취소: 좌석 잠금용).
+     * 엔티티가 아니라 ID 값만 가져와야 이후 잠금 조회에서 최신 좌석 상태를 읽는다
+     */
+    @Query("""
+            select bs.scheduleSeat.scheduleSeatId
+            from BookingSeat bs
+            where bs.booking.bookingId = :bookingId
+            order by bs.scheduleSeat.scheduleSeatId
+            """)
+    List<Long> findScheduleSeatIdsByBookingId(@Param("bookingId") Long bookingId);
 }

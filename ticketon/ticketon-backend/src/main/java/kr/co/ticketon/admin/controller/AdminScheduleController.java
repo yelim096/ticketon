@@ -17,6 +17,9 @@ import kr.co.ticketon.admin.dto.AdminScheduleResponse;
 import kr.co.ticketon.admin.dto.AdminScheduleUpdateRequest;
 import kr.co.ticketon.admin.service.AdminScheduleService;
 import kr.co.ticketon.global.response.ApiResponse;
+import kr.co.ticketon.admin.service.AdminScheduleBulkService;
+import kr.co.ticketon.admin.dto.AdminScheduleBulkRequest;
+import kr.co.ticketon.admin.dto.AdminScheduleBulkResponse;
 import lombok.RequiredArgsConstructor;
 
 /*
@@ -29,6 +32,7 @@ import lombok.RequiredArgsConstructor;
 public class AdminScheduleController {
 
     private final AdminScheduleService adminScheduleService;
+    private final AdminScheduleBulkService adminScheduleBulkService;
 
     /* 공연의 회차 목록 */
     @GetMapping("/performances/{performanceId}/schedules")
@@ -42,6 +46,17 @@ public class AdminScheduleController {
             @PathVariable String performanceId,
             @Valid @RequestBody AdminScheduleCreateRequest request) {
         return ApiResponse.ok(adminScheduleService.createSchedule(performanceId, request));
+    }
+
+    /*
+     * 회차 일괄 등록 (요일·시간 규칙). dryRun=true 면 저장하지 않고 미리보기만.
+     * 문제가 있는 날은 건너뛰고 skipped 에 이유를 담는다 (전체 실패 아님)
+     */
+    @PostMapping("/performances/{performanceId}/schedules/bulk")
+    public ApiResponse<AdminScheduleBulkResponse> createSchedulesBulk(
+            @PathVariable String performanceId,
+            @Valid @RequestBody AdminScheduleBulkRequest request) {
+        return ApiResponse.ok(adminScheduleBulkService.create(performanceId, request));
     }
 
     /* 회차 시간 수정 */

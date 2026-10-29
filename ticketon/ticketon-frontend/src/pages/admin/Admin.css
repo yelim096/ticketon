@@ -187,6 +187,55 @@
   width: 150px;
 }
 
+/* 회원 상세 → 예매 내역으로 들어왔을 때 보이는 안내 줄 */
+.admin-member-filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--admin-primary);
+  border-radius: var(--admin-radius-sm);
+  background: #fff5f6;
+  font-size: 14px;
+}
+
+.admin-member-filter > span {
+  flex: 1 1 auto;
+}
+
+/* ===================== 회원 상세 요약 카드 (AdminMemberSummary) ===================== */
+
+.member-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.member-summary-grid > div {
+  padding: 10px 12px;
+  border-radius: var(--admin-radius-sm);
+  background: #f6f6f6;
+}
+
+.member-summary-grid dt {
+  font-size: 12px;
+  color: var(--admin-sub);
+}
+
+.member-summary-grid dd {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.member-summary-grid dd small {
+  font-size: 12px;
+  font-weight: 400;
+}
+
 /* ===================== 입력칸 ===================== */
 
 .admin-page input:not([type='checkbox']):not([type='radio']),
@@ -570,6 +619,105 @@
   width: min(720px, 100%);
 }
 
+/* ===================== 회차 일괄 등록 (ScheduleBulkModal) ===================== */
+
+/* 일괄 등록은 입력·미리보기가 많아서 기본 모달(520px)보다 넓게 */
+.admin-modal.admin-modal-wide {
+  width: min(680px, 100%);
+}
+
+/* 버튼 3개 (닫기 · 미리보기 · 등록) → 한 줄에 */
+.admin-modal-wide .admin-form-actions {
+  grid-template-columns: 1fr 1fr 2fr;
+}
+
+.bulk-slots {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.bulk-slots-title {
+  font-size: 13px;
+  color: var(--admin-sub);
+}
+
+.bulk-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.admin-page .bulk-slot input[type='time'],
+.bulk-slot input[type='time'] {
+  width: 130px;
+}
+
+.bulk-days {
+  display: flex;
+  gap: 4px;
+}
+
+/* 요일 버튼: 누르면 켜짐(빨간 배경) */
+.bulk-day {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #d6d6d6;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--admin-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.bulk-day.is-on {
+  border-color: var(--admin-primary);
+  background: var(--admin-primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.bulk-day:focus-visible {
+  outline: 2px solid var(--admin-primary);
+  outline-offset: 2px;
+}
+
+.bulk-preview {
+  padding: 12px;
+  border: 1px solid #e3e3e3;
+  border-radius: var(--admin-radius-sm);
+  background: #fafafa;
+}
+
+.bulk-preview-summary {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.bulk-preview-list {
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 13px;
+}
+
+.bulk-preview-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 4px;
+  border-bottom: 1px solid #eee;
+}
+
+.bulk-preview-list.is-skipped {
+  margin-top: 8px;
+}
+
 /* ===================== 폼 (모달·상세 패널 공용) ===================== */
 
 .admin-form {
@@ -791,6 +939,35 @@
   border-color: #9a9a9a;
   background: #9a9a9a;
   color: #fff;
+}
+
+/* 공연 상세: 정보 수정 버튼 / KOPIS 공연 안내 */
+.perf-edit-btn {
+  width: 100%;
+  margin: 0 0 18px;
+}
+
+.perf-edit-help {
+  margin: 0 0 18px;
+}
+
+/* 공연 상세: [공연 정보 수정] [삭제] 한 줄 (관리자 등록 공연만) */
+.perf-edit-actions {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+/* 삭제: 빨간 테두리 (되돌릴 수 없는 동작이라 눈에 띄게, 그러나 주 버튼보다 약하게) */
+.perf-delete-btn {
+  border: 1.5px solid var(--admin-primary);
+  color: var(--admin-primary);
+  font-weight: 700;
+}
+
+.perf-delete-btn:hover:not(:disabled) {
+  background: #fff5f6;
 }
 
 /* ===================== 대시보드 차트 ===================== */
@@ -1089,6 +1266,18 @@ table.sr-only {
   white-space: nowrap;
 }
 
+/* 예매 상세: 관리자 취소·환불 (금액 요약 아래, 구분선으로 분리) */
+.booking-cancel-open {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.booking-cancel-form {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--admin-line);
+}
+
 /* 금액 요약 */
 .booking-amount {
   display: grid;
@@ -1193,6 +1382,90 @@ table.sr-only {
 
 .admin-sales-presets .admin-tab {
   white-space: nowrap;
+}
+
+/* ===================== 회원 포인트 카드 (AdminPointPanel, 회원 상세 오른쪽) ===================== */
+
+.admin-point-balance {
+  font-size: 18px;
+  color: var(--admin-primary);
+}
+
+.admin-point-form {
+  margin-bottom: 20px;
+}
+
+/* 지급 / 회수 선택 버튼 2개 */
+.admin-point-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.admin-point-modes .admin-btn {
+  margin-left: 0;
+}
+
+.admin-point-modes .admin-btn.is-active {
+  border-color: var(--admin-dark);
+  background: var(--admin-dark);
+  color: #fff;
+  font-weight: 700;
+}
+
+.admin-point-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-point-history li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--admin-line);
+}
+
+.admin-point-history li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-point-history .cell-sub {
+  overflow-wrap: anywhere;
+}
+
+.admin-point-history-right {
+  align-items: flex-end;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.admin-point-history .is-plus {
+  color: var(--admin-text);
+}
+
+.admin-point-history .is-minus {
+  color: var(--admin-primary);
+}
+
+/* 포인트 이력 더보기 / 접기 */
+.admin-point-more {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.admin-point-more .admin-btn {
+  flex: 1;
+  margin-left: 0;
+}
+
+.admin-point-more .admin-btn-text {
+  flex: 0 0 auto;
 }
 
 /* ===================== 좁은 화면 ===================== */

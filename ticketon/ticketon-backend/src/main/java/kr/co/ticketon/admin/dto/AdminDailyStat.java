@@ -6,6 +6,6 @@ import java.time.LocalDate;
 public record AdminDailyStat(
         LocalDate date,
         long bookingCount,
-        long paymentAmount
+        long paymentAmount  // 순매출(원)
 ) {
 }

@@ -11,6 +11,7 @@ export default function PerformanceDetail() {
   const [detail, setDetail] = useState(null);
   const [schedules, setSchedules] = useState([]);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
+  const [posterFailed, setPosterFailed] = useState(null);   // 불러오기에 실패한 포스터 주소
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -141,14 +142,17 @@ export default function PerformanceDetail() {
     <div className="performance-detail-page">
       <div className="detail-top-container">
         <div className="detail-poster-wrapper">
-          <img
-            src={detail.poster || '/images/default-poster.png'}
-            alt={detail.prfnm || '공연 포스터'}
-            onError={(e) => {
-              e.currentTarget.onerror = null;
-              e.currentTarget.src = '/images/default-poster.png';
-            }}
-          />
+          {detail.poster && posterFailed !== detail.poster ? (
+            <img
+              src={detail.poster}
+              alt={detail.prfnm || '공연 포스터'}
+              onError={() => setPosterFailed(detail.poster)}
+            />
+          ) : (
+            <div className="detail-poster-empty" role="img" aria-label="포스터 없음">
+              포스터 준비중
+            </div>
+          )}
         </div>
 
         <div className="detail-info-wrapper">

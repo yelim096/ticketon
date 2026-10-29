@@ -12,4 +12,8 @@ public interface ScheduleRepository extends JpaRepository<PerformanceSchedule, L
     // ✅ performanceId 타입을 Long에서 String으로 변경
     List<PerformanceSchedule> findByPerformance_PerformanceIdAndStartAtBetween(
             String performanceId, LocalDateTime startAt, LocalDateTime endAt);
+
+    // 사용자 화면용: 취소된 회차(status = CANCELLED)는 빼고, 시작 시간 순으로
+    List<PerformanceSchedule> findByPerformance_PerformanceIdAndStatusNotAndStartAtBetweenOrderByStartAtAsc(
+            String performanceId, String status, LocalDateTime startAt, LocalDateTime endAt);
 }
