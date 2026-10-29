@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getFaqs } from '../../services/supportService';
 import { errorText } from '../../api/api';
+import './FaqPage.css';
 
 const ALL = '전체';
 

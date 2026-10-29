@@ -97,7 +97,7 @@ export default function MainPage() {
   };
 
   const goToGenre = (genre) => {
-    navigate(`/performances#${encodeURIComponent(genre)}`);
+    navigate(`/performances?genre=${encodeURIComponent(genre)}`);
   };
 
   const goToPerformances = () => {

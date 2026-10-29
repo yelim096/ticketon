@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
   → 장르가 많아 도넛은 구분이 어려워서 막대로 표시 (상위 5개 + 기타)
 */
 
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const WEEKDAYS = ['일', '월', '화', '목', '금', '토'];
 
 // '2026-10-23' → { label: '10.23', weekday: '금' }
 const dayLabel = (dateText) => {

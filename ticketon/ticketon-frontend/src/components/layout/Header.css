@@ -86,24 +86,9 @@
   min-width: 0;
   height: 42px;
   padding: 0 16px;
-  border: 1px solid #ddd;
+  border: 1px solid #000;
   border-radius: 22px;
   outline: none;
-}
-
-.header-search-form input {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 12px;
-  border: none;
-
-  outline: none;
-  background: #fff;
-  color: #222;
-  font-size: 13px;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
 }
 
 .header-search-form input::placeholder {
@@ -218,6 +203,7 @@
   background: rgb(255 255 255 / 96%);
   color: #222;
   border-color: rgb(255 255 255 / 70%);
+  border: 1px solid #000;
 }
 
 .site-header.home-header .header-search-form input::placeholder {
@@ -247,6 +233,55 @@
 .site-header.home-header.is-scrolled .header-nav-menu a:hover,
 .site-header.home-header.is-scrolled .header-nav-menu .btn-text:hover {
   color: #fb0929;
+}
+
+/* 화면 우측 하단 TOP 버튼 */
+.top-button {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  z-index: 2000;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+
+  width: 56px;
+  height: 56px;
+
+  border: 1px solid red;
+  border-radius: 50%;
+  background: red;
+  color: white;
+
+  box-shadow: 0 4px 16px rgba(40, 25, 80, 0.16);
+  cursor: pointer;
+
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.top-button:hover {
+  background: red;
+  color: #ffffff;
+  transform: translateY(-4px);
+}
+
+.top-button-arrow {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.top-button-text {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  line-height: 1;
 }
 
 /* ========================================
@@ -350,6 +385,17 @@
     overflow-wrap: break-word;
     word-break: keep-all;
   }
+
+  .top-button {
+    right: 16px;
+    bottom: 20px;
+    width: 48px;
+    height: 48px;
+  }
+
+  .top-button-arrow {
+    font-size: 19px;
+  }
 }
 
 /* ========================================
@@ -417,44 +463,4 @@
     padding: 0 12px;
     font-size: 11px;
   }
-}
-
-.header-nav-menu a { text-decoration: none; color: #333; }
-.header-nav-menu a:hover, .btn-text:hover { color: #fb0929; }
-.header-nav-menu .signup-link { color: #fb0929; }
-
-.btn-text {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  color: #333;
-  padding: 0;
-  white-space: nowrap;
-}
-
-@media (max-width: 900px) {
-  .header-inner { gap: 14px; padding-inline: 18px; }
-  .header-logo { width: 112px; }
-  .header-search-form { flex-basis: 280px; }
-  .header-nav-menu { gap: 12px; font-size: 13px; }
-  .btn-text { font-size: 13px; }
-}
-
-@media (max-width: 680px) {
-  .header-inner { flex-wrap: wrap; gap: 10px 14px; padding: 10px 16px 12px; }
-  .header-logo {
-    width: 34px;
-    height: 34px;
-    background-image: url("../../assets/logo/ticketon-symbol.png");
-    background-position: center;
-  }
-  .header-nav-menu { margin-left: auto; gap: 12px; }
-  .header-search-form { order: 3; flex: 1 1 100%; height: 38px; }
-}
-
-@media (max-width: 420px) {
-  .header-user { display: none; }
-  .header-nav-menu { gap: 10px; }
 }

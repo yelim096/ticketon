@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../api/store';
@@ -10,6 +11,7 @@ import './Header.css';
 export default function Header() {
   const [keyword, setKeyword] = useState('');
   const [isScrolled, setIsScrolled] = useState(false);
+  const [showTopButton, setShowTopButton] = useState(false);
 
   const navigate = useNavigate();
 
@@ -19,6 +21,11 @@ export default function Header() {
   // 스크롤 위치에 따라 헤더 디자인 변경
   useEffect(() => {
     const handleScroll = () => {
+      const scrollY = window.scrollY;
+
+      // 스크롤 위치가 300px을 넘으면 TOP 버튼 표시
+      setShowTopButton(scrollY > 300);
+
       const banner = document.querySelector('.main-banner-image');
 
       if (!banner) {
@@ -31,7 +38,7 @@ export default function Header() {
         banner.getBoundingClientRect().bottom + window.scrollY;
 
       // 배너 끝까지 스크롤하면 헤더 표시
-      setIsScrolled(window.scrollY >= bannerBottom);
+      setIsScrolled(scrollY >= bannerBottom);
     };
 
     handleScroll();
@@ -70,80 +77,89 @@ export default function Header() {
 
 
   return (
-    <header
-      className={`site-header ${isHome ? 'home-header' : ''
-        } ${isHome && isScrolled ? 'is-scrolled' : ''}`}
-    >
-      <div className="header-inner">
-        <Link to="/" className="header-logo" aria-label="TicketOn 홈">
-          <span></span>
-        </Link>
+    <>
+      <header
+        className={`site-header ${isHome ? 'home-header' : ''
+          } ${isHome && isScrolled ? 'is-scrolled' : ''}`}
+      >
+        <div className="header-inner">
+          {/* 로고 */}
+          <Link to="/" className="header-logo" aria-label="TicketON 홈">
+            <img
+              src={isHome && !isScrolled ? ticketonLogoDark : ticketonLogoWhite}
+              alt="TicketON"
+            />
+          </Link>
 
-        {/* 통합 검색바 */}
-        <form className="header-search-form" onSubmit={handleSearch}>
-          <input
-            type="text"
-            placeholder="공연명, 출연진을 검색해보세요"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-          />
-        </Link>
+          {/* 우측 유저 메뉴 */}
+          <nav className="header-nav-menu" aria-label="사용자 메뉴">
+            {isLoggedIn ? (
+              <>
+                <span className="header-user">{user.nickname} 님</span>
 
-        {/* 우측 유저 메뉴 */}
-        <nav className="header-nav-menu" aria-label="사용자 메뉴">
-          {isLoggedIn ? (
-            <>
-              <span className="header-user">
-                {user.nickname} 님
-              </span>
+                {user.role === 'ADMIN' ? (
+                  <>
+                    <Link to="/admin">대시보드</Link>
+                    <Link to="/mypage/edit">내 정보 수정</Link>
+                  </>
+                ) : (
+                  <>
+                    <Link to="/support/faq">고객센터</Link>
+                    <Link to="/mypage">마이페이지</Link>
+                  </>
+                )}
 
-              {user.role === 'ADMIN' ? (
-                <>
-                  <Link to="/admin/sales">매출 통계</Link>
-                  <Link to="/admin/bookings">예매 관리</Link>
-                  <Link to="/admin">대시보드</Link>
+                <button
+                  type="button"
+                  className="btn-text"
+                  onClick={handleLogout}
+                >
+                  로그아웃
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/login">로그인</Link>
+                <Link to="/signup" className="signup-link">
+                  회원가입
+                </Link>
+                <Link to="/admin/login">관리자 로그인</Link>
+              </>
+            )}
+          </nav>
 
-                  <Link to="/mypage/edit">내 정보 수정</Link>
-                  <Link to="/admin/performances">공연 관리</Link>
-                  <Link to="/admin/members">회원 관리</Link>
-                  
-                  <Link to="/admin/faqs">FAQ 관리</Link>
-                  <Link to="/admin/inquiries">문의 관리</Link>
-                  <Link to="/admin/sales">매출 통계</Link>
-                  <Link to="/admin/bookings">예매 관리</Link>
-                  <Link to="/admin">관리자 페이지</Link>
-                </>
-              ) : (
-                <>
-                  <Link to="/mypage">마이페이지</Link>
+          {/* 통합 검색바 */}
+          <form className="header-search-form" onSubmit={handleSearch}>
+            <input
+              type="text"
+              placeholder="공연명, 출연진을 검색해보세요"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              aria-label="공연명 또는 출연진 검색"
+            />
+            <button type="submit">검색</button>
+          </form>
+        </div>
+      </header>
 
-                  <Link to="/support/notices">공지사항</Link>
-                  <Link to="/support/faq">FAQ</Link>
-                  <Link to="/support/inquiries">1:1 문의</Link>
-                </>
-              )}
-              <button type="button" className="btn-text" onClick={handleLogout}>로그아웃</button>
-            </>
-          ) : (
-            <>
-              <Link to="/login">로그인</Link>
-              <Link to="/signup" className="signup-link">회원가입</Link>
-            </>
-          )}
-        </nav>
-
-        {/* 통합 검색바 */}
-        <form className="header-search-form" onSubmit={handleSearch}>
-          <input
-            type="text"
-            placeholder="공연명, 출연진을 검색해보세요"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            aria-label="공연명 또는 출연진 검색"
-          />
-          <button type="submit">검색</button>
-        </form>
-      </div>
-    </header>
+      {/* TOP 버튼 */}
+      {showTopButton && (
+        <button
+          type="button"
+          className="top-button"
+          onClick={() =>
+            window.scrollTo({
+              top: 0,
+              behavior: 'smooth',
+            })
+          }
+          aria-label="페이지 최상단으로 이동"
+          title="맨 위로"
+        >
+          <span className="top-button-arrow">▲</span>
+          <span className="top-button-text">TOP</span>
+        </button>
+      )}
+    </>
   );
 }
