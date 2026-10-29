@@ -4,6 +4,7 @@ import { restoreLogin } from '../api/api';
 
 // Main Layout
 import MainLayout from '../components/layout/MainLayout';
+import SupportLayout from '../pages/support/SupportLayout';
 
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
@@ -79,6 +80,23 @@ export default function AppRouter() {
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/youth-policy" element={<YouthPolicyPage />} />
           <Route path="/ticket-sales" element={<TicketSalesPage />} />
+          {/* 고객센터 공통 레이아웃 */}
+          <Route path="support" element={<SupportLayout />}>
+            <Route index element={<Navigate to="notices" replace />} />
+
+            <Route path="notices" element={<NoticePage />} />
+            <Route path="notices/:id" element={<NoticeDetail />} />
+            <Route path="faq" element={<FaqPage />} />
+
+            <Route
+              path="inquiries"
+              element={
+                <PrivateRoute>
+                  <InquiryPage />
+                </PrivateRoute>
+              }
+            />
+          </Route>
 
           {/* 인증 및 마이페이지 (1번 곽예림) */}
           <Route path="/login" element={<Login />} />

@@ -1,0 +1,148 @@
+
+.support-layout {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 60px;
+  width: 100%;
+  max-width: 1440px;
+  min-height: 600px;
+  margin: 0 auto;
+  padding: 36px 32px 80px;
+  box-sizing: border-box;
+  color: #171717;
+}
+
+.support-sidebar {
+  min-width: 0;
+}
+
+.support-sidebar-title {
+  margin: 0 0 28px;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+}
+
+.support-menu-group {
+  margin-bottom: 30px;
+}
+
+.support-menu-label {
+  margin: 0 0 8px;
+  padding: 0 12px;
+  color: #a5a0a0;
+  font-size: 13px;
+}
+
+.support-menu-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  margin-bottom: 4px;
+  padding: 0 12px;
+  border-radius: 11px;
+  color: #292929;
+  font-size: 14px;
+  text-decoration: none;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.support-menu-link:hover {
+  background-color: #f8f5f4;
+}
+
+.support-menu-link.active {
+  background-color: #f5eded;
+  color: #171717;
+  font-weight: 700;
+}
+
+.support-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  flex-shrink: 0;
+  color: #777;
+  font-size: 18px;
+}
+
+.support-menu-link.active .support-menu-icon {
+  color: #292929;
+}
+
+.support-content {
+  min-width: 0;
+}
+
+.support-content-title {
+  margin: 0 0 28px;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+}
+
+.support-content-body {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 공통 레이아웃 내부의 페이지 제목은 중복되지 않도록 조정 */
+.support-content-body > .notice-page > h1,
+.support-content-body > .faq-page > h1 {
+  display: none;
+}
+
+@media (max-width: 900px) {support-content-body
+  .support-layout {
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 32px;
+    padding: 30px 24px 64px;
+  }
+}
+
+@media (max-width: 640px) {
+  .support-layout {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding: 24px 16px 48px;
+  }
+
+  .support-sidebar-title {
+    margin-bottom: 18px;
+    font-size: 21px;
+  }
+
+  .support-menu-group {
+    margin-bottom: 18px;
+  }
+
+  .support-menu-group:last-child {
+    margin-bottom: 0;
+  }
+
+  .support-menu-group {
+    display: inline-block;
+    vertical-align: top;
+    width: 50%;
+    box-sizing: border-box;
+  }
+
+  .support-menu-label {
+    padding-left: 10px;
+  }
+
+  .support-menu-link {
+    gap: 8px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .support-content-title {
+    margin-bottom: 22px;
+    font-size: 21px;
+  }
+}

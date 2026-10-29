@@ -82,8 +82,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         // 관리자 (회원 관리 등)
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        // 관리자 ( KOPIS 데이터 적재 )
-                        .requestMatchers(HttpMethod.POST,"/api/kopis/sync").hasRole("ADMIN")
+                        // 관리자 (KOPIS 데이터 적재 및 단건 재처리)
+                        .requestMatchers(HttpMethod.POST, "/api/kopis/sync").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/kopis/sync/status/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/kopis/sync/detail/*").hasRole("ADMIN")
                         // 공개 조회
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATTERNS).permitAll()
                         // 그 밖의 API 는 로그인 필요 (회원정보, 예매, 결제 등)
