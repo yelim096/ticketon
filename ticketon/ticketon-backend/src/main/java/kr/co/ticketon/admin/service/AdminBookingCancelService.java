@@ -1,0 +1,115 @@
+package kr.co.ticketon.admin.service;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import kr.co.ticketon.admin.dto.AdminBookingCancelRequest;
+import kr.co.ticketon.admin.repository.AdminBookingRepository;
+import kr.co.ticketon.admin.repository.AdminBookingSeatRepository;
+import kr.co.ticketon.admin.repository.AdminPaymentRepository;
+import kr.co.ticketon.booking.entity.Booking;
+import kr.co.ticketon.booking.entity.BookingStatus;
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.payment.entity.Payment;
+import kr.co.ticketon.payment.entity.PaymentStatus;
+import kr.co.ticketon.payment.service.PaymentService;
+import kr.co.ticketon.seat.entity.ScheduleSeat;
+import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
+import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
+import kr.co.ticketon.ticket.entity.TicketStatus;
+import kr.co.ticketon.ticket.repository.TicketRepository;
+import lombok.RequiredArgsConstructor;
+
+/*
+ * 관리자 예매 취소·환불.
+ *
+ * 회원 취소(BookingCancelService.cancelMyBooking)는 "본인 예매인지" 검사가 들어 있어서
+ * 관리자는 그대로 쓸 수 없다 → 같은 순서로 관리자용을 따로 만든다.
+ * 환불(PG 취소 + 결제 REFUNDED + 포인트 복구 + 티켓 취소)은 연승혁 님 PaymentService.refund 를 그대로 호출한다.
+ *
+ * 순서가 중요한 이유:
+ *   PG 환불은 외부 결제사에 실제로 돈을 돌려주는 요청이라 DB처럼 롤백이 안 된다.
+ *   그래서 "실패할 수 있는 검사"를 전부 먼저 끝내고, PG 환불은 마지막 쪽에서 한 번만 호출한다.
+ */
+@Service
+@RequiredArgsConstructor
+public class AdminBookingCancelService {
+
+    private static final String CANCELLED_BY_ADMIN = "ADMIN";
+
+    private final AdminBookingRepository bookingRepository;
+    private final AdminBookingSeatRepository bookingSeatRepository;
+    private final AdminPaymentRepository paymentRepository;
+    private final ScheduleSeatRepository scheduleSeatRepository;   // 박지민 님 Repository (잠금 조회만 사용)
+    private final TicketRepository ticketRepository;               // 연승혁 님 Repository (조회만)
+    private final PaymentService paymentService;                   // 연승혁 님 환불 로직
+
+    @Transactional
+    public void cancel(Long bookingId, AdminBookingCancelRequest request) {
+
+        // 1) 예매를 잠그고 조회 → 회원이 같은 순간 취소해도 한쪽만 처리된다
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.BOOKING_NOT_FOUND));
+
+        // 2) 예매 확정(CONFIRMED)만 관리자 취소 가능
+        //    PENDING 은 결제 기한이 지나면 자동 만료되므로 관리자가 건드리지 않는다
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new BusinessException(ErrorCode.BOOKING_NOT_CANCELLABLE);
+        }
+
+        // 3) 가장 최근 결제가 결제 완료(PAID)여야 환불할 수 있다
+        Payment payment = paymentRepository.findFirstByBookingIdOrderByIdDesc(bookingId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND));
+        if (payment.getStatus() != PaymentStatus.PAID) {
+            throw new BusinessException(ErrorCode.INVALID_PAYMENT_STATUS);
+        }
+
+        // 4) 수수료 확인 (환불액 = 결제금액 - 수수료)
+        //    - 결제금액보다 클 수 없다
+        //    - 실제 결제가 있었는데 환불액이 0원이 되면 안 된다: 포트원 V1 은 취소 금액 0을 "전액 취소"로 볼 수 있음
+        BigDecimal cancelFee = request.cancelFeeOrZero();
+        BigDecimal paidAmount = payment.getAmount();
+        boolean feeTooLarge = paidAmount.signum() > 0
+                ? cancelFee.compareTo(paidAmount) >= 0
+                : cancelFee.signum() > 0;   // 포인트 전액 결제(0원)는 수수료도 0원만
+        if (feeTooLarge) {
+            throw new BusinessException(ErrorCode.REFUND_AMOUNT_INVALID);
+        }
+
+        // 5) 이미 입장한(USED) 티켓이 있으면 취소 불가
+        //    refund() 안의 티켓 취소에서도 막히지만, 그때는 PG 환불이 이미 나간 뒤라서 여기서 먼저 확인한다
+        List<Long> bookingSeatIds = bookingSeatRepository.findBookingSeatIdsByBookingId(bookingId);
+        boolean hasUsedTicket = !bookingSeatIds.isEmpty()
+                && ticketRepository.findByBookingSeatIdIn(bookingSeatIds).stream()
+                .anyMatch(ticket -> ticket.getStatus() == TicketStatus.USED);
+        if (hasUsedTicket) {
+            throw new BusinessException(ErrorCode.TICKET_ALREADY_USED);
+        }
+
+        // 6) 좌석을 잠그고 다시 판매 가능(AVAILABLE)으로 되돌린다
+        List<Long> scheduleSeatIds = bookingSeatRepository.findScheduleSeatIdsByBookingId(bookingId);
+        if (!scheduleSeatIds.isEmpty()) {
+            List<ScheduleSeat> seats = scheduleSeatRepository.findAllByIdsWithLock(scheduleSeatIds);
+
+            // 좌석이 빠졌거나 BOOKED 가 아니면 데이터가 어긋난 것 → 환불 전에 멈춘다
+            boolean seatMismatch = seats.size() != scheduleSeatIds.size()
+                    || seats.stream().anyMatch(seat -> seat.getStatus() != ScheduleSeatStatus.BOOKED);
+            if (seatMismatch) {
+                throw new BusinessException(ErrorCode.DATA_CONFLICT);
+            }
+            seats.forEach(ScheduleSeat::releaseBookedSeat);
+        }
+
+        // 7) 환불: PG 취소 → 결제 REFUNDED → 사용 포인트 복구 → 티켓 CANCELLED
+        //    포인트 복구 SQL 이 "booking.status = 'CONFIRMED'" 일 때만 동작하므로
+        //    회원 취소와 똑같이 예매 상태를 바꾸기(8번) 전에 호출해야 한다
+        paymentService.refund(bookingId, cancelFee, "[관리자 취소] " + request.reason().trim());
+
+        // 8) 예매 취소 (취소 주체 ADMIN, 수수료 기록)
+        booking.cancel(CANCELLED_BY_ADMIN, cancelFee);
+    }
+}
