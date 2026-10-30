@@ -1,4 +1,3 @@
-
 package kr.co.ticketon.performance.repository;
 
 import kr.co.ticketon.performance.entity.Performance;
@@ -10,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +18,7 @@ public interface PerformanceRepository
         extends JpaRepository<Performance, String> {
 
     // 1. 사용자 공연 목록 조회 (장르 + 검색어 + 지역)
+    @EntityGraph(attributePaths = "venue")
     @Query("""
             SELECT p
             FROM Performance p
@@ -89,5 +90,16 @@ public interface PerformanceRepository
             @Param("genre") String genre,
             @Param("keyword") String keyword,
             Pageable pageable
+    );
+
+    // 7. 공연 ID 목록으로 공연장 정보를 함께 조회
+    @EntityGraph(attributePaths = "venue")
+    @Query("""
+            SELECT p
+            FROM Performance p
+            WHERE p.performanceId IN :ids
+            """)
+    List<Performance> findAllWithVenueByPerformanceIdIn(
+            @Param("ids") Collection<String> ids
     );
 }
