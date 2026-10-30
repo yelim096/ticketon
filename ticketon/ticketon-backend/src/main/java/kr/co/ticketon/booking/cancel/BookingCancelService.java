@@ -17,6 +17,10 @@ import kr.co.ticketon.booking.entity.BookingStatus;
 import kr.co.ticketon.booking.repository.BookingRepository;
 import kr.co.ticketon.booking.repository.BookingSeatRepository;
 import kr.co.ticketon.payment.service.PaymentService;
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.ticket.entity.TicketStatus;
+import kr.co.ticketon.ticket.repository.TicketRepository;
 import kr.co.ticketon.seat.entity.ScheduleSeat;
 import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
 
@@ -27,17 +31,23 @@ public class BookingCancelService {
     private final BookingSeatRepository bookingSeatRepository;
     private final ScheduleSeatRepository scheduleSeatRepository;
     private final PaymentService paymentService;
+    private final BookingCancellationPolicy cancellationPolicy;
+    private final TicketRepository ticketRepository;
 
     public BookingCancelService(
             BookingRepository bookingRepository,
             BookingSeatRepository bookingSeatRepository,
             ScheduleSeatRepository scheduleSeatRepository,
-            PaymentService paymentService
+            PaymentService paymentService,
+            BookingCancellationPolicy cancellationPolicy,
+            TicketRepository ticketRepository
     ) {
         this.bookingRepository = bookingRepository;
         this.bookingSeatRepository = bookingSeatRepository;
         this.scheduleSeatRepository = scheduleSeatRepository;
         this.paymentService = paymentService;
+        this.cancellationPolicy = cancellationPolicy;
+        this.ticketRepository = ticketRepository;
     }
 
     /** 회원 본인의 결제 대기 예매를 취소하거나, 확정 예매를 PG 환불 후 취소한다. */
@@ -72,6 +82,11 @@ public class BookingCancelService {
             );
         }
 
+        // 결제가 완료된 예매의 취소·환불은 공연 당일부터 막는다.
+        if (confirmed) {
+            cancellationPolicy.requireNotPerformanceDate(booking.getScheduleId());
+        }
+
         List<BookingSeat> bookingSeats =
                 bookingSeatRepository.findAllByBooking_BookingId(bookingId);
 
@@ -80,6 +95,17 @@ public class BookingCancelService {
                 .distinct()
                 .sorted()
                 .collect(Collectors.toList());
+
+        // Ticket rows are locked before the external PG call. QR entry uses the same row lock,
+        // so a ticket cannot become USED between this check and the refund.
+        if (confirmed && !bookingSeats.isEmpty()) {
+            boolean hasUsedTicket = ticketRepository.findByBookingSeatIdInForUpdate(
+                            bookingSeats.stream().map(BookingSeat::getBookingSeatId).toList())
+                    .stream().anyMatch(ticket -> ticket.getStatus() == TicketStatus.USED);
+            if (hasUsedTicket) {
+                throw new BusinessException(ErrorCode.TICKET_ALREADY_USED);
+            }
+        }
 
         // 결제 기한을 확인한다.
         LocalDateTime now = LocalDateTime.now();

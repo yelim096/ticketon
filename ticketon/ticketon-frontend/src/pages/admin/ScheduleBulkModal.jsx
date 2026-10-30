@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorText, formatDateTime } from '../../api/api';
 import { createSchedulesBulk } from '../../services/adminService';
+import SeatPriceFields, { initialPrices, missingGrades, toSeatPriceRequest } from './SeatPriceFields';
 
 /*
  * 회차 일괄 등록 모달 (회차 관리 화면의 [일괄 등록] 버튼).
@@ -8,6 +9,7 @@ import { createSchedulesBulk } from '../../services/adminService';
  * 2) [미리보기] → 서버가 만들 회차와 건너뛸 날(이유)을 계산해서 보여줌 (저장 안 함)
  * 3) [N개 등록] → 실제 저장
  * 입력을 바꾸면 미리보기를 지운다 → 항상 "지금 입력값으로 본 미리보기"만 등록할 수 있게
+ * 좌석 등급별 가격도 같이 입력 (모든 회차 같은 가격) → 회차마다 좌석이 만들어진다
  */
 
 const DAYS = [
@@ -52,7 +54,7 @@ const firstFieldError = (e) => {
   return fields && typeof fields === 'object' && !Array.isArray(fields) ? Object.values(fields)[0] : null;
 };
 
-export default function ScheduleBulkModal({ performance, onClose, onCreated }) {
+export default function ScheduleBulkModal({ performance, seatInfo, seatError, onClose, onCreated }) {
   // 기간 기본값: 오늘(또는 공연 시작일 중 늦은 날) ~ 공연 종료일
   const today = todayText();
   const defaultFrom = performance.startDate && performance.startDate > today ? performance.startDate : today;
@@ -65,9 +67,15 @@ export default function ScheduleBulkModal({ performance, onClose, onCreated }) {
     closeMinutesBefore: 60,
   });
   const [slots, setSlots] = useState([{ days: [], startTime: '19:30' }]);
+  const [prices, setPrices] = useState(() => initialPrices(seatInfo));   // 좌석 등급별 가격 입력칸
   const [preview, setPreview] = useState(null);   // 미리보기 결과 (입력이 바뀌면 null)
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);                  // 빠른 두 번 클릭 방지 (state 보다 먼저 잠김)
+
+  // 좌석 정보가 모달을 연 뒤에 도착하면 자동 가격으로 다시 채움
+  useEffect(() => {
+    setPrices(initialPrices(seatInfo));
+  }, [seatInfo]);
 
   // ===== 입력 =====
   const changeForm = (e) => {
@@ -84,6 +92,11 @@ export default function ScheduleBulkModal({ performance, onClose, onCreated }) {
   const toggleDay = (index, day) => {
     const current = slots[index].days;
     changeSlot(index, { days: current.includes(day) ? current.filter((d) => d !== day) : [...current, day] });
+  };
+
+  const changePrice = (grade, value) => {
+    setPrices((prev) => ({ ...prev, [grade]: value }));
+    setPreview(null);
   };
 
   const addSlot = () => {
@@ -105,6 +118,7 @@ export default function ScheduleBulkModal({ performance, onClose, onCreated }) {
     bookingOpenAt: form.bookingOpenAt,
     closeMinutesBefore: Number(form.closeMinutesBefore),
     dryRun,
+    seatPrices: toSeatPriceRequest(prices),
   });
 
   // 화면에서 먼저 막을 수 있는 것만 확인 (나머지는 서버가 검사)
@@ -114,6 +128,9 @@ export default function ScheduleBulkModal({ performance, onClose, onCreated }) {
     if (slots.some((s) => s.days.length === 0)) return '요일을 하나 이상 골라 주세요.';
     if (slots.some((s) => !s.startTime)) return '시작 시각을 입력해 주세요.';
     if (!form.bookingOpenAt) return '예매 오픈 일시를 입력해 주세요.';
+    if (seatError) return '좌석 정보를 확인할 수 없어 회차를 등록할 수 없습니다.\n' + seatError;
+    const missing = missingGrades(seatInfo, prices);
+    if (missing.length > 0) return `좌석 가격을 입력해 주세요: ${missing.join(', ')}`;
     return null;
   };
 
@@ -252,6 +269,9 @@ export default function ScheduleBulkModal({ performance, onClose, onCreated }) {
             예매 오픈 (모든 회차 같음)
             <input type="datetime-local" name="bookingOpenAt" value={form.bookingOpenAt} onChange={changeForm} />
           </label>
+
+          {/* 좌석 등급별 가격 (모든 회차 같음) */}
+          <SeatPriceFields info={seatInfo} error={seatError} prices={prices} onChange={changePrice} />
 
           {/* 미리보기 결과 */}
           {preview && (

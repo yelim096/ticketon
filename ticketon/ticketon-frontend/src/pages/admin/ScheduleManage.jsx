@@ -7,8 +7,12 @@ import {
   createSchedule,
   updateSchedule,
   cancelSchedule,
+  getSeatPrices,
+  getScheduleCancelPreview,
 } from '../../services/adminService';
+import ScheduleCancelModal from './ScheduleCancelModal';
 import ScheduleBulkModal from './ScheduleBulkModal';
+import SeatPriceFields, { initialPrices, missingGrades, toSeatPriceRequest } from './SeatPriceFields';
 import './Admin.css';
 
 // 폼의 빈 상태 (등록할 때 사용)
@@ -51,6 +55,12 @@ export default function ScheduleManage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);          // 저장·취소 요청 중 (중복 클릭 방지)
   const [isBulkOpen, setIsBulkOpen] = useState(false);  // 일괄 등록 모달
+  const [cancelTarget, setCancelTarget] = useState(null); // 예매가 있는 회차 취소 모달 (회차)
+
+  // 좌석 등급별 가격 (회차 등록 때만 사용)
+  const [seatInfo, setSeatInfo] = useState(null);       // 서버가 알려준 홀·등급·자동 가격
+  const [seatError, setSeatError] = useState('');       // 어느 홀인지 모를 때 등 (등록 불가)
+  const [prices, setPrices] = useState({});             // 입력칸 값 { VIP: 150000 }
 
   // ===== 공연 정보 + 회차 목록 불러오기 =====
   // 다른 공연으로 빠르게 이동할 때 늦게 도착한 예전 응답이 화면을 덮어쓰지 않도록,
@@ -71,12 +81,25 @@ export default function ScheduleManage() {
         setPerformance(perf);
         setSchedules(list);
       }
+      // 좌석 가격 정보는 실패해도 회차 목록은 보여야 하므로 따로 처리
+      if (perf?.venueId && isLatest()) {
+        setSeatInfo(null);   // 다른 공연의 가격이 잠깐 보이지 않게
+        setSeatError('');
+        getSeatPrices(performanceId)
+          .then((info) => isLatest() && setSeatInfo(info))
+          .catch((e) => isLatest() && setSeatError(errorText(e)));
+      }
     } catch (e) {
       if (isLatest()) setError(errorText(e));
     } finally {
       if (isLatest()) setLoading(false);
     }
   };
+
+  // 좌석 정보가 폼을 연 뒤에 도착해도 자동 가격이 채워지도록
+  useEffect(() => {
+    setPrices(initialPrices(seatInfo));
+  }, [seatInfo]);
 
   // 다른 공연으로 이동하면(URL이 바뀌면) 다시 불러온다
   useEffect(() => {
@@ -87,6 +110,7 @@ export default function ScheduleManage() {
   const openCreateForm = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setPrices(initialPrices(seatInfo));
     setIsFormOpen(true);
   };
 
@@ -120,11 +144,22 @@ export default function ScheduleManage() {
       alert('공연 시작·종료, 예매 오픈·마감 일시를 모두 입력해 주세요.');
       return;
     }
+    if (editingId === null) {
+      if (seatError) {
+        alert('좌석 정보를 확인할 수 없어 회차를 등록할 수 없습니다.\n' + seatError);
+        return;
+      }
+      const missing = missingGrades(seatInfo, prices);
+      if (missing.length > 0) {
+        alert(`좌석 가격을 입력해 주세요: ${missing.join(', ')}`);
+        return;
+      }
+    }
 
     try {
       setSaving(true);
       if (editingId === null) {
-        await createSchedule(performanceId, form);
+        await createSchedule(performanceId, { ...form, seatPrices: toSeatPriceRequest(prices) });
       } else {
         await updateSchedule(editingId, form);
       }
@@ -140,7 +175,22 @@ export default function ScheduleManage() {
   };
 
   // ===== 회차 취소 =====
+  // 예매(결제 대기 포함)가 있으면 일괄 환불 모달, 없으면 기존처럼 확인창 후 바로 취소
   const handleCancel = async (schedule) => {
+    try {
+      setSaving(true);
+      const preview = await getScheduleCancelPreview(schedule.scheduleId);
+      if (preview.confirmedCount > 0 || preview.pendingCount > 0) {
+        setCancelTarget(schedule);
+        return;
+      }
+    } catch (e) {
+      alert('회차 정보를 확인하지 못했습니다. ' + errorText(e));
+      return;
+    } finally {
+      setSaving(false);
+    }
+
     const message =
       `${formatDateTime(schedule.startAt)} 회차를 취소하시겠습니까?\n` +
       '취소한 회차는 다시 되돌리거나 수정할 수 없습니다.';
@@ -151,8 +201,12 @@ export default function ScheduleManage() {
       await cancelSchedule(schedule.scheduleId);
       await loadAll();
     } catch (e) {
-      // 예매·선점된 좌석이 있으면 서버가 SCHEDULE_HAS_RESERVATIONS 메시지를 준다
-      alert('취소에 실패했습니다. ' + errorText(e));
+      // 예매는 없지만 좌석을 고르는 중(선점)인 회원이 있으면 SCHEDULE_HAS_RESERVATIONS → 선점 시간이 지나면 다시
+      if (e.response?.data?.code === 'SCHEDULE_HAS_RESERVATIONS') {
+        alert('지금 좌석을 선택 중인 회원이 있어 취소할 수 없습니다. 잠시 후(선점 시간이 지나면) 다시 시도해 주세요.');
+      } else {
+        alert('취소에 실패했습니다. ' + errorText(e));
+      }
     } finally {
       setSaving(false);
     }
@@ -256,7 +310,15 @@ export default function ScheduleManage() {
                         </td>
                         <td className="text-center nowrap">
                           {cancelled ? (
-                            '-'
+                            // 취소된 회차: 환불에 실패해 남은 예매가 있을 수 있어서 다시 확인·재시도할 수 있게
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-text"
+                              onClick={() => setCancelTarget(s)}
+                              disabled={saving}
+                            >
+                              환불 확인
+                            </button>
                           ) : (
                             <>
                               <button
@@ -292,9 +354,23 @@ export default function ScheduleManage() {
       {isBulkOpen && performance && (
         <ScheduleBulkModal
           performance={performance}
+          seatInfo={seatInfo}
+          seatError={seatError}
           onClose={() => setIsBulkOpen(false)}
           onCreated={() => {
             setIsBulkOpen(false);
+            loadAll();
+          }}
+        />
+      )}
+
+      {/* 예매가 있는 회차 취소 · 환불 재시도 (모달) */}
+      {cancelTarget && (
+        <ScheduleCancelModal
+          schedule={cancelTarget}
+          onClose={() => setCancelTarget(null)}
+          onDone={() => {
+            setCancelTarget(null);
             loadAll();
           }}
         />
@@ -339,6 +415,16 @@ export default function ScheduleManage() {
                 </label>
               </div>
               <p className="admin-form-help">예매 마감은 공연 시작 이전이어야 합니다.</p>
+
+              {/* 등록할 때만: 좌석 등급별 가격 (수정은 시간만 바꿈) */}
+              {editingId === null && (
+                <SeatPriceFields
+                  info={seatInfo}
+                  error={seatError}
+                  prices={prices}
+                  onChange={(grade, value) => setPrices((prev) => ({ ...prev, [grade]: value }))}
+                />
+              )}
 
               <div className="admin-form-actions">
                 <button type="button" className="admin-btn" onClick={closeForm} disabled={saving}>

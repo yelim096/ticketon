@@ -13,11 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import kr.co.ticketon.admin.constant.ScheduleStatusConst;
 import kr.co.ticketon.admin.dto.AdminScheduleCreateRequest;
+import kr.co.ticketon.admin.dto.AdminSeatPriceResponse;
 import kr.co.ticketon.admin.dto.AdminScheduleResponse;
 import kr.co.ticketon.admin.dto.AdminScheduleSeatCount;
 import kr.co.ticketon.admin.dto.AdminScheduleUpdateRequest;
 import kr.co.ticketon.admin.repository.AdminScheduleRepository;
 import kr.co.ticketon.admin.repository.AdminScheduleSeatRepository;
+import kr.co.ticketon.admin.service.AdminScheduleSeatService.SeatPlan;
 import kr.co.ticketon.booking.entity.BookingStatus;
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
@@ -30,8 +32,8 @@ import lombok.RequiredArgsConstructor;
 
 /*
  * 관리자 회차 관리 (등록·수정·취소).
- * 좌석(schedule_seat) 생성·판매 중지는 박지민 님 담당 → TODO(좌석 연동) 참고
- * 여기서는 좌석을 "조회"만 한다 (좌석 수 표시, 예매 있는 회차 수정·취소 막기)
+ * 등록하면 회차 좌석(schedule_seat)을 만들고, 취소하면 좌석 판매를 중지한다 → AdminScheduleSeatService
+ * 예매·선점이 있는 회차는 수정·취소할 수 없다
  */
 @Service
 @RequiredArgsConstructor
@@ -45,6 +47,7 @@ public class AdminScheduleService {
     private final PerformanceRepository performanceRepository;   // 최현이 님 Repository (조회만)
     private final AdminScheduleRepository scheduleRepository;
     private final AdminScheduleSeatRepository scheduleSeatRepository;
+    private final AdminScheduleSeatService scheduleSeatService;
 
     // ===================== 회차 목록 =====================
 
@@ -58,6 +61,17 @@ public class AdminScheduleService {
         return schedules.stream()
                 .map(s -> AdminScheduleResponse.from(s, seatCounts.get(s.getScheduleId())))
                 .toList();
+    }
+
+    // ===================== 회차 등록 화면: 좌석 등급별 가격 =====================
+
+    /* 좌석을 만들 홀 + 등급별 좌석 수 + 가격 안내에서 읽은 가격 (회차 등록·일괄 등록 폼에 미리 채움) */
+    public AdminSeatPriceResponse getSeatPrices(String performanceId) {
+        Performance performance = findPerformance(performanceId);
+        if (performance.getVenue() == null) {
+            throw new BusinessException(ErrorCode.SCHEDULE_VENUE_REQUIRED);
+        }
+        return scheduleSeatService.preview(performance);
     }
 
     // ===================== 회차 등록 =====================
@@ -77,7 +91,13 @@ public class AdminScheduleService {
         validateInPeriod(performance, request.startAt());
         validateNotOverlap(performance.getPerformanceId(), request.startAt(), request.endAt(), null);
 
-        // 3) 회차 저장
+        // 3) 좌석 홀·등급별 가격 확정 (가격 없는 등급이 있으면 여기서 막힘 → 회차도 저장 안 됨)
+        SeatPlan seatPlan = scheduleSeatService.plan(performance, request.seatPrices());
+
+        // 4) 같은 홀에 시간이 겹치는 다른 공연 회차가 있는지
+        scheduleSeatService.validatePlaceFree(seatPlan.placeId(), request.startAt(), request.endAt(), null);
+
+        // 5) 회차 저장
         PerformanceSchedule schedule = PerformanceSchedule.builder()
                 .performance(performance)
                 .venue(venue)
@@ -88,10 +108,12 @@ public class AdminScheduleService {
                 .status(ScheduleStatusConst.SCHEDULED)
                 .build();
         scheduleRepository.save(schedule);
+        scheduleRepository.flush();   // 좌석 INSERT 가 회차 ID 를 참조하므로 회차를 먼저 DB 에 반영
 
-        // TODO(좌석 연동): 박지민 님 좌석 생성 메서드 호출 (방식 확정 후)
+        // 6) 회차 좌석 생성 (좌석 정보가 없는 공연장이면 건너뜀 → 0 / 0)
+        scheduleSeatService.createSeats(List.of(schedule.getScheduleId()), seatPlan);
 
-        return AdminScheduleResponse.from(schedule, null); // 아직 좌석 없음 → 0 / 0
+        return toResponse(schedule);
     }
 
     // ===================== 회차 수정 =====================
@@ -107,6 +129,8 @@ public class AdminScheduleService {
         validateTimes(request.startAt(), request.endAt(), request.bookingOpenAt(), request.bookingCloseAt());
         validateInPeriod(schedule.getPerformance(), request.startAt());
         validateNotOverlap(schedule.getPerformance().getPerformanceId(), request.startAt(), request.endAt(), scheduleId);
+        scheduleSeatService.validatePlaceFree(
+                scheduleSeatService.placeOfSchedule(scheduleId), request.startAt(), request.endAt(), scheduleId);
 
         int updated = scheduleRepository.updateTimes(
                 scheduleId,
@@ -132,7 +156,7 @@ public class AdminScheduleService {
             throw new BusinessException(ErrorCode.SCHEDULE_ALREADY_CANCELLED);
         }
 
-        // 예매가 있는 회차 취소(일괄 환불)는 범위 밖 → 예매·선점이 없을 때만 취소
+        // 예매·선점이 없을 때만 (예매가 있는 회차는 AdminScheduleCancelService.cancelWithRefund 로 일괄 환불)
         validateNoActiveReservation(scheduleId);
 
         int updated = scheduleRepository.cancel(scheduleId, ScheduleStatusConst.CANCELLED);
@@ -140,7 +164,8 @@ public class AdminScheduleService {
             throw new BusinessException(ErrorCode.SCHEDULE_ALREADY_CANCELLED);
         }
 
-        // TODO(좌석 연동): 취소된 회차 좌석 판매 중지 (박지민 님 메서드 호출 또는 선점 시 회차 상태 확인)
+        // 취소된 회차 좌석 판매 중지 (AVAILABLE·만료된 HELD → BLOCKED)
+        scheduleSeatService.blockSeats(scheduleId);
 
         return toResponse(findSchedule(scheduleId));
     }

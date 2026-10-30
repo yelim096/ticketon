@@ -8,11 +8,13 @@ import kr.co.ticketon.schedule.entity.PerformanceSchedule;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
 import kr.co.ticketon.admin.dto.AdminScheduleSeatCount;
 import kr.co.ticketon.booking.entity.BookingStatus;
 import kr.co.ticketon.seat.entity.ScheduleSeat;
 import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
+
 
 /*
  * 관리자 전용 회차 좌석 "조회" Repository.
@@ -81,4 +83,58 @@ public interface AdminScheduleSeatRepository extends JpaRepository<ScheduleSeat,
             where s.scheduleId in :scheduleIds
             """)
     List<PerformanceSchedule> findWithPerformanceByIdIn(@Param("scheduleIds") Collection<Long> scheduleIds);
+
+    /*
+     * 회차 취소 → 좌석 판매 중지 (AdminScheduleSeatService.blockSeats).
+     * 일괄 UPDATE 는 @Version 이 자동으로 오르지 않아서 직접 +1 (다른 곳에서 이 좌석을 들고 있으면 저장 시 충돌로 알 수 있게)
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ScheduleSeat ss
+               set ss.status = :blocked,
+                   ss.heldMemberId = null,
+                   ss.holdExpiresAt = null,
+                   ss.updatedAt = :now,
+                   ss.version = ss.version + 1
+             where ss.schedule.scheduleId = :scheduleId
+               and ss.status in :statuses
+            """)
+    int blockSeats(
+            @Param("scheduleId") Long scheduleId,
+            @Param("blocked") ScheduleSeatStatus blocked,
+            @Param("statuses") List<ScheduleSeatStatus> statuses,
+            @Param("now") LocalDateTime now
+    );
+
+    /*
+     * 같은 홀(세부 공연장) 좌석을 쓰는, 시간이 겹치는 (취소되지 않은) 회차 — 다른 공연 회차 포함.
+     * 회차에는 홀 정보가 없어서 "그 회차의 좌석이 어느 홀 좌석인지"로 판단한다
+     * 겹침 조건은 existsOverlap 과 같다: 기존.start < 새.end AND 기존.end > 새.start
+     */
+    @Query("""
+            select s
+            from PerformanceSchedule s
+            where s.status <> :cancelledStatus
+              and s.startAt < :endAt
+              and s.endAt > :startAt
+              and (:excludeScheduleId is null or s.scheduleId <> :excludeScheduleId)
+              and exists (select 1 from ScheduleSeat ss
+                          where ss.schedule = s and ss.venueSeat.venueId = :placeId)
+            order by s.startAt
+            """)
+    List<PerformanceSchedule> findOverlapInPlace(
+            @Param("placeId") String placeId,
+            @Param("startAt") LocalDateTime startAt,
+            @Param("endAt") LocalDateTime endAt,
+            @Param("cancelledStatus") String cancelledStatus,
+            @Param("excludeScheduleId") Long excludeScheduleId
+    );
+
+    /* 회차가 쓰는 홀(세부 공연장) ID — 좌석이 없는 회차면 빈 목록 */
+    @Query("""
+            select distinct ss.venueSeat.venueId
+            from ScheduleSeat ss
+            where ss.schedule.scheduleId = :scheduleId
+            """)
+    List<String> findPlaceIdsOfSchedule(@Param("scheduleId") Long scheduleId);
 }
