@@ -1,9 +1,11 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { getAdminBookings, getAdminBooking, cancelAdminBooking, downloadBookingsCsv } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import AdminPagination from './AdminPagination';
 import './Admin.css';
 import { Link, useSearchParams } from 'react-router-dom';
+
 
 
 const PAGE_SIZE = 10;
@@ -465,8 +467,8 @@ function BookingManageView({ memberId, memberLabel }) {
               <dd className="is-total">{won(detail.finalAmount)}</dd>
             </dl>
 
-            {/* 관리자 취소·환불 (금액 요약 아래) */}
-            {canCancel(detail) && !cancelOpen && (
+                        {/* 관리자 취소·환불 (금액 요약 아래) */}
+            {canCancel(detail) && (
               <button
                 type="button"
                 className="admin-btn admin-btn-primary admin-btn-lg booking-cancel-open"
@@ -476,47 +478,66 @@ function BookingManageView({ memberId, memberLabel }) {
               </button>
             )}
 
+            {/* 취소 · 환불 입력 (모달) — 패널이 좁아서 입력칸과 설명이 붙어 보이지 않도록 모달로 띄운다 */}
             {canCancel(detail) && cancelOpen && (
-              <form onSubmit={handleCancel} className="admin-form booking-cancel-form">
-                <h3 className="admin-section-title">예매 취소 · 환불</h3>
-                <label>
-                  취소 사유
-                  <textarea
-                    value={cancelForm.reason}
-                    onChange={(e) => setCancelForm({ ...cancelForm, reason: e.target.value })}
-                    rows={3}
-                    maxLength={REASON_MAX}
-                    placeholder="예) 주최측 사정으로 인한 취소, 고객 요청(전화 접수)"
-                  />
-                  <span className="admin-form-help">
-                    {cancelForm.reason.length} / {REASON_MAX}자
-                  </span>
-                </label>
-                <label>
-                  취소 수수료 (원)
-                  <input
-                    type="number"
-                    min={0}
-                    max={Math.max(Number(detail.payment.amount) - 1, 0)}
-                    step={1}
-                    value={cancelForm.cancelFee}
-                    onChange={(e) => setCancelForm({ ...cancelForm, cancelFee: e.target.value })}
-                    placeholder="0"
-                  />
-                  <span className="admin-form-help">
-                    비우면 0원 (전액 환불) · 환불 예정{' '}
-                    {won(Math.max(Number(detail.payment.amount) - Number(cancelForm.cancelFee || 0), 0))}
-                  </span>
-                </label>
-                <div className="admin-form-actions">
-                  <button type="button" className="admin-btn" onClick={closeCancelForm} disabled={cancelling}>
-                    닫기
-                  </button>
-                  <button type="submit" className="admin-btn admin-btn-primary" disabled={cancelling}>
-                    {cancelling ? '처리 중...' : '취소 · 환불'}
-                  </button>
+              <div className="admin-modal-backdrop" onClick={() => !cancelling && closeCancelForm()}>
+                <div className="admin-modal booking-cancel-modal" onClick={(e) => e.stopPropagation()}>
+                  <h2>예매 취소 · 환불</h2>
+
+                  {/* 어떤 예매를 취소하는지 한 번 더 보여 줌 */}
+                  <dl className="admin-dl booking-cancel-summary">
+                    <dt>예매번호</dt>
+                    <dd>{detail.bookingNumber}</dd>
+                    <dt>결제금액</dt>
+                    <dd>{won(detail.payment.amount)}</dd>
+                  </dl>
+
+                  <form onSubmit={handleCancel} className="admin-form">
+                    <label>
+                      취소 사유
+                      <textarea
+                        value={cancelForm.reason}
+                        onChange={(e) => setCancelForm({ ...cancelForm, reason: e.target.value })}
+                        rows={3}
+                        maxLength={REASON_MAX}
+                        placeholder="예) 주최측 사정으로 인한 취소, 고객 요청(전화 접수)"
+                        autoFocus
+                      />
+                    </label>
+                    <p className="admin-form-help">
+                      {cancelForm.reason.length} / {REASON_MAX}자
+                    </p>
+
+                    <label>
+                      취소 수수료 (원)
+                      <input
+                        type="number"
+                        min={0}
+                        max={Math.max(Number(detail.payment.amount) - 1, 0)}
+                        step={1}
+                        value={cancelForm.cancelFee}
+                        onChange={(e) => setCancelForm({ ...cancelForm, cancelFee: e.target.value })}
+                        placeholder="0"
+                      />
+                    </label>
+                    <p className="admin-form-help">
+                      비우면 0원 (전액 환불) · 환불 예정{' '}
+                      <strong className="booking-cancel-refund">
+                        {won(Math.max(Number(detail.payment.amount) - Number(cancelForm.cancelFee || 0), 0))}
+                      </strong>
+                    </p>
+
+                    <div className="admin-form-actions">
+                      <button type="button" className="admin-btn" onClick={closeCancelForm} disabled={cancelling}>
+                        닫기
+                      </button>
+                      <button type="submit" className="admin-btn admin-btn-primary" disabled={cancelling}>
+                        {cancelling ? '처리 중...' : '취소 · 환불'}
+                      </button>
+                    </div>
+                  </form>
                 </div>
-              </form>
+              </div>
             )}
           </aside>
         )}

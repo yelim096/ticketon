@@ -14,9 +14,17 @@ export default function Header() {
   const [showTopButton, setShowTopButton] = useState(false);
 
   const navigate = useNavigate();
+  const location = useLocation();
 
   const user = useAuth((s) => s.user);
   const isLoggedIn = !!user;
+
+  const isHome = location.pathname === '/';
+
+  // 화면 이동 또는 로그인 상태 변경 시 검색어 초기화
+  useEffect(() => {
+    setKeyword('');
+  }, [location.pathname, isLoggedIn]);
 
   // 스크롤 위치에 따라 헤더 디자인 변경
   useEffect(() => {
@@ -56,6 +64,10 @@ export default function Header() {
   const handleLogout = async () => {
     try {
       await serverLogout();
+
+      // 로그아웃 시 검색어 초기화
+      setKeyword('');
+
       navigate('/');
     } catch (e) {
       alert(errorText(e));
@@ -72,15 +84,13 @@ export default function Header() {
 
     navigate(`/performances?q=${encodeURIComponent(trimmedKeyword)}`);
   };
-  const location = useLocation();
-  const isHome = location.pathname === '/';
-
 
   return (
     <>
       <header
-        className={`site-header ${isHome ? 'home-header' : ''
-          } ${isHome && isScrolled ? 'is-scrolled' : ''}`}
+        className={`site-header ${
+          isHome ? 'home-header' : ''
+        } ${isHome && isScrolled ? 'is-scrolled' : ''}`}
       >
         <div className="header-inner">
           {/* 로고 */}
@@ -137,6 +147,7 @@ export default function Header() {
               onChange={(e) => setKeyword(e.target.value)}
               aria-label="공연명 또는 출연진 검색"
             />
+
             <button type="submit">검색</button>
           </form>
         </div>

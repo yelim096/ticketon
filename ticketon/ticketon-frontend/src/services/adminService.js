@@ -108,6 +108,19 @@ export const cancelSchedule = async (scheduleId) => {
   return data.data;
 };
 
+// 회차 취소 전 확인 → { scheduleId, status, confirmedCount, refundAmount, pendingCount, usedTicketBookings }
+export const getScheduleCancelPreview = async (scheduleId) => {
+  const { data } = await api.get(`/admin/schedules/${scheduleId}/cancel-preview`);
+  return data.data;
+};
+
+// 예매가 있는 회차 취소 + 확정 예매 전액 환불 (이미 취소된 회차면 남은 예매만 다시 환불)
+// → { scheduleId, pendingCancelled, refunded, failures: [{ bookingId, message }] }
+export const cancelScheduleWithRefund = async (scheduleId, reason) => {
+  const { data } = await api.post(`/admin/schedules/${scheduleId}/cancel-with-refund`, { reason });
+  return data.data;
+};
+
 // ===== 예매 관리 =====
 // 예매 목록 (기간·예매 상태·결제 상태·검색어). 값이 비어 있는 조건은 보내지 않는다
 // memberId: 회원 한 명의 예매만 (회원 상세 → 예매 내역)
@@ -137,6 +150,13 @@ export const getAdminVenues = async () => {
 // 공연 등록 → 새 공연 ID (예: 'TO000001')
 export const createAdminPerformance = async (performance) => {
   const { data } = await api.post('/admin/performances', performance);
+  return data.data;
+};
+
+// 회차 등록 폼용: 좌석 만들 홀 + 등급별 좌석 수 + 가격 안내에서 읽은 가격
+// → { placeId, placeName, priceGuidance, totalSeats, grades: [{ grade, seatCount, autoPrice }] }  (좌석 정보 없는 공연장이면 placeId: null)
+export const getSeatPrices = async (performanceId) => {
+  const { data } = await api.get(`/admin/performances/${performanceId}/seat-prices`);
   return data.data;
 };
 
@@ -280,3 +300,24 @@ export const getAdminBadges = async () => {
 // 숫자가 바뀌는 작업(문의 답변 등) 뒤에 부르면 사이드바가 바로 다시 불러온다 (AdminLayout 이 이 이벤트를 듣고 있음)
 export const ADMIN_BADGES_REFRESH = 'admin-badges:refresh';
 export const refreshAdminBadges = () => window.dispatchEvent(new Event(ADMIN_BADGES_REFRESH));
+
+// ==== 검표 (현장 입장 확인) ====
+// QR 값 또는 티켓 번호로 조회 (입장 처리 X)
+// → { ticketId, ticketNumber, ticketStatus, usedAt, bookingNumber, bookingStatus, memberLoginId, memberNickname,
+//     performanceTitle, scheduleId, startAt, scheduleStatus, venueName, seatLabel, seatGrade, wheelchair, checkable, blockReason }
+export const checkAdminTicket = async (code) => {
+  const { data } = await api.get('/admin/tickets/check', { params: { code } });
+  return data.data;
+};
+
+// 입장 처리 → 처리 후 티켓 정보 (ticketStatus: 'USED', usedAt)
+export const checkInAdminTicket = async (ticketId) => {
+  const { data } = await api.post(`/admin/tickets/${ticketId}/check-in`);
+  return data.data;
+};
+
+// 오늘 회차별 입장 현황 → [{ scheduleId, performanceTitle, venueName, startAt, enteredCount, issuedCount }]
+export const getTodayEntries = async () => {
+  const { data } = await api.get('/admin/tickets/today');
+  return data.data;
+};

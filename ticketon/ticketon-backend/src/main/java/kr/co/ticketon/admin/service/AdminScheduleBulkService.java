@@ -16,6 +16,7 @@ import kr.co.ticketon.admin.dto.AdminScheduleBulkResponse;
 import kr.co.ticketon.admin.dto.AdminScheduleBulkResponse.Item;
 import kr.co.ticketon.admin.dto.AdminScheduleBulkResponse.Skipped;
 import kr.co.ticketon.admin.repository.AdminScheduleRepository;
+import kr.co.ticketon.admin.service.AdminScheduleSeatService.SeatPlan;
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
 import kr.co.ticketon.performance.entity.Performance;
@@ -32,9 +33,11 @@ import lombok.RequiredArgsConstructor;
  *  - 이미 지난 시간
  *  - 예매 마감(공연 N분 전)이 예매 오픈보다 빠르거나 같음
  *  - 기존 회차와 시간이 겹침 / 같이 등록하는 회차끼리 겹침
+ *  - 같은 홀(세부 공연장)에 다른 공연 회차가 있음
  * 기간(fromDate~toDate)이 공연 기간 밖이면 요청 자체를 거절한다 (화면에서 고친 뒤 다시)
  *
- * 좌석(schedule_seat) 생성은 한 건 등록과 마찬가지로 박지민 님 좌석 연동 후 (TODO)
+ * 회차 좌석(schedule_seat)은 한 건 등록과 같은 방식으로 회차마다 만든다 (AdminScheduleSeatService)
+ * 가격이 없는 등급이 있으면 미리보기 단계에서부터 막는다 (등록 직전에 알게 되지 않도록)
  */
 @Service
 @RequiredArgsConstructor
@@ -46,6 +49,7 @@ public class AdminScheduleBulkService {
 
     private final PerformanceRepository performanceRepository;   // 최현이 님 Repository (조회만)
     private final AdminScheduleRepository scheduleRepository;
+    private final AdminScheduleSeatService scheduleSeatService;
 
     @Transactional
     public AdminScheduleBulkResponse create(String performanceId, AdminScheduleBulkRequest request) {
@@ -56,6 +60,9 @@ public class AdminScheduleBulkService {
             throw new BusinessException(ErrorCode.SCHEDULE_VENUE_REQUIRED);
         }
         validatePeriod(performance, request.fromDate(), request.toDate());
+
+        // 좌석 홀·등급별 가격 (미리보기에서도 검사)
+        SeatPlan seatPlan = scheduleSeatService.plan(performance, request.seatPrices());
 
         // 1) 규칙으로 공연 시작 시각 목록 만들기 (같은 시각이 두 번 나오면 한 번만)
         TreeSet<LocalDateTime> starts = expand(request.fromDate(), request.toDate(), request.slots());
@@ -70,6 +77,10 @@ public class AdminScheduleBulkService {
         List<PerformanceSchedule> existing = scheduleRepository.findByPerformanceId(performanceId).stream()
                 .filter(s -> !ScheduleStatusConst.isCancelled(s.getStatus()))
                 .toList();
+
+        // 2-1) 같은 홀을 쓰는 다른 공연 회차 (기간 전체를 쿼리 1번으로)
+        List<PerformanceSchedule> placeBusy = scheduleSeatService.findOverlapInPlace(
+                seatPlan.placeId(), starts.first(), starts.last().plusMinutes(request.runningMinutes()), null);
 
         // 3) 날짜별로 검사 → 통과한 것만 created, 아니면 skipped
         LocalDateTime now = LocalDateTime.now();
@@ -87,6 +98,8 @@ public class AdminScheduleBulkService {
                 reason = "예매 마감이 예매 오픈보다 빠름";
             } else if (existing.stream().anyMatch(s -> overlaps(s.getStartAt(), s.getEndAt(), startAt, endAt))) {
                 reason = "기존 회차와 시간이 겹침";
+            } else if (placeBusy.stream().anyMatch(s -> overlaps(s.getStartAt(), s.getEndAt(), startAt, endAt))) {
+                reason = "같은 공연장에 다른 공연 회차가 있음";
             } else if (accepted.stream().anyMatch(i -> overlaps(i.startAt(), i.endAt(), startAt, endAt))) {
                 reason = "같이 등록하는 회차와 시간이 겹침";
             }
@@ -116,8 +129,10 @@ public class AdminScheduleBulkService {
                         .build())
                 .toList();
         List<PerformanceSchedule> saved = scheduleRepository.saveAll(toSave);
+        scheduleRepository.flush();   // 좌석 INSERT 가 회차 ID 를 참조하므로 회차를 먼저 DB 에 반영
 
-        // TODO(좌석 연동): 박지민 님 좌석 생성 메서드를 회차마다 호출
+        // 6) 회차 좌석 생성 (회차 × 등급 마다 INSERT ... SELECT 1번)
+        scheduleSeatService.createSeats(saved.stream().map(PerformanceSchedule::getScheduleId).toList(), seatPlan);
 
         List<Item> created = saved.stream()
                 .map(s -> new Item(s.getScheduleId(), s.getStartAt(), s.getEndAt(),

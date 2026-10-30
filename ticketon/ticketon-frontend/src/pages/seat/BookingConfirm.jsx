@@ -4,6 +4,7 @@ import { getMySeatHolds, releaseSeats } from "../../services/seatService";
 import { createBooking, cancelPendingBySeats } from "../../services/bookingService";
 import useHoldCountdown, { formatRemaining } from "../../hooks/useHoldCountdown";
 import useReleaseOnLeave from "../../hooks/useReleaseOnLeave";
+import { formatSeatLabel } from "../../utils/seatLabel";
 import "./BookingConfirm.css";
 
 const TICKET_ORDER = ["GENERAL", "STUDENT", "DISABLED_VETERAN"];

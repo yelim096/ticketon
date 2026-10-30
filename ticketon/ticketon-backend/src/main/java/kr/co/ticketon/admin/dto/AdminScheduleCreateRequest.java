@@ -1,14 +1,15 @@
 package kr.co.ticketon.admin.dto;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Map;
 
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
 /*
  * 회차 등록 요청.
+ * seatPrices: 좌석 등급별 가격 { "VIP": 150000, "R": 120000 } (선택)
+ *   비우거나 일부만 보내면 공연 가격 안내(pcseguidance)에서 읽은 가격을 쓴다 → 그래도 없는 등급이 있으면 등록 불가
+ *   가격 범위(0 ~ 1천만 원)는 AdminScheduleSeatService.plan 에서 검사 (어느 등급이 틀렸는지 메시지에 담기 위해)
  */
 public record AdminScheduleCreateRequest(
 
@@ -22,6 +23,8 @@ public record AdminScheduleCreateRequest(
         LocalDateTime bookingOpenAt,
 
         @NotNull(message = "예매 마감 일시는 필수입니다.")
-        LocalDateTime bookingCloseAt
+        LocalDateTime bookingCloseAt,
+
+        Map<String, Long> seatPrices
 ) {
 }

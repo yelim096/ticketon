@@ -19,6 +19,7 @@ const menuGroups = [
     title: '예매 운영',
     items: [
       { label: '예매 관리', to: '/admin/bookings', icon: '▤', badge: 'refundPending', badgeTitle: '환불 대기' },
+      { label: '입장 확인', to: '/admin/tickets/check', icon: '✓' },
       { label: '매출 통계', to: '/admin/sales', icon: '₩' },
     ],
   },
