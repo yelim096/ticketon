@@ -39,9 +39,8 @@
   align-items: center;
   gap: 18px;
   width: 100%;
-  max-width: 1440px;
+  max-width: 100%;
   min-height: 106px;
-  margin: 0 auto;
   padding: 12px 24px;
   box-sizing: border-box;
 }
