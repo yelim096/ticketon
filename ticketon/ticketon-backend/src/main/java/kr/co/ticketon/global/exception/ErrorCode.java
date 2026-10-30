@@ -19,6 +19,7 @@ public enum ErrorCode {
     NOT_FOUND(HttpStatus.NOT_FOUND),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
     DATA_CONFLICT(HttpStatus.CONFLICT),
+    CONCURRENT_UPDATE(HttpStatus.CONFLICT),          // 같은 데이터를 동시에 고쳐 잠금·버전 충돌 (좌석 선점 경쟁 등) → 새로고침 후 재시도
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR),
 
     // 인증·인가
@@ -35,10 +36,14 @@ public enum ErrorCode {
     // 회원
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
     MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),
+    ACCOUNT_DORMANT(HttpStatus.FORBIDDEN),           // 휴면 계정: 비밀번호는 맞음 → 본인 인증 후 휴면 해제 (응답 data 에 가린 연락처)
+    NOT_DORMANT(HttpStatus.BAD_REQUEST),             // 휴면 해제 요청인데 휴면 계정이 아님
+    TERMS_AGREEMENT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입: 필수 약관(이용약관·개인정보·만 14세)에 동의하지 않음
     DUPLICATE_ID(HttpStatus.CONFLICT),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),
     CONTACT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
     LAST_CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),   // 이메일이 없는 회원이 휴대폰 번호를 지우려 함
+    ADDRESS_REQUIRED(HttpStatus.BAD_REQUEST),        // 우편번호·상세 주소만 있고 기본 주소가 없음
     RESET_INFO_MISMATCH(HttpStatus.BAD_REQUEST),     // 비밀번호 찾기: 아이디와 이메일·휴대폰이 맞지 않음
     RESET_USE_PHONE(HttpStatus.BAD_REQUEST),         // 비밀번호 찾기: 이메일이 없는 아이디 → 휴대폰 인증 안내
     RESET_USE_EMAIL(HttpStatus.BAD_REQUEST),         // 비밀번호 찾기: 휴대폰이 없는 아이디 → 이메일 인증 안내
@@ -104,6 +109,7 @@ public enum ErrorCode {
 
     // 포인트 (관리자)
     POINT_INSUFFICIENT(HttpStatus.BAD_REQUEST),
+    POINT_NOT_ENOUGH(HttpStatus.BAD_REQUEST),    // 결제에 쓸 포인트가 잔액보다 많음 (MemberPointService.use)
 
     // 엑셀(CSV) 다운로드 (관리자)
     EXPORT_TOO_LARGE(HttpStatus.BAD_REQUEST),  // 내려받을 건수가 너무 많음 → 기간을 줄이도록 안내 ({0} = 최대 건수)

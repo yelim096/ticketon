@@ -1,8 +1,10 @@
 package kr.co.ticketon.auth.service;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
+import kr.co.ticketon.member.service.MemberPointService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +40,7 @@ public class AuthService {
     private final TokenService tokenService;
     private final LoginAttemptService loginAttemptService;
     private final CaptchaService captchaService;
+    private final MemberPointService memberPointService;
 
     /**
      * 회원가입 (아이디). 본인 확인은 이메일 인증 또는 문자 인증 중 하나.
@@ -47,6 +50,12 @@ public class AuthService {
      */
     @Transactional
     public MemberDto signup(MemberDto request) {
+        // 필수 동의: 이용약관 · 개인정보 수집·이용 · 만 14세 이상 (화면에서 막아도 서버에서 한 번 더 확인)
+        if (!Boolean.TRUE.equals(request.getAgreeTerms())
+                || !Boolean.TRUE.equals(request.getAgreePrivacy())
+                || !Boolean.TRUE.equals(request.getAgreeAge())) {
+            throw new BusinessException(ErrorCode.TERMS_AGREEMENT_REQUIRED);
+        }
         String loginId = NormalizeUtil.loginId(request.getId());
         String email = NormalizeUtil.email(request.getEmail());
         String phone = NormalizeUtil.phone(request.getPhone());
@@ -70,7 +79,38 @@ public class AuthService {
         Member member = Member.create(
                 loginId, email, passwordEncoder.encode(request.getPassword()), request.getNickname().trim(), phone);
         member.earnPoint(SIGNUP_POINT);
-        return MemberDto.from(memberRepository.save(member));
+        // 동의 일시를 남긴다 (약관 개정 시 누가 언제 어떤 동의를 했는지 확인할 근거)
+        member.agreeOnSignup(LocalDateTime.now(), Boolean.TRUE.equals(request.getMarketingAgreed()));
+        applySignupAddress(member, request);
+        Member saved = memberRepository.save(member);
+        // 가입 축하 포인트도 이력(point_history)에 남긴다 → 마이페이지 포인트 내역의 첫 줄
+        memberPointService.recordSignupBonus(saved.getId(), SIGNUP_POINT, saved.getPointBalance());
+        return MemberDto.from(saved);
+    }
+
+    /**
+     * 회원가입 주소(선택). 상세 주소·우편번호만 있고 기본 주소가 없으면 ADDRESS_REQUIRED.
+     * (회원정보 수정의 MemberService.changeAddressIfSent 와 같은 규칙)
+     */
+    private static void applySignupAddress(Member member, MemberDto request) {
+        String zipCode = trimToNull(request.getZipCode());
+        String address = trimToNull(request.getAddress());
+        String addressDetail = trimToNull(request.getAddressDetail());
+        if (zipCode == null && address == null && addressDetail == null) {
+            return;
+        }
+        if (address == null) {
+            throw new BusinessException(ErrorCode.ADDRESS_REQUIRED);
+        }
+        member.changeAddress(zipCode, address, addressDetail);
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Transactional(readOnly = true)
@@ -114,11 +154,90 @@ public class AuthService {
         if (member.isSuspended()) {
             throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
         }
+        if (member.isDormant()) {
+            // 비밀번호는 맞았으므로 실패 횟수는 지우고, 휴면 해제에 쓸 연락처를 가려서 알려 준다 (토큰은 발급하지 않음)
+            loginAttemptService.reset(loginId);
+            throw BusinessException.withData(ErrorCode.ACCOUNT_DORMANT, dormantInfo(member));
+        }
 
         loginAttemptService.reset(loginId);
         member.recordLogin(LocalDateTime.now());
         tokenService.login(member, response);
         return MemberDto.from(member);
+    }
+
+    /**
+     * 휴면 해제: 아이디·비밀번호 + 가입할 때 등록한 이메일 또는 휴대폰 인증(목적 dormant-release) → ACTIVE 로 되돌리고 로그인.
+     *
+     * @param request id, password + email 또는 phone
+     */
+    @Transactional(noRollbackFor = BusinessException.class) // 비밀번호 실패 횟수는 남긴다
+    public MemberDto releaseDormant(MemberDto request, HttpServletResponse response) {
+        String loginId = NormalizeUtil.loginId(request.getId());
+        String email = NormalizeUtil.email(request.getEmail());
+        String phone = NormalizeUtil.phone(request.getPhone());
+        if (email == null && phone == null) {
+            throw new BusinessException(ErrorCode.CONTACT_REQUIRED);
+        }
+
+        VerificationType type = email != null ? VerificationType.EMAIL : VerificationType.SMS;
+        String target = email != null ? email : phone;
+
+        Member member = memberRepository.findByLoginId(loginId)
+                .filter(found -> !found.isWithdrawn())
+                .orElseThrow(() -> new BusinessException(ErrorCode.LOGIN_FAILED));
+        String registered = email != null ? member.getEmail() : member.getPhone();
+        if (registered == null || !registered.equals(target)) {
+            throw new BusinessException(ErrorCode.RESET_INFO_MISMATCH);
+        }
+        // 인증번호 확인을 비밀번호보다 먼저 본다 → 등록된 연락처로 받은 번호 없이는 비밀번호를 맞혀 볼 수 없다
+        verificationService.requireVerified(type, target);
+        if (!passwordEncoder.matches(request.getPassword(), member.getPassword())) {
+            loginAttemptService.recordFailure(loginId);
+            throw new BusinessException(ErrorCode.LOGIN_FAILED);
+        }
+        if (!member.isDormant()) {
+            throw new BusinessException(ErrorCode.NOT_DORMANT);
+        }
+        verificationService.consumeVerified(type, target);
+
+        member.releaseDormant();
+        loginAttemptService.reset(loginId);
+        member.recordLogin(LocalDateTime.now());
+        tokenService.login(member, response);
+        return MemberDto.from(member);
+    }
+
+    /** 휴면 안내용: 어떤 연락처로 인증할 수 있는지만 가려서 보여 준다 */
+    private static Map<String, Object> dormantInfo(Member member) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("dormant", true);
+        data.put("maskedEmail", maskEmail(member.getEmail()));
+        data.put("maskedPhone", maskPhone(member.getPhone()));
+        data.put("dormantAt", member.getDormantAt());
+        return data;
+    }
+
+    /** hong123@test.com → ho*****@test.com */
+    static String maskEmail(String email) {
+        if (email == null) {
+            return null;
+        }
+        int at = email.indexOf('@');
+        if (at <= 0) {
+            return "***";
+        }
+        String local = email.substring(0, at);
+        String visible = local.substring(0, Math.min(2, local.length()));
+        return visible + "*".repeat(Math.max(3, local.length() - visible.length())) + email.substring(at);
+    }
+
+    /** 01012345678 → 010-****-5678 */
+    static String maskPhone(String phone) {
+        if (phone == null || phone.length() < 8) {
+            return phone == null ? null : "***";
+        }
+        return phone.substring(0, 3) + "-****-" + phone.substring(phone.length() - 4);
     }
 
     /**
@@ -138,7 +257,7 @@ public class AuthService {
         }
 
         Member member = memberRepository.findByLoginId(loginId)
-                .filter(Member::isActive)
+                .filter(found -> found.isActive() || found.isDormant())
                 .filter(found -> email != null ? email.equals(found.getEmail()) : phone.equals(found.getPhone()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESET_INFO_MISMATCH));
 
@@ -153,6 +272,9 @@ public class AuthService {
         verificationService.consumeVerified(type, target);
 
         member.changePassword(passwordEncoder.encode(request.getPassword()));
+        if (member.isDormant()) {
+            member.releaseDormant(); // 등록된 연락처로 본인 인증을 마쳤으므로 휴면도 해제
+        }
         tokenService.revokeAll(member.getId());
         loginAttemptService.reset(loginId);
     }

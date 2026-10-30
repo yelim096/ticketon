@@ -16,6 +16,7 @@ import TermsPage from '../pages/info/TermsPage';
 import PrivacyPage from '../pages/info/PrivacyPage';
 import YouthPolicyPage from '../pages/info/YouthPolicyPage';
 import TicketSalesPage from '../pages/info/TicketSalesPage';
+import NotFound from '../components/common/NotFound';
 
 // 접근 제한 (로그인 회원 / 관리자)
 import PrivateRoute from './PrivateRoute';
@@ -123,6 +124,9 @@ export default function AppRouter() {
           <Route path="/support/notices/:id" element={<NoticeDetail />} />
           <Route path="/support/faq" element={<FaqPage />} />
           <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />
+
+          {/* 위에 없는 주소 → 404 안내 (헤더·푸터는 그대로) */}
+          <Route path="*" element={<NotFound />} />
         </Route>
 
         {/* 관리자 사이트: 관리자 전용 사이드바 레이아웃 (AdminRoute 한 번으로 아래 전부 보호) */}
@@ -140,10 +144,10 @@ export default function AppRouter() {
           <Route path="notices" element={<NoticeManage />} />
           <Route path="faqs" element={<FaqManage />} />
           <Route path="inquiries" element={<InquiryManage />} />
-        </Route>
 
-        {/* 없는 주소는 홈으로 */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+          {/* /admin/ 아래 없는 주소 → 관리자 화면 안에서 404 안내 */}
+          <Route path="*" element={<NotFound admin />} />
+        </Route>
       </Routes>
     </Router>
   );

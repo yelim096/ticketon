@@ -86,6 +86,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/kopis/sync").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/kopis/sync/status/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/kopis/sync/detail/*").hasRole("ADMIN")
+						// 서버 상태 확인 (로드밸런서·모니터링용). health 외 Actuator 엔드포인트는 application.yml 에서 노출하지 않는다
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         // 공개 조회
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATTERNS).permitAll()
                         // 그 밖의 API 는 로그인 필요 (회원정보, 예매, 결제 등)

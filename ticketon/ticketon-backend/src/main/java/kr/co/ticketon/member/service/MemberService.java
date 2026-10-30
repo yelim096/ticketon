@@ -60,8 +60,12 @@ public class MemberService {
     @Transactional
     public void superManagerCreate(String id, String password) {
         String adminId = NormalizeUtil.loginId(id);
-        if (adminId == null || adminId.isBlank() || password == null || password.isBlank()
-                || memberRepository.existsByLoginId(adminId)) {
+        if (adminId == null || adminId.isBlank() || memberRepository.existsByLoginId(adminId)) {
+            return;
+        }
+        // 관리자가 아직 없는데 ADMIN_PASSWORD 도 비어 있으면 조용히 넘어가지 않고 알려 준다
+        if (password == null || password.isBlank()) {
+            log.warn("관리자 계정({})이 없지만 ADMIN_PASSWORD 가 비어 있어 만들지 않았습니다. .env 에 ADMIN_PASSWORD 를 넣고 다시 시작하세요.", adminId);
             return;
         }
         Member admin = Member.create(adminId, null, passwordEncoder.encode(password), ADMIN_NICKNAME, null);
@@ -103,7 +107,36 @@ public class MemberService {
             verificationService.consumeVerified(VerificationType.SMS, newPhone);
         }
         member.changeProfile(request.getNickname().trim(), newEmail, newPhone);
+        changeAddressIfSent(member, request);
+        if (request.getMarketingAgreed() != null) {
+            member.changeMarketingConsent(request.getMarketingAgreed(), LocalDateTime.now());
+        }
         return MemberDto.from(member);
+    }
+
+    /**
+     * 주소 (선택). 셋 다 보내지 않으면(null) 그대로 두고, 빈 값으로 보내면 지운다.
+     * 우편번호·상세 주소만 있고 기본 주소가 없으면 배송·확인에 쓸 수 없으므로 막는다.
+     */
+    private void changeAddressIfSent(Member member, MemberDto request) {
+        if (request.getZipCode() == null && request.getAddress() == null && request.getAddressDetail() == null) {
+            return;
+        }
+        String zipCode = trimToNull(request.getZipCode());
+        String address = trimToNull(request.getAddress());
+        String addressDetail = trimToNull(request.getAddressDetail());
+        if (address == null && (zipCode != null || addressDetail != null)) {
+            throw new BusinessException(ErrorCode.ADDRESS_REQUIRED);
+        }
+        member.changeAddress(zipCode, address, addressDetail);
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /**

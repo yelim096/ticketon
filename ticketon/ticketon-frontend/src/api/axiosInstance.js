@@ -1,38 +1,29 @@
-import axios from 'axios';
+/*
+예전 axios 인스턴스 (호환용)
+- 예전에는 localStorage 의 accessToken 을 Bearer 헤더로 붙이는 별도 인스턴스였다.
+  지금 백엔드는 HttpOnly 쿠키 + CSRF 로 인증하므로, 이 파일도 api.js 의 같은 인스턴스를 그대로 내보낸다.
+  → baseURL "/api"(vite 프록시), 쿠키 전송, 변경 요청의 X-XSRF-TOKEN, 401 시 토큰 재발급이 모든 서비스에 똑같이 적용된다.
+- 기존 코드 호환:
+    import axiosInstance from '../api/axiosInstance';   // axiosInstance.get(...) 그대로 사용 가능
+    import { request } from '../api/axiosInstance';     // request(url, { method, body, params }) → 응답 data
+*/
+import { api } from "./api";
 
-const axiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api',
-  timeout: 10000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+const axiosInstance = api;
 
-// 요청 인터셉터: 로컬 스토리지에 저장된 Access Token을 자동으로 헤더에 부착
-axiosInstance.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('accessToken');
-    if (token) {
-      config.headers['Authorization'] = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
-
-// 응답 인터셉터: 에러 공통 처리 (401 Unauthorized 등)
-axiosInstance.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      // 인증 만료 또는 비로그인 상태 처리
-      localStorage.removeItem('accessToken');
-      // 필요 시 로그인 페이지로 리다이렉트
-    }
-    return Promise.reject(error);
-  }
-);
+/**
+ * fetch 와 비슷한 모양으로 부르는 도우미 (services/*Service.js 에서 사용)
+ * @param url    "/bookings" 처럼 /api 뒤 경로
+ * @param method "GET"(기본) | "POST" | "PUT" | "PATCH" | "DELETE"
+ * @param body   보낼 데이터. 객체 또는 JSON 문자열 모두 가능
+ * @param params 쿼리 파라미터 객체
+ * @returns 공통 응답 { success, data } 이면 data, 아니면 응답 본문 그대로
+ */
+export async function request(url, { method = "GET", body, params } = {}) {
+    const data = typeof body === "string" ? JSON.parse(body) : body;
+    const res = await api.request({ url, method, data, params });
+    const payload = res.data;
+    return payload && typeof payload === "object" && "success" in payload ? payload.data : payload;
+}
 
 export default axiosInstance;

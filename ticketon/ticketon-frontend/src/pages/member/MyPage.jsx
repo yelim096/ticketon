@@ -29,17 +29,50 @@ const CATEGORIES = [
     { code: "KIDS", label: "아동·가족" },
 ];
 
-const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", WITHDRAWN: "탈퇴" };
+const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", DORMANT: "휴면", WITHDRAWN: "탈퇴" };
 
-/* ===== 예매 (백엔드 booking 패키지: GET /api/bookings, GET /api/bookings/{id}, POST /api/bookings/{id}/cancel) ===== */
+/* ===== 예매
+   목록·요약: GET /api/members/me/bookings(/{id}) — 공연명·공연일시·공연장·좌석 수가 함께 온다 (member/mypage 패키지)
+   좌석·취소: GET /api/bookings/{id}, POST /api/bookings/{id}/cancel (booking 패키지) ===== */
 const BOOKING_STATUS = { PENDING: "결제 대기", CONFIRMED: "예매 확정", CANCELLED: "취소", EXPIRED: "기한 만료" };
 const RECENT_COUNT = 5; // 마이페이지에 먼저 보여줄 예매 수
 
 // 예매 API 는 공통 응답({ success, data }) 없이 바로 데이터를 줄 수도 있어서 둘 다 받는다
 const bodyOf = (res) => (res.data && typeof res.data === "object" && "success" in res.data ? res.data.data : res.data);
 const won = (v) => `${Number(v ?? 0).toLocaleString()}원`;
-// 공연명은 예매 응답에 아직 없어서(백엔드 TODO) 있으면 공연명, 없으면 예매번호로 보여준다
+// 공연명이 없으면(이전 서버 응답 등) 예매번호로 보여준다
 const bookingTitle = (b) => b.performanceTitle ?? `예매번호 ${b.bookingNumber}`;
+const signed = (v) => `${v > 0 ? "+" : ""}${Number(v ?? 0).toLocaleString()}P`;
+const POINT_PAGE_SIZE = 5;
+// 포인트 내역 기간 (개월, 0 = 전체)
+const POINT_PERIODS = [
+    { months: 0, label: "전체" },
+    { months: 1, label: "1개월" },
+    { months: 3, label: "3개월" },
+    { months: 6, label: "6개월" },
+];
+
+// 오늘부터 months 개월 전 날짜 (YYYY-MM-DD, 내 컴퓨터 날짜 기준)
+function monthsAgo(months) {
+    const d = new Date();
+    d.setMonth(d.getMonth() - months);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// 예매 목록 한 줄 보조 정보: 공연일시 · 공연장 · 좌석 수 (공연 정보가 없는 예전 응답이면 예매일 · 금액)
+function bookingMeta(b) {
+    if (!b.startAt) {
+        return `예매일 ${formatDateTime(b.createdAt)} · ${won(b.finalAmount)}`;
+    }
+    return [`공연 ${formatDateTime(b.startAt)}`, b.venueName, b.seatCount ? `${b.seatCount}석` : null]
+        .filter(Boolean)
+        .join(" · ");
+}
+
+// 권종 (BookingSeat.ticketType)
+const TICKET_TYPE = { GENERAL: "일반", STUDENT: "학생 할인", DISABLED_VETERAN: "장애인·국가유공자" };
+const TICKET_STATUS = { ISSUED: "사용 가능", USED: "사용 완료", CANCELLED: "취소됨" };
 
 /* 내 정보 (GET /api/members/me) + 선호 장르 (GET·PUT /api/members/me/preferences) */
 function MyInfo() {
@@ -55,7 +88,9 @@ function MyInfo() {
     // 예매 내역은 따로 불러온다 (예매 조회가 실패해도 내 정보는 보이도록)
     useEffect(() => {
         let live = true;
-        api.get("/bookings")
+        // 공연 정보가 붙은 마이페이지 API 를 먼저 쓰고, 실패하면(아직 없는 서버 등) 예매 API 로 대신한다
+        api.get("/members/me/bookings")
+            .catch((e) => (e.response?.status === 401 ? Promise.reject(e) : api.get("/bookings")))
             .then((r) => {
                 if (live) {
                     const list = bodyOf(r) ?? [];
@@ -164,6 +199,14 @@ function MyInfo() {
                                 <dt>최근 로그인</dt>
                                 <dd>{formatDateTime(info.lastLoginAt)}</dd>
                             </div>
+                            <div className="info-wide">
+                                <dt>주소</dt>
+                                <dd>
+                                    {info.address
+                                        ? `${info.zipCode ? `(${info.zipCode}) ` : ""}${info.address}${info.addressDetail ? ` ${info.addressDetail}` : ""}`
+                                        : "미등록"}
+                                </dd>
+                            </div>
                         </dl>
                     </Link>
                 </div>
@@ -198,9 +241,7 @@ function MyInfo() {
                                     <Link to={`/mypage/bookings/${b.bookingId}`} className="mypage-booking">
                                         <span className="mypage-booking-main">
                                             <strong>{bookingTitle(b)}</strong>
-                                            <span className="muted">
-                                                예매일 {formatDateTime(b.createdAt)} · {won(b.finalAmount)}
-                                            </span>
+                                            <span className="muted">{bookingMeta(b)}</span>
                                         </span>
                                         <span className={`mypage-booking-status is-${b.status}`}>
                                             {BOOKING_STATUS[b.status] ?? b.status}
@@ -221,6 +262,9 @@ function MyInfo() {
                     )}
                 </div>
             </div>
+
+            {/* ===== 포인트 내역 (GET /api/members/me/points) — 예매 취소 후 포인트가 돌아왔는지 여기서 확인 ===== */}
+            <PointHistory />
 
             {/* ===== 선호 장르 ===== */}
             <div className="mypage-prefs">
@@ -253,6 +297,8 @@ function MyInfo() {
 function BookingDetail() {
     const { bookingId } = useParams();
     const [detail, setDetail] = useState(null); // { booking, seats }
+    const [summary, setSummary] = useState(null); // 공연명·공연일시·공연장 (GET /api/members/me/bookings/{id})
+    const [seatInfo, setSeatInfo] = useState(null); // 좌석 위치·권종·티켓 (GET /api/members/me/bookings/{id}/seats)
     const [message, setMessage] = useState("");
     const [reason, setReason] = useState("");
     const [busy, setBusy] = useState(false);
@@ -276,6 +322,28 @@ function BookingDetail() {
         };
     }, [bookingId]);
 
+    // 공연 정보는 따로 불러온다 (실패해도 예매 상세·취소는 그대로 쓸 수 있게 조용히 넘어간다)
+    useEffect(() => {
+        let live = true;
+        api.get(`/members/me/bookings/${encodeURIComponent(bookingId)}`)
+            .then((r) => {
+                if (live) {
+                    setSummary(bodyOf(r));
+                }
+            })
+            .catch(() => {});
+        api.get(`/members/me/bookings/${encodeURIComponent(bookingId)}/seats`)
+            .then((r) => {
+                if (live) {
+                    setSeatInfo(bodyOf(r) ?? null);
+                }
+            })
+            .catch(() => {}); // 못 불러오면 예매 API 의 좌석 정보(등급·가격)로 보여 준다
+        return () => {
+            live = false;
+        };
+    }, [bookingId]);
+
     async function cancelBooking(e) {
         e.preventDefault();
         const confirmed = detail?.booking?.status === "CONFIRMED";
@@ -293,9 +361,12 @@ function BookingDetail() {
             const updated = bodyOf(r);
             setDetail((prev) => ({ ...prev, booking: updated ?? prev.booking }));
             setMessage("");
+            const usedPoints = Number(detail?.booking?.pointUsed ?? 0);
             alert(updated?.status === "EXPIRED"
                 ? "결제 기한이 지나 예매가 만료 처리되었습니다."
-                : "예매를 취소했습니다.");
+                : confirmed
+                    ? `예매를 취소했습니다.${Number(detail?.booking?.finalAmount ?? 0) > 0 ? `\n결제 금액 ${won(detail.booking.finalAmount)} 환불을 요청했습니다.` : ""}${usedPoints > 0 ? `\n사용한 포인트 ${usedPoints.toLocaleString()}P 는 다시 적립됐어요. (마이페이지 > 포인트 내역)` : ""}`
+                    : "예매를 취소했습니다.");
         } catch (e) {
             setMessage(errorText(e));
         } finally {
@@ -327,12 +398,30 @@ function BookingDetail() {
                 {/* ===== 예매 정보 · 좌석 ===== */}
                 <div className="member-card">
                     <div className="mypage-head">
-                        <h2>{bookingTitle(booking)}</h2>
+                        <h2>
+                            {summary?.performanceId ? (
+                                <Link to={`/performances/${encodeURIComponent(summary.performanceId)}`}>{summary.performanceTitle}</Link>
+                            ) : (
+                                bookingTitle({ ...booking, performanceTitle: summary?.performanceTitle ?? booking.performanceTitle })
+                            )}
+                        </h2>
                         <span className={`mypage-booking-status is-${booking.status}`}>
                             {BOOKING_STATUS[booking.status] ?? booking.status}
                         </span>
                     </div>
                     <dl className="info">
+                        {summary?.startAt && (
+                            <div>
+                                <dt>공연일시</dt>
+                                <dd>{formatDateTime(summary.startAt)}</dd>
+                            </div>
+                        )}
+                        {summary?.venueName && (
+                            <div>
+                                <dt>공연장</dt>
+                                <dd>{summary.venueName}</dd>
+                            </div>
+                        )}
                         <div>
                             <dt>예매번호</dt>
                             <dd>{booking.bookingNumber}</dd>
@@ -353,8 +442,32 @@ function BookingDetail() {
                         </div>
                     </dl>
 
-                    <h3 className="mypage-sub">좌석</h3>
-                    {seats.length ? (
+                    <h3 className="mypage-sub">좌석{seatInfo?.some((x) => x.ticketId) ? " · 티켓" : ""}</h3>
+                    {seatInfo?.length ? (
+                        <ul className="mypage-seats">
+                            {seatInfo.map((seat) => (
+                                <li key={seat.bookingSeatId}>
+                                    <span className="mypage-seat-grade">{seat.seatGrade}</span>
+                                    <span className="mypage-seat-main">
+                                        <span className="mypage-seat-label">
+                                            {seat.floor ? `${seat.floor}층 ` : ""}
+                                            {seat.seatLabel || `좌석 ${seat.scheduleSeatId}`}
+                                        </span>
+                                        <span className="muted">
+                                            {TICKET_TYPE[seat.ticketType] ?? "일반"}
+                                            {seat.ticketNumber && ` · 티켓 ${seat.ticketNumber} (${TICKET_STATUS[seat.ticketStatus] ?? seat.ticketStatus})`}
+                                        </span>
+                                    </span>
+                                    <strong>{won(seat.seatPrice)}</strong>
+                                    {seat.ticketId && seat.ticketStatus === "ISSUED" && (
+                                        <Link className="mypage-seat-ticket" to={`/tickets/${seat.ticketId}`}>
+                                            QR 티켓
+                                        </Link>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    ) : seats.length ? (
                         <ul className="mypage-seats">
                             {seats.map((seat) => (
                                 <li key={seat.bookingSeatId}>
@@ -428,6 +541,25 @@ function BookingDetail() {
                             <form className="mypage-cancel" onSubmit={cancelBooking}>
                                 <h2>예매 취소 및 환불</h2>
                                 <p className="muted">취소 수수료를 제외한 금액이 결제 수단으로 환불됩니다. 취소 후에는 되돌릴 수 없어요.</p>
+                                {/* 취소하면 돌려받는 것: 결제 금액(수수료 제외) + 사용한 포인트 */}
+                                <dl className="mypage-price mypage-refund">
+                                    <div>
+                                        <dt>환불 예정 금액</dt>
+                                        <dd>{won(Number(booking.finalAmount ?? 0) - Number(booking.cancelFee ?? 0))}</dd>
+                                    </div>
+                                    {Number(booking.cancelFee ?? 0) > 0 && (
+                                        <div>
+                                            <dt>취소 수수료</dt>
+                                            <dd>-{won(booking.cancelFee)}</dd>
+                                        </div>
+                                    )}
+                                    {pointUsed > 0 && (
+                                        <div>
+                                            <dt>포인트 복구</dt>
+                                            <dd>+{pointUsed.toLocaleString()}P</dd>
+                                        </div>
+                                    )}
+                                </dl>
                                 <label>
                                     취소 사유 (선택)
                                     <input
@@ -465,7 +597,7 @@ function BookingDetail() {
    공연 관리 화면과 같은 구성: 검색 카드 → 목록 카드(줄 클릭) → 오른쪽 상세 패널 */
 const PAGE_SIZE = 10;
 // 상태 → 뱃지 색 (Admin.css 공용 뱃지: 정상은 기본, 정지는 빨간 테두리, 탈퇴는 흐리게)
-const STATUS_BADGE = { SUSPENDED: "status-waiting", WITHDRAWN: "badge-hidden" };
+const STATUS_BADGE = { SUSPENDED: "status-waiting", DORMANT: "status-expired", WITHDRAWN: "badge-hidden" };
 
 function MemberList() {
     const [input, setInput] = useState(""); // 입력 중인 검색어
@@ -548,6 +680,7 @@ function MemberList() {
                             <option value="">전체</option>
                             <option value="ACTIVE">정상</option>
                             <option value="SUSPENDED">정지</option>
+                            <option value="DORMANT">휴면</option>
                             <option value="WITHDRAWN">탈퇴</option>
                         </select>
                     </label>
@@ -680,6 +813,104 @@ function MemberList() {
                 )}
             </div>
         </section>
+    );
+}
+
+/* 포인트 내역 (GET /api/members/me/points?page=&size=&from=) — 잔액 + 적립·사용·취소 복구 이력, 최근순
+   기간(전체·1·3·6개월)을 고르면 from=오늘-n개월 로 처음부터 다시 불러온다 */
+function PointHistory() {
+    const [data, setData] = useState(null); // { balance, histories, totalElements, page, totalPages }
+    const [items, setItems] = useState([]);
+    const [error, setError] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [months, setMonths] = useState(0);
+
+    const paramsOf = (page) => ({ page, size: POINT_PAGE_SIZE, ...(months ? { from: monthsAgo(months) } : {}) });
+
+    useEffect(() => {
+        let live = true;
+        api.get("/members/me/points", { params: { page: 0, size: POINT_PAGE_SIZE, ...(months ? { from: monthsAgo(months) } : {}) } })
+            .then((r) => {
+                if (live) {
+                    const d = bodyOf(r);
+                    setData(d);
+                    setItems(d?.histories ?? []);
+                }
+            })
+            .catch((e) => {
+                if (live) {
+                    setError(errorText(e));
+                }
+            });
+        return () => {
+            live = false;
+        };
+    }, [months]);
+
+    async function loadMore() {
+        setLoading(true);
+        try {
+            const r = await api.get("/members/me/points", { params: paramsOf(data.page + 1) });
+            const d = bodyOf(r);
+            setData(d);
+            setItems((prev) => [...prev, ...(d?.histories ?? [])]);
+        } catch (e) {
+            setError(errorText(e));
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    return (
+        <div className="mypage-points">
+            <div className="mypage-head">
+                <h2>
+                    포인트 내역
+                    {data && <small>{Number(data.balance ?? 0).toLocaleString()}P 보유</small>}
+                </h2>
+                <div className="mypage-period" role="group" aria-label="포인트 내역 기간">
+                    {POINT_PERIODS.map((p) => (
+                        <button
+                            key={p.months}
+                            type="button"
+                            aria-pressed={months === p.months}
+                            onClick={() => {
+                                setError("");
+                                setMonths(p.months);
+                            }}
+                        >
+                            {p.label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {!data && !error && <p className="muted">포인트 내역을 불러오는 중…</p>}
+            {error && <Message text={error} />}
+            {data && !items.length && (
+                <div className="mypage-empty">
+                    <p className="muted">{months ? `최근 ${months}개월 동안 포인트 내역이 없어요.` : "아직 포인트 내역이 없어요."}</p>
+                </div>
+            )}
+            {items.length > 0 && (
+                <ul className="mypage-point-list">
+                    {items.map((h) => (
+                        <li key={h.id}>
+                            <span className={`mypage-point-type is-${h.type}`}>{h.typeLabel}</span>
+                            <span className="mypage-point-desc">
+                                {h.description || h.typeLabel}
+                                <span className="muted">{formatDateTime(h.createdAt)}</span>
+                            </span>
+                            <strong className={h.amount < 0 ? "is-minus" : "is-plus"}>{signed(h.amount)}</strong>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {data && data.page + 1 < data.totalPages && (
+                <button type="button" className="mypage-toggle" onClick={loadMore} disabled={loading}>
+                    {loading ? "불러오는 중…" : "더 보기"}
+                </button>
+            )}
+        </div>
     );
 }
 

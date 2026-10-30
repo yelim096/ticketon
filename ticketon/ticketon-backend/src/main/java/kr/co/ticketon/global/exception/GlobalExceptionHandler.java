@@ -3,6 +3,8 @@ package kr.co.ticketon.global.exception;
 import java.util.LinkedHashMap;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -113,6 +115,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Object>> handleDataIntegrity(DataIntegrityViolationException e) {
         log.warn("데이터 무결성 위반: {}", e.getMostSpecificCause().getMessage());
         return build(ErrorCode.DATA_CONFLICT, null);
+    }
+
+    /**
+     * 동시 수정 충돌 → 409 CONCURRENT_UPDATE (이전에는 500 으로 나갔다)
+     * - OptimisticLockingFailureException : @Version 충돌 (예: schedule_seat 를 두 요청이 동시에 수정)
+     * - PessimisticLockingFailureException: 비관적 잠금(SELECT ... FOR UPDATE) 대기 시간 초과·교착 상태
+     *                                       (CannotAcquireLockException 포함)
+     * 좌석 선점 경쟁처럼 사용자 잘못이 아닌 경쟁 상황이므로 "새로고침 후 다시 시도"만 안내하고 원인은 로그로 남긴다.
+     */
+    @ExceptionHandler({OptimisticLockingFailureException.class, PessimisticLockingFailureException.class})
+    public ResponseEntity<ApiResponse<Object>> handleConcurrentUpdate(RuntimeException e) {
+        log.warn("동시 수정 충돌: {}", e.getMessage());
+        return build(ErrorCode.CONCURRENT_UPDATE, null);
     }
 
     @ExceptionHandler(Exception.class)

@@ -1,0 +1,185 @@
+/* 404 안내 — 사이트 공통 레드(#fb0929) 티켓 모양: 왼쪽 본권(안내) + 오른쪽 절취선 조각 */
+.not-found {
+  --nf-red: #fb0929;
+  --nf-ink: #111111;
+  --nf-sub: #777777;
+  --nf-page: #fafafa;
+  --nf-stub: 150px;
+
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  padding: 72px 24px 96px;
+}
+
+.not-found *,
+.not-found *::before,
+.not-found *::after {
+  box-sizing: border-box;
+}
+
+.not-found--admin {
+  --nf-page: #f4f4f4;
+  padding: 48px 0 64px;
+}
+
+.not-found__ticket {
+  display: flex;
+  width: 100%;
+  max-width: 760px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at calc(100% - var(--nf-stub)) 0, var(--nf-page) 14px, transparent 15px),
+    radial-gradient(circle at calc(100% - var(--nf-stub)) 100%, var(--nf-page) 14px, transparent 15px),
+    #ffffff;
+  box-shadow: 0 0 0 1px rgba(17, 17, 17, 0.07), 0 24px 50px rgba(17, 17, 17, 0.1);
+}
+
+.not-found__main {
+  flex: 1;
+  min-width: 0;
+  padding: 48px 48px 44px;
+}
+
+.not-found__code {
+  margin: 0;
+  color: var(--nf-red);
+  font-size: 64px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.not-found__title {
+  margin: 14px 0 0;
+  color: var(--nf-ink);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.not-found__desc {
+  margin: 10px 0 0;
+  color: var(--nf-sub);
+  font-size: 15px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.not-found__path {
+  margin: 18px 0 0;
+  color: var(--nf-sub);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.not-found__path code {
+  margin-left: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f3f1ee;
+  color: var(--nf-ink);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.not-found__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.not-found__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--nf-ink);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--nf-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.not-found__btn:hover {
+  background: #f6f4f1;
+}
+
+.not-found__btn--primary {
+  border-color: var(--nf-red);
+  background: var(--nf-red);
+  color: #ffffff;
+}
+
+.not-found__btn--primary:hover {
+  background: #d9001f;
+}
+
+.not-found__btn--text {
+  border-color: transparent;
+  background: transparent;
+  color: var(--nf-sub);
+}
+
+.not-found__btn--text:hover {
+  background: transparent;
+  color: var(--nf-ink);
+}
+
+.not-found__btn:focus-visible {
+  outline: 2px solid var(--nf-red);
+  outline-offset: 2px;
+}
+
+/* 오른쪽 조각: 점선 절취선 + 세로 글자 */
+.not-found__stub {
+  display: flex;
+  flex: 0 0 var(--nf-stub);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-left: 2px dashed #e4ded6;
+  border-radius: 0 20px 20px 0;
+  color: #e9e5df;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+@media (max-width: 650px) {
+  .not-found {
+    padding: 32px 16px 56px;
+  }
+
+  .not-found__ticket {
+    background: #ffffff;
+  }
+
+  .not-found__main {
+    padding: 32px 22px 28px;
+  }
+
+  .not-found__code {
+    font-size: 48px;
+  }
+
+  .not-found__title {
+    font-size: 22px;
+  }
+
+  .not-found__stub {
+    display: none;
+  }
+
+  .not-found__actions .not-found__btn {
+    flex: 1 1 auto;
+  }
+}

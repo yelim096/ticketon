@@ -100,6 +100,18 @@ public class AuthController {
         return ApiResponse.ok();
     }
 
+    /**
+     * 휴면 해제 (로그인에서 ACCOUNT_DORMANT 를 받은 뒤). 요청: { id, password, email 또는 phone }
+     * 먼저 POST /api/auth/verifications/dormant-release?id=아이디 로 등록된 연락처에 인증번호를 받아 확인해야 한다.
+     * 성공하면 바로 로그인된다 (토큰 쿠키 발급, 응답은 로그인과 같은 회원 정보).
+     */
+    @PostMapping("/dormant/release")
+    public ApiResponse<MemberDto> releaseDormant(
+            @Validated(MemberDto.DormantRelease.class) @RequestBody MemberDto request,
+            HttpServletResponse response) {
+        return ApiResponse.ok(authService.releaseDormant(request, response));
+    }
+
     /** 비밀번호 찾기 (이메일 또는 문자 인증 후). 요청: { id, password(새 비밀번호), email 또는 phone } */
     @PostMapping("/password/reset")
     public ApiResponse<Void> resetPassword(@Validated(MemberDto.PasswordReset.class) @RequestBody MemberDto request) {
