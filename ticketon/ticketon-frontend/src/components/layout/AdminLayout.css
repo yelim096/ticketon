@@ -60,7 +60,6 @@
   align-items: flex-start;
   justify-content: center;
   gap: 2px;
-  border-bottom: 1px solid rgba(255,255,255,.1);
 }
 
 .admin-brand-link { display: flex; align-items: center; gap: 11px; color: #fff; text-decoration: none; min-width: 0; }

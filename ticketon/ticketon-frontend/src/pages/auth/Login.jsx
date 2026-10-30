@@ -13,6 +13,9 @@ import "./Auth.css";
 - 같은 아이디로 5번 실패하면 서버가 data.captchaRequired=true 를 준다.
   그때부터 보안문자(GET /api/auth/captcha)를 보여주고 X-Captcha-Id, X-Captcha-Answer 헤더로 함께 보낸다.
 - 일반 로그인 화면에는 "비밀번호 찾기"(아이디 + 이메일 또는 휴대폰 인증 후 새 비밀번호 설정)가 있다.
+- 1년 넘게 로그인하지 않아 휴면(DORMANT)이 된 계정은 서버가 ACCOUNT_DORMANT 와
+  data { maskedEmail, maskedPhone, dormantAt } 를 준다. 이때 휴면 해제 화면으로 바꿔
+  등록된 이메일 또는 휴대폰 인증(dormant-release) 후 POST /api/auth/dormant/release 로 해제 + 로그인한다.
 - "아이디 저장"을 체크하고 로그인에 성공하면 아이디만 이 브라우저(localStorage)에 저장해
   다음에 로그인 화면을 열 때 채워 준다. (비밀번호는 저장하지 않는다)
 */
@@ -52,6 +55,7 @@ export default function Login() {
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
     const [resetMode, setResetMode] = useState(false);
+    const [dormant, setDormant] = useState(null); // 휴면 계정이면 { id, password, maskedEmail, maskedPhone, dormantAt }
     const navigate = useNavigate();
     const login = useAuth((s) => s.login);
 
@@ -82,11 +86,14 @@ export default function Login() {
                 captcha ? { headers: { "X-Captcha-Id": captcha.captchaId, "X-Captcha-Answer": captchaAnswer } } : {}
             );
             // 로그인에 성공했을 때만 아이디 저장 여부를 반영한다
-            writeSavedId(saveId ? form.id.trim() : "");
-            login(res.data.data); // MemberDto
-            // 일반 로그인 화면에서도 관리자는 관리자 대시보드로
-            navigate(res.data.data.role === "ADMIN" ? "/admin" : "/mypage");
+            finishLogin(res.data.data);
         } catch (e) {
+            if (e.response?.data?.code === "ACCOUNT_DORMANT") {
+                // 비밀번호는 맞았다 → 휴면 해제 화면으로 (해제 요청에 아이디·비밀번호를 다시 쓴다)
+                setDormant({ ...(e.response.data.data ?? {}), id: form.id.trim(), password: form.password });
+                setCaptcha(null);
+                return;
+            }
             setMessage(errorText(e));
             // 보안문자는 한 번 검증하면 폐기되므로 실패할 때마다 새로 받는다
             if (e.response?.data?.data?.captchaRequired || captcha) {
@@ -95,6 +102,31 @@ export default function Login() {
         } finally {
             setBusy(false);
         }
+    }
+
+    // 로그인 성공 (일반 로그인 · 휴면 해제 공통)
+    function finishLogin(member) {
+        // 로그인에 성공했을 때만 아이디 저장 여부를 반영한다
+        writeSavedId(saveId ? form.id.trim() : "");
+        login(member); // MemberDto
+        // 일반 로그인 화면에서도 관리자는 관리자 대시보드로
+        navigate(member.role === "ADMIN" ? "/admin" : "/mypage");
+    }
+
+    if (dormant) {
+        return (
+            <DormantRelease
+                info={dormant}
+                onCancel={() => {
+                    setDormant(null);
+                    setForm({ id: dormant.id, password: "" });
+                }}
+                onDone={(member) => {
+                    alert("휴면 상태가 해제되었습니다. 다시 오신 걸 환영해요!");
+                    finishLogin(member);
+                }}
+            />
+        );
     }
 
     if (resetMode) {
@@ -182,6 +214,92 @@ export default function Login() {
                         비밀번호 찾기
                     </button>
                     <Link to="/signup">회원가입</Link>
+                </p>
+            </div>
+        </section>
+    );
+}
+
+/*
+휴면 해제: 로그인 화면에서 아이디·비밀번호가 맞았는데 휴면 계정일 때
+- 가입할 때 등록한 이메일 또는 휴대폰(가려진 값으로 안내)으로 인증번호(dormant-release, ?id=아이디)를 받아 확인
+- POST /api/auth/dormant/release { id, password, email 또는 phone } → ACTIVE 로 바뀌고 바로 로그인된다
+*/
+function DormantRelease({ info, onCancel, onDone }) {
+    const hasEmail = Boolean(info.maskedEmail);
+    const hasPhone = Boolean(info.maskedPhone);
+    const [type, setType] = useState(hasEmail || !hasPhone ? "EMAIL" : "SMS");
+    const [target, setTarget] = useState("");
+    const [verified, setVerified] = useState(false);
+    const [message, setMessage] = useState("");
+    const [busy, setBusy] = useState(false);
+    const masked = type === "EMAIL" ? info.maskedEmail : info.maskedPhone;
+
+    function changeType(next) {
+        setType(next);
+        setTarget("");
+        setVerified(false);
+        setMessage("");
+    }
+
+    async function submit(e) {
+        e.preventDefault();
+        if (!verified) {
+            setMessage(type === "EMAIL" ? "이메일 인증을 완료해주세요." : "휴대폰 인증을 완료해주세요.");
+            return;
+        }
+        setBusy(true);
+        setMessage("");
+        try {
+            const { data } = await api.post("/auth/dormant/release", {
+                id: info.id,
+                password: info.password,
+                ...(type === "EMAIL" ? { email: target.trim() } : { phone: target.replace(/\D/g, "") }),
+            });
+            onDone(data.data);
+        } catch (e) {
+            setMessage(errorText(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return (
+        <section className="panel auth">
+            <AuthBrand title={"오랜만이에요\n다시 만나 반가워요"} desc={"1년 넘게 로그인하지 않아 휴면 상태가 된 계정이에요.\n본인 확인 후 바로 다시 사용할 수 있어요."} />
+            <div className="auth-body">
+                <h1>휴면 계정 해제</h1>
+                <div className="dormant-box">
+                    <p>
+                        <strong>{info.id}</strong> 계정은
+                        {info.dormantAt ? ` ${String(info.dormantAt).slice(0, 10)}부터` : ""} 휴면 상태입니다.
+                    </p>
+                    <p>가입할 때 등록한 {hasEmail && hasPhone ? "이메일 또는 휴대폰" : hasPhone ? "휴대폰" : "이메일"}으로 인증하면 해제됩니다.</p>
+                </div>
+                <form onSubmit={submit}>
+                    {hasEmail && hasPhone && <TypeSelect type={type} onChange={changeType} disabled={verified} />}
+                    {masked && <p className="muted">등록된 {type === "EMAIL" ? "이메일" : "휴대폰 번호"}: {masked}</p>}
+                    <ContactVerify
+                        key={type}
+                        purpose="dormant-release"
+                        params={{ id: info.id }}
+                        type={type}
+                        target={target}
+                        onTargetChange={(value) => {
+                            setTarget(value);
+                            setVerified(false);
+                        }}
+                        verified={verified}
+                        onVerified={() => setVerified(true)}
+                        onMessage={setMessage}
+                    />
+                    <Message text={message} />
+                    <button disabled={busy || !verified}>{busy ? "처리 중…" : "휴면 해제하고 로그인"}</button>
+                </form>
+                <p className="auth-links">
+                    <button type="button" className="nav-button" onClick={onCancel}>
+                        로그인으로 돌아가기
+                    </button>
                 </p>
             </div>
         </section>

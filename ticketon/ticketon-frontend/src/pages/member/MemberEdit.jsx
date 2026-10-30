@@ -9,6 +9,7 @@ import "../admin/Admin.css";
 import "./Member.css";
 import AdminPointPanel from "../admin/AdminPointPanel";
 import AdminMemberSummary from "../admin/AdminMemberSummary";
+import AddressField from "./AddressField";
 
 /*
 <MemberEdit />       → 회원정보 수정 (일반 회원): 닉네임·이메일·휴대폰(변경 시 인증), 비밀번호 변경, 회원 탈퇴
@@ -33,7 +34,14 @@ const toForm = (m) => ({
     originEmail: m.email ?? "",
     phone: formatPhone(m.phone ?? ""),
     originPhone: m.phone ?? "",
+    zipCode: m.zipCode ?? "",
+    address: m.address ?? "",
+    addressDetail: m.addressDetail ?? "",
+    marketingAgreed: Boolean(m.marketingAgreed),
+    marketingAgreedAt: m.marketingAgreedAt ?? null,
 });
+
+const ZIP_REGEX = /^\d{5}$/;
 
 function MyEdit() {
     const update = useAuth((s) => s.update);
@@ -115,6 +123,17 @@ function MyEdit() {
             setMessage("휴대폰 번호 형식이 올바르지 않습니다. (예: 010-1234-5678)");
             return;
         }
+        const zipCode = form.zipCode.trim();
+        const address = form.address.trim();
+        const addressDetail = form.addressDetail.trim();
+        if (zipCode && !ZIP_REGEX.test(zipCode)) {
+            setMessage("우편번호는 숫자 5자리입니다. 주소 검색으로 입력해 주세요.");
+            return;
+        }
+        if (!address && (zipCode || addressDetail)) {
+            setMessage("기본 주소를 입력해 주세요. 상세 주소만 저장할 수는 없습니다.");
+            return;
+        }
         // 마지막 남은 연락처 삭제 방지 (처음부터 둘 다 없는 관리자 계정은 예외)
         if (!emailValue && !phoneDigits && (form.originEmail || form.originPhone)) {
             setMessage("이메일과 휴대폰 번호 중 하나는 등록되어 있어야 합니다.");
@@ -138,6 +157,12 @@ function MyEdit() {
                 nickname: form.nickname,
                 email: emailValue,
                 phone: phoneDigits,
+                // 주소는 선택. 빈 값으로 보내면 삭제된다
+                zipCode,
+                address,
+                addressDetail,
+                // 마케팅 정보 수신 동의 (선택) — 바꾸면 동의 일시가 새로 기록된다
+                marketingAgreed: form.marketingAgreed,
             });
             setForm(toForm(data.data));
             setVerified({ EMAIL: false, SMS: false });
@@ -250,6 +275,28 @@ function MyEdit() {
                             onVerified={() => setVerified({ ...verified, SMS: true })}
                             onMessage={setMessage}
                         />
+                        <AddressField
+                            zipCode={form.zipCode}
+                            address={form.address}
+                            addressDetail={form.addressDetail}
+                            onChange={(next) => setForm({ ...form, ...next })}
+                            onMessage={setMessage}
+                        />
+                        <label className="member-check">
+                            <input
+                                type="checkbox"
+                                checked={form.marketingAgreed}
+                                onChange={(e) => setForm({ ...form, marketingAgreed: e.target.checked })}
+                            />
+                            <span>
+                                마케팅 정보 수신 동의 (선택)
+                                <small>
+                                    {form.marketingAgreedAt
+                                        ? `${String(form.marketingAgreedAt).slice(0, 10)} 동의 · 공연 소식과 할인 혜택을 이메일·문자로 받아요.`
+                                        : "공연 소식과 할인 혜택을 이메일·문자로 받아요."}
+                                </small>
+                            </span>
+                        </label>
                         <Message text={message} />
                         <button disabled={busy}>저장</button>
                     </form>
@@ -411,9 +458,9 @@ function ContactField({ type, value, onChange, target, changed, verified, onVeri
 
 // 최고 관리자 아이디 — 백엔드 app.admin.id(ADMIN_ID) 와 같게. 이 계정은 권한·상태 고정
 const SUPER_ADMIN_ID = "admin";
-const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", WITHDRAWN: "탈퇴" };
+const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", DORMANT: "휴면", WITHDRAWN: "탈퇴" };
 // 상태 → 뱃지 색 (Admin.css 공용 뱃지: 정상은 기본, 정지는 빨간 테두리, 탈퇴는 흐리게)
-const STATUS_BADGE = { SUSPENDED: "status-waiting", WITHDRAWN: "badge-hidden" };
+const STATUS_BADGE = { SUSPENDED: "status-waiting", DORMANT: "status-expired", WITHDRAWN: "badge-hidden" };
 
 function AdminEdit() {
     const { memberId } = useParams();
@@ -581,6 +628,12 @@ function AdminEdit() {
                             <dd>{formatDateTime(form.createdAt)}</dd>
                             <dt>최근 로그인</dt>
                             <dd>{formatDateTime(form.lastLoginAt)}</dd>
+                            <dt>주소</dt>
+                            <dd className="member-admin-summary__wide">
+                                {form.address
+                                    ? `${form.zipCode ? `(${form.zipCode}) ` : ""}${form.address}${form.addressDetail ? ` ${form.addressDetail}` : ""}`
+                                    : "미등록"}
+                            </dd>
                         </dl>
 
                         <form className="admin-form" onSubmit={save}>
@@ -626,6 +679,8 @@ function AdminEdit() {
                                         <select name="status" value={form.status} onChange={change}>
                                             <option value="ACTIVE">정상</option>
                                             <option value="SUSPENDED">정지</option>
+                                            {/* 휴면은 1년 미접속 시 자동 전환. 관리자가 정상으로 풀거나 직접 휴면 처리할 수 있다 */}
+                                            <option value="DORMANT">휴면</option>
                                         </select>
                                     )}
                                 </label>

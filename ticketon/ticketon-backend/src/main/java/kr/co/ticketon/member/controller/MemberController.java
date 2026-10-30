@@ -128,4 +128,5 @@ public class MemberController {
         tokenService.revokeAll(memberId);
         return ApiResponse.ok();
     }
+
 }

@@ -556,87 +556,67 @@ section.panel .message::before {
 }
 
 /* ===== 회원가입: 한 화면(1080p 브라우저)에 들어오도록 세로를 줄인 PC 배치 =====
-   왼쪽 열: 01 계정 정보 (아이디 · 닉네임 · 비밀번호 · 비밀번호 확인)
-   오른쪽 열: 02 본인 인증 (인증 방법 · 이메일/휴대폰 · 인증번호)
-   아래 한 줄 전체: 안내 문구 · 가입하기 버튼 */
+   왼쪽 열: 01 계정 정보 (아이디 · 닉네임 · 비밀번호 · 비밀번호 확인 · 입력 규칙)
+   오른쪽 열: 02 본인 인증 (인증 방법 · 이메일/휴대폰 · 인증번호 · 주소)
+   아래 한 줄 전체: 약관 동의 · 안내 문구 · 가입하기 버튼 */
 .auth:has(input[name="nickname"]) {
     margin: 32px auto 48px;
     padding-top: 36px;
     padding-bottom: 36px;
 }
 
-.auth form:has(input[name="nickname"]) {
+/* 두 열은 각자 위에서부터 쌓는다 (한쪽이 길어져도 다른 쪽 칸이 밀리지 않게 열을 div 로 나눔) */
+.auth .signup-cols {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-flow: row dense;     /* 오른쪽 열도 맨 위 줄부터 채운다 */
     column-gap: 40px;
     align-items: start;
 }
 
-.auth form:has(input[name="nickname"]) > * {
-    grid-column: 1 / -1;
-    order: 20;
+.auth .signup-col {
+    min-width: 0;
 }
 
-.auth form:has(input[name="nickname"]) > button {
-    order: 21;
-}
-
-/* 왼쪽: 계정 정보 */
-.auth form:has(input[name="nickname"]) > label:has(input[name="id"]) { grid-column: 1; order: 1; }
-.auth form:has(input[name="nickname"]) > label:has(input[name="nickname"]) { grid-column: 1; order: 2; }
-.auth form:has(input[name="nickname"]) > label:has(input[name="password"]) { grid-column: 1; order: 3; }
-.auth form:has(input[name="nickname"]) > label:has(input[name="passwordConfirm"]) { grid-column: 1; order: 4; }
-.auth form:has(input[name="nickname"]) > .muted { grid-column: 1; order: 5; }
-
-/* 오른쪽: 본인 인증 (이메일·휴대폰 · 인증번호 칸 · 인증 완료) */
-.auth form:has(input[name="nickname"]) > .type-select { grid-column: 2; order: 7; margin-top: 12px; }
-.auth form:has(input[name="nickname"]) > label:not(:has(input[name="id"], input[name="nickname"], input[name="password"], input[name="passwordConfirm"])) {
-    grid-column: 2;
-    order: 8;
-}
-.auth form:has(input[name="nickname"]) > .ok { grid-column: 2; order: 9; }
-
-/* 구역 제목 */
-.auth form:has(input[name="nickname"])::before,
-.auth form:has(input[name="nickname"])::after {
+/* 구역 제목 (01 계정 정보 / 02 본인 인증) */
+.auth .signup-step {
+    margin: 0;
     color: var(--to-red);
     font-size: 13px;
     font-weight: 800;
     letter-spacing: 0.12em;
 }
 
-.auth form:has(input[name="nickname"])::before {
-    content: "01  계정 정보";
-    grid-column: 1;
-    order: 0;
-}
-
-.auth form:has(input[name="nickname"])::after {
-    content: "02  본인 인증";
-    grid-column: 2;
-    order: 6;
-}
-
-/* 세로 간격: 입력 항목 사이 10px (왼쪽·오른쪽 열이 같은 줄 높이를 쓰므로 함께 맞춘다) */
-.auth form:has(input[name="nickname"]) label {
+/* 세로 간격: 입력 항목 사이 10px, 구역 제목 바로 아래는 14px */
+.auth .signup-col > label {
     margin-top: 10px;
 }
 
-/* 구역 제목(01·02) 아래는 조금 띄운다 */
-.auth form:has(input[name="nickname"]) > label:has(input[name="id"]),
-.auth form:has(input[name="nickname"]) > .type-select {
+.auth .signup-col > .signup-step + label,
+.auth .signup-col > .signup-step + .type-select {
     margin-top: 14px;
 }
 
-.auth form:has(input[name="nickname"]) input:where(:not([type="radio"], [type="checkbox"])),
-.auth form:has(input[name="nickname"]) .row button,
-.auth form:has(input[name="nickname"]) button.secondary,
-.auth form:has(input[name="nickname"]) .type-select label {
+.auth .signup-col > .address-field {
+    margin-top: 6px;
+}
+
+.auth .signup-col > .signup-hint {
+    margin: 10px 0 0;
+}
+
+/* 칸 바로 아래 안내 (아이디 중복 확인 · 인증번호 · 주소 검색) */
+.auth .field-message .message {
+    margin-top: 8px;
+}
+
+.auth form:has(.signup-cols) input:where(:not([type="radio"], [type="checkbox"])),
+.auth form:has(.signup-cols) .row button,
+.auth form:has(.signup-cols) button.secondary,
+.auth form:has(.signup-cols) .type-select label {
     height: 46px;
 }
 
-.auth form:has(input[name="nickname"]) > button {
+.auth form:has(.signup-cols) > button {
     height: 52px;
     margin-top: 22px;
 }
@@ -675,17 +655,11 @@ section.panel .message::before {
 
 /* 1024px 이하: 한 열로 (계정 정보 → 본인 인증 순서) */
 @media (max-width: 1024px) {
-    .auth form:has(input[name="nickname"]) {
+    .auth .signup-cols {
         grid-template-columns: 1fr;
     }
 
-    .auth form:has(input[name="nickname"]) > *,
-    .auth form:has(input[name="nickname"])::before,
-    .auth form:has(input[name="nickname"])::after {
-        grid-column: 1 / -1 !important;
-    }
-
-    .auth form:has(input[name="nickname"])::after {
+    .auth .signup-col + .signup-col {
         margin-top: 26px;
     }
 
@@ -785,6 +759,333 @@ section.panel .message::before {
   border-color: var(--to-red);
   background-color: var(--to-red);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6l2.5 2.5L10 3' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+/* ===== 칸 바로 아래 한 줄 안내 (회원가입 입력 형식 · 이메일/휴대폰 형식) ===== */
+.auth .field-hint {
+    margin: 6px 0 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.45;
+    letter-spacing: 0;
+}
+
+.auth .field-hint.is-error {
+    color: var(--to-red-dark);
+}
+
+.auth .field-hint.is-ok {
+    color: var(--to-ok);
+}
+
+.auth input[aria-invalid="true"] {
+    border-color: var(--to-red);
+}
+
+/* ===== 이메일 · 휴대폰 입력 (ContactVerify) =====
+   이메일: [아이디] @ [도메인 ▾ / 직접 입력] [인증번호 받기]
+   휴대폰: [010] [1234-5678] [인증번호 받기] */
+.auth .contact-field {
+    margin-top: 18px;
+}
+
+.auth .signup-col > .contact-field {
+    margin-top: 10px;
+}
+
+.auth .contact-label {
+    display: block;
+    color: var(--to-sub);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+}
+
+.auth .contact-row {
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.auth .contact-row > input,
+.auth .contact-row > select,
+.auth .contact-direct {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 0;
+}
+
+/* 이메일: 도메인 칸을 조금 더 넓게 (naver.com · company.co.kr 이 잘리지 않게) */
+.auth .contact-row--email > input {
+    flex-grow: 1;
+}
+
+.auth .contact-row--email > select,
+.auth .contact-row--email > .contact-direct {
+    flex-grow: 1.35;
+}
+
+/* 이메일은 아이디 @ 도메인 두 칸을 넓게 쓰고, 인증번호 받기 버튼은 아래 줄 전체 폭 */
+.auth .contact-row--email > button {
+    flex-basis: 100%;
+}
+
+.auth .contact-row > select {
+    padding: 0 28px 0 12px;
+}
+
+.auth .contact-row > select {
+    cursor: pointer;
+}
+
+.auth .contact-at {
+    flex: 0 0 auto;
+    color: var(--to-sub);
+    font-weight: 700;
+}
+
+.auth .contact-direct {
+    position: relative;
+    display: block;
+}
+
+.auth .contact-direct input {
+    margin-top: 0;
+    padding: 0 34px 0 12px;
+}
+
+.auth .contact-direct .contact-direct-reset {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--to-sub);
+    font-size: 14px;
+    transform: translateY(-50%);
+}
+
+.auth .contact-direct .contact-direct-reset:hover {
+    background: #ebe6df;
+    color: var(--to-black);
+}
+
+.auth .contact-prefix {
+    display: flex;
+    flex: 0 0 64px;
+    align-items: center;
+    justify-content: center;
+    height: 50px;
+    border: 1px solid var(--to-field-line);
+    border-radius: 10px;
+    background: #efece7;
+    color: var(--to-black);
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.auth form:has(.signup-cols) select,
+.auth form:has(.signup-cols) .contact-prefix {
+    height: 46px;
+}
+
+/* 좁은 화면: 버튼은 다음 줄 전체 폭 */
+@media (max-width: 650px) {
+    .auth .contact-row > button {
+        flex-basis: 100%;
+    }
+}
+
+/* ===== 주소 입력 (회원가입 · 회원정보 수정 공용, AddressField.jsx) =====
+   우편번호 + 주소 검색 / 기본 주소 / 상세 주소 */
+.auth .address-field > input,
+.member .address-field > input {
+    margin-top: 8px;
+}
+
+.auth .address-field .optional,
+.member .address-field .optional {
+    color: #aaaaaa;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.auth .address-field .row input[readonly],
+.auth .address-field > input[readonly],
+.member .address-field .row input[readonly],
+.member .address-field > input[readonly] {
+    background: var(--to-field);
+    color: var(--to-black);
+    cursor: default;
+}
+
+.auth .address-field > input:disabled,
+.member .address-field > input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.auth .address-field .address-clear,
+.member .address-field .address-clear {
+    width: auto;
+    height: auto;
+    margin-top: 8px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--to-sub);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.auth .address-field .address-clear:hover,
+.member .address-field .address-clear:hover {
+    color: var(--to-red);
+}
+
+/* ===== 약관 동의 (회원가입) =====
+   회원가입 2열 그리드에서는 버튼 바로 위 한 줄 전체를 쓴다 (order 20, DOM 순서) */
+.auth .terms {
+    min-width: 0;
+    margin: 24px 0 0;
+    padding: 0;
+    border: 1px solid var(--to-field-line);
+    border-radius: 12px;
+    background: #fbfaf8;
+    overflow: hidden;
+}
+
+.auth .terms legend {
+    /* 화면에는 "전체 동의" 줄이 제목 역할을 하므로 legend 는 보조기기용으로만 둔다 */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.auth .terms label.terms-all,
+.auth .terms .terms-item label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    color: var(--to-text);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+    cursor: pointer;
+    user-select: none;
+}
+
+.auth .terms label.terms-all {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--to-field-line);
+    background: #ffffff;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.auth .terms .terms-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+}
+
+.auth .terms .terms-item + .terms-item {
+    padding-top: 0;
+}
+
+.auth .terms .terms-item:last-child {
+    padding-bottom: 14px;
+}
+
+.auth .terms .terms-item label {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: #555555;
+}
+
+.auth .terms em {
+    flex: 0 0 auto;
+    font-style: normal;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.auth .terms em.req {
+    color: var(--to-red);
+}
+
+.auth .terms em.opt {
+    color: var(--to-sub);
+}
+
+.auth .terms .terms-item a {
+    flex: 0 0 auto;
+    color: var(--to-sub);
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.auth .terms .terms-item a:hover {
+    color: var(--to-text);
+}
+
+.auth .terms input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    padding: 0;
+    border: 1.5px solid #b8b8b8;
+    border-radius: 4px;
+    background: #ffffff no-repeat center / 10px 10px;
+    cursor: pointer;
+}
+
+.auth .terms input[type="checkbox"]:checked {
+    border-color: var(--to-red);
+    background-color: var(--to-red);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6l2.5 2.5L10 3' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.auth .terms input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--to-red);
+    outline-offset: 2px;
+}
+
+/* ===== 휴면 계정 안내 (로그인) ===== */
+.auth .dormant-box {
+    margin: 0 0 6px;
+    padding: 16px;
+    border: 1px solid var(--to-field-line);
+    border-radius: 12px;
+    background: #fbfaf8;
+    color: #555555;
+    font-size: 14px;
+}
+
+.auth .dormant-box p {
+    margin: 0;
+}
+
+.auth .dormant-box p + p {
+    margin-top: 6px;
+}
+
+.auth .dormant-box strong {
+    color: var(--to-text);
 }
 
 /* ===== 보안문자 (로그인 5회 실패) ===== */

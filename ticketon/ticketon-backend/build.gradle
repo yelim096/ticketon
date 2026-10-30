@@ -24,11 +24,10 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-mail'
+    // 서버 상태 확인 GET /actuator/health (application.yml 의 management 설정에서 health 만 공개)
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
 //    implementation 'org.springframework.boot:spring-boot-starter-flyway'
 //    implementation 'org.flywaydb:flyway-mysql'
-
-    implementation 'org.springframework.boot:spring-boot-starter-mail'
-    implementation 'org.springframework.boot:spring-boot-starter-security'
 
 //    솔라피 api
     implementation 'com.solapi:sdk:1.0.3'

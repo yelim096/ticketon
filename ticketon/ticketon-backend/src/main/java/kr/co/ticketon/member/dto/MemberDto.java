@@ -30,6 +30,9 @@ import lombok.Setter;
  * | password      | password     | 요청으로만 받고 응답 JSON 에는 절대 나가지 않음 |
  * | nickname      | nickname     |                                               |
  * | phone         | phone        |                                               |
+ * | zip_code      | zipCode      | 선택. 우편번호 5자리                            |
+ * | address       | address      | 선택. 기본 주소 (도로명/지번)                   |
+ * | address_detail| addressDetail| 선택. 상세 주소 (동·호수 등)                    |
  * | role          | role         | 응답 전용 (관리자 수정에서만 요청으로 받음)    |
  * | status        | status       | 응답 전용 (관리자 수정에서만 요청으로 받음)    |
  * | point_balance | pointBalance | 응답 전용                                      |
@@ -42,9 +45,14 @@ import lombok.Setter;
  *   Signup        회원가입      id, password, nickname + email 또는 phone (인증한 쪽 하나)
  *   Login         로그인        id, password
  *   Update        정보 수정     nickname, email(선택), phone(선택) — 둘 중 하나는 남아 있어야 함
+ *                               zipCode·address·addressDetail(선택, 회원가입·내 정보 수정) — 셋 다 보내지 않으면 주소는 그대로, "" 이면 삭제
  *   PasswordReset 비밀번호 찾기 id, password(새 비밀번호) + email 또는 phone (인증한 쪽 하나)
  *   Withdraw      탈퇴          password(현재 비밀번호)
  *   AdminEdit     관리자 수정   nickname, role, status
+ *   DormantRelease 휴면 해제    id, password + email 또는 phone (등록된 연락처로 인증한 쪽 하나)
+ *
+ * 가입 동의 (Signup): agreeTerms·agreePrivacy·agreeAge 는 반드시 true, marketingAgreed 는 선택
+ * marketingAgreed 는 정보 수정(Update)에서도 받고, 응답에서는 현재 동의 여부로 나간다.
  */
 @Getter
 @Setter
@@ -72,20 +80,23 @@ public class MemberDto {
     public interface AdminEdit {
     }
 
+    public interface DormantRelease {
+    }
+
     private Long memberId;
 
     /** 로그인 아이디 (id 컬럼) */
-    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class}, message = "{validation.id.required}")
+    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class, DormantRelease.class}, message = "{validation.id.required}")
     @Pattern(regexp = ValidationPatterns.LOGIN_ID, groups = Signup.class, message = "{validation.id.pattern}")
     private String id;
 
     /** 선택: 이메일 인증으로 가입·비밀번호 찾기·회원정보 수정에서 등록/변경할 때 */
-    @Email(groups = {Signup.class, PasswordReset.class, Update.class}, message = "{validation.email.invalid}")
+    @Email(groups = {Signup.class, PasswordReset.class, Update.class, DormantRelease.class}, message = "{validation.email.invalid}")
     @Size(max = 100, groups = {Signup.class, Update.class}, message = "{validation.email.size}")
     private String email;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class, Withdraw.class},
+    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class, Withdraw.class, DormantRelease.class},
             message = "{validation.password.required}")
     @Pattern(regexp = ValidationPatterns.PASSWORD, groups = {Signup.class, PasswordReset.class},
             message = "{validation.password.pattern}")
@@ -97,9 +108,34 @@ public class MemberDto {
     private String nickname;
 
     /** 선택: 문자 인증으로 가입·비밀번호 찾기할 때, 정보 수정에서 변경할 때 */
-    @Pattern(regexp = ValidationPatterns.PHONE_OR_EMPTY, groups = {Signup.class, Update.class, PasswordReset.class},
+    @Pattern(regexp = ValidationPatterns.PHONE_OR_EMPTY, groups = {Signup.class, Update.class, PasswordReset.class, DormantRelease.class},
             message = "{validation.phone.pattern}")
     private String phone;
+
+    /** 선택: 우편번호 (5자리 숫자, 빈 값이면 삭제) */
+    @Pattern(regexp = "^$|^\\d{5}$", groups = {Signup.class, Update.class}, message = "{validation.zipCode.pattern}")
+    private String zipCode;
+
+    /** 선택: 기본 주소 */
+    @Size(max = 200, groups = {Signup.class, Update.class}, message = "{validation.address.size}")
+    private String address;
+
+    /** 선택: 상세 주소 */
+    @Size(max = 100, groups = {Signup.class, Update.class}, message = "{validation.addressDetail.size}")
+    private String addressDetail;
+
+    /** 가입 동의 (요청 전용): 이용약관 · 개인정보 수집·이용 · 만 14세 이상 — 셋 다 true 여야 가입 */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Boolean agreeTerms;
+
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Boolean agreePrivacy;
+
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Boolean agreeAge;
+
+    /** 마케팅 정보 수신 동의 (선택). 요청: 가입·정보 수정 / 응답: 현재 동의 여부 */
+    private Boolean marketingAgreed;
 
     @NotNull(groups = AdminEdit.class, message = "{validation.role.required}")
     private Role role;
@@ -113,6 +149,11 @@ public class MemberDto {
 
     private LocalDateTime withdrawnAt;
 
+    /** 응답 전용: 휴면 전환 일시, 마케팅 동의 일시 */
+    private LocalDateTime dormantAt;
+
+    private LocalDateTime marketingAgreedAt;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
@@ -125,11 +166,17 @@ public class MemberDto {
                 .email(member.getEmail())
                 .nickname(member.getNickname())
                 .phone(member.getPhone())
+                .zipCode(member.getZipCode())
+                .address(member.getAddress())
+                .addressDetail(member.getAddressDetail())
                 .role(member.getRole())
                 .status(member.getStatus())
                 .pointBalance(member.getPointBalance())
                 .lastLoginAt(member.getLastLoginAt())
                 .withdrawnAt(member.getWithdrawnAt())
+                .dormantAt(member.getDormantAt())
+                .marketingAgreedAt(member.getMarketingAgreedAt())
+                .marketingAgreed(member.getMarketingAgreedAt() != null)
                 .createdAt(member.getCreatedAt())
                 .updatedAt(member.getUpdatedAt())
                 .build();
