@@ -106,6 +106,7 @@ public enum ErrorCode {
     // 예매 (관리자)
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND),
     BOOKING_NOT_CANCELLABLE(HttpStatus.CONFLICT), // 예매 확정(CONFIRMED)이 아니라 관리자 취소 불가
+    BOOKING_CANCEL_CLOSED(HttpStatus.CONFLICT), // 공연 당일에는 확정 예매 취소·환불 불가
 
     // 포인트 (관리자)
     POINT_INSUFFICIENT(HttpStatus.BAD_REQUEST),

@@ -57,7 +57,7 @@ public class TicketService {
 
     @Transactional
     public void cancelTickets(List<Long> bookingSeatIds) {
-        ticketRepository.findByBookingSeatIdIn(bookingSeatIds).forEach(Ticket::cancel);
+        ticketRepository.findByBookingSeatIdInForUpdate(bookingSeatIds).forEach(Ticket::cancel);
     }
 
     @Transactional(readOnly = true)

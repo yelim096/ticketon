@@ -40,7 +40,7 @@ export default function TicketList() {
                   <div className="to-ticket__performance">{t.performanceTitle || '공연 정보 준비 중'}</div>
                   <div className="to-ticket__meta">{formatStartAt(t.startAt)}{t.venueName ? ` · ${t.venueName}` : ''}</div>
                   <div className="to-ticket__seat">
-                    {t.seatGrade ? `${t.seatGrade}석 · ` : ''}{t.seatLabel || '좌석 정보 준비 중'}
+                    {t.seatGrade ? `${t.seatGrade} · ` : ''}{t.seatLabel || '좌석 정보 준비 중'}
                   </div>
                   <div className="to-ticket__number">티켓번호 {t.ticketNumber}</div>
                   <span className={`to-ticket__status is-${status.toLowerCase()}`}>{STATUS_LABEL[status]}</span>
