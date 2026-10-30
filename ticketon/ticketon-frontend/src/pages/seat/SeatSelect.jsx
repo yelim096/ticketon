@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { formatSeatLabel } from "../../utils/seatLabel";
+import SeatMapViewport from "./SeatMapViewport";
 import "./Seat.css";
 
 import {
@@ -8,8 +10,8 @@ import {
   getSeatCaptchaStatus,
   verifySeatCaptcha,
   holdSeats,
+  getScheduleInfo,
 } from "../../services/seatService";
-import { createBooking } from "../../services/bookingService";
 
 const MAX_SEATS = 4;
 const CAPTCHA_LENGTH = 5; // 서버 SeatCaptchaService.LENGTH 와 같아야 함
@@ -65,6 +67,18 @@ const getFloorNumber = (floor) => {
 
 const formatMoney = (amount) =>
   Number(amount ?? 0).toLocaleString("ko-KR") + "원";
+
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+const formatSchedule = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} `
+    + `(${WEEKDAYS[date.getDay()]}) ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 
 const getErrorMessage = (error) =>
   error.response?.data?.message ||
@@ -173,6 +187,8 @@ export default function SeatSelect() {
   const [captchaError, setCaptchaError] = useState("");
   const reloadRef = useRef(null);
 
+  const [scheduleInfo, setScheduleInfo] = useState(null);
+
   const totalPrice = useMemo(
     () =>
       selectedSeats.reduce(
@@ -271,13 +287,47 @@ export default function SeatSelect() {
     loadCaptcha();
   }, [loadCaptcha]);
 
-    useEffect(() => {
-      if (reloadRef.current === null) {
-        reloadRef.current = consumeReloadFlag(scheduleId);
-      }
-      loadSeats();
-      checkCaptchaStatus(reloadRef.current);
-    }, [loadSeats, checkCaptchaStatus, scheduleId]);
+  // 회차가 바뀔 때마다 좌석 새로 조회
+  useEffect(() => {
+    loadSeats();
+  }, [loadSeats]);
+
+  // 캡챠 확인: 새로고침 직후의 같은 회차에서만 인증을 유지한다.
+  // 다른 회차로 바꾸면 새 예매이므로 항상 캡챠를 요구한다.
+  useEffect(() => {
+    if (reloadRef.current === null) {
+      reloadRef.current = {
+        scheduleId: String(scheduleId),
+        granted: consumeReloadFlag(scheduleId),
+      };
+    }
+
+    const allowSkip =
+      reloadRef.current.granted &&
+      reloadRef.current.scheduleId === String(scheduleId);
+
+    checkCaptchaStatus(allowSkip);
+  }, [checkCaptchaStatus, scheduleId]);
+
+  // 공연명·일정·회차 목록
+  useEffect(() => {
+    if (!scheduleId) return undefined;
+    let cancelled = false;
+
+    setScheduleInfo(null);
+    getScheduleInfo(scheduleId)
+      .then((response) => {
+        if (!cancelled) setScheduleInfo(response.data);
+      })
+      .catch((err) => {
+        console.error("회차 정보 조회 실패:", err);
+        if (!cancelled) setScheduleInfo(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [scheduleId]);
 
   // 새로고침·탭 닫기·주소 이동 때만 발생한다. 라우터 이동에서는 발생하지 않는다.
   useEffect(() => {
@@ -337,7 +387,7 @@ const handleCaptchaChange = (event) => {
   const raw = event.target.value;
 
   if (HANGUL_PATTERN.test(raw)) {
-    setCaptchaError("한글은 입력할 수 없습니다. 영문 대문자와 숫자로 입력해 주세요.");
+    setCaptchaError("한글은 입력할 수 없습니다.");
   } else {
     setCaptchaError("");
   }
@@ -385,6 +435,23 @@ const handleCaptchaChange = (event) => {
     setSelectedSeats([]);
     setError("");
     setMessage("");
+  };
+
+  const handleScheduleChange = (event) => {
+    const nextId = event.target.value;
+    if (!nextId || String(nextId) === String(scheduleId)) return;
+
+    if (
+      selectedSeats.length > 0 &&
+      !window.confirm("회차를 변경하면 선택한 좌석이 초기화됩니다. 변경할까요?")
+    ) {
+      return;
+    }
+
+    setSelectedSeats([]);
+    setMessage("");
+    setError("");
+    navigate(`/schedules/${nextId}/seats`);
   };
 
   // 다음 버튼을 눌렀을 때만 임시 선점
@@ -731,10 +798,13 @@ const seatMap = useMemo(() => {
         </p>
       </header>
 
-      <nav className="to-seat__stepper" aria-label="예매 단계">
-        <span className="is-active">1. 좌석 선택</span>
-        <span>2. 예매 정보 확인</span>
-        <span>3. 결제</span>
+      <nav className="to-seat__steps" aria-label="예매 진행 단계">
+        {["관람일·회차", "좌석 선택", "예매 확인·결제", "예매 완료"].map((step, index) => (
+          <span className={index === 1 ? "is-active" : ""} key={step}>
+            <b>{index + 1}</b>
+            {step}
+          </span>
+        ))}
       </nav>
 
       {error && (
@@ -760,156 +830,152 @@ const seatMap = useMemo(() => {
           ) : seats.length === 0 ? (
             <p>조회된 좌석이 없습니다.</p>
           ) : (
-            <div
-              className="to-seat__map"
-              style={{
-                width: `${seatMap.width}px`,
-                minWidth: `${seatMap.width}px`,
-                height: `${seatMap.height}px`,
-              }}
+            <SeatMapViewport
+              key={scheduleId}
+              contentWidth={seatMap.width}
+              contentHeight={seatMap.height}
             >
               <div
-                className="to-seat__stage to-seat__stage--map"
+                className="to-seat__map"
                 style={{
-                  left: `${seatMap.stage.left + seatMap.offsetX}px`,
-                  top: `${seatMap.stage.top + seatMap.offsetY}px`,
-                  width: `${seatMap.stage.width}px`,
+                  width: `${seatMap.width}px`,
+                  minWidth: `${seatMap.width}px`,
+                  height: `${seatMap.height}px`,
                 }}
               >
-                STAGE
-              </div>
-
-              {seatMap.dividers.map((line) => (
                 <div
-                  key={line.key}
-                  className={
-                    line.type === "vertical"
-                      ? "to-seat__section-divider"
-                      : "to-seat__floor-divider"
-                  }
-                  style={
-                    line.type === "vertical"
-                      ? {
-                          left: `${line.left + seatMap.offsetX}px`,
-                          top: `${line.top + seatMap.offsetY}px`,
-                          height: `${line.height}px`,
-                        }
-                      : {
-                          left: `${line.left + seatMap.offsetX}px`,
-                          top: `${line.top + seatMap.offsetY}px`,
-                          width: `${line.width}px`,
-                        }
-                  }
-                  aria-hidden="true"
-                />
-              ))}
-
-              {seatMap.labels.map((label) => (
-                <span
-                  key={label.key}
-                  className="to-seat__section-label"
+                  className="to-seat__stage to-seat__stage--map"
                   style={{
-                    left: `${label.left + seatMap.offsetX}px`,
-                    top: `${label.top + seatMap.offsetY}px`,
+                    left: `${seatMap.stage.left + seatMap.offsetX}px`,
+                    top: `${seatMap.stage.top + seatMap.offsetY}px`,
+                    width: `${seatMap.stage.width}px`,
                   }}
-                  aria-hidden="true"
                 >
-                  {label.text}
-                </span>
-              ))}
+                  STAGE
+                </div>
 
-              {positionedSeats.map((seat) => {
-                const selected = selectedSeats.some(
-                  (item) =>
-                    item.scheduleSeatId === seat.scheduleSeatId
-                );
-
-                const available = seat.status === "AVAILABLE";
-                const wheelchair = isWheelchairSeat(seat);
-
-                return (
-                  <button
-                    key={seat.scheduleSeatId}
-                    type="button"
-                    className={getSeatClassName(
-                      seat,
-                      selected,
-                      gradeColorMap
-                    )}
-                    style={{
-                      position: "absolute",
-                      left: `${Number(seat.posX ?? 0) + seatMap.offsetX}px`,
-                      top: `${Number(seat.posY ?? 0) + seatMap.offsetY}px`,
-                      "--seat-grade-color": wheelchair
-                        ? WHEELCHAIR_COLOR
-                        : gradeColorMap.get(
-                            String(seat.seatGrade ?? "").trim()
-                          ) ?? GRADE_COLORS[0],
-                    }}
-                    disabled={
-                      !captchaVerified || !available || holding
+                {seatMap.dividers.map((line) => (
+                  <div
+                    key={line.key}
+                    className={
+                      line.type === "vertical"
+                        ? "to-seat__section-divider"
+                        : "to-seat__floor-divider"
                     }
-                    title={[
-                      seat.section,
-                      seat.rowLabel,
-                      seat.seatNumber,
-                      wheelchair ? "휠체어석" : seat.seatGrade,
-                      formatMoney(seat.price),
-                      seat.status,
-                    ].join(" / ")}
-                    aria-label={[
-                      seat.section,
-                      seat.rowLabel,
-                      seat.seatNumber,
-                      wheelchair ? "휠체어석" : seat.seatGrade,
-                      selected ? "선택됨" : "",
-                      !available ? "선택 불가" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    aria-pressed={selected}
-                    onClick={() => toggleSeat(seat)}
+                    style={
+                      line.type === "vertical"
+                        ? {
+                            left: `${line.left + seatMap.offsetX}px`,
+                            top: `${line.top + seatMap.offsetY}px`,
+                            height: `${line.height}px`,
+                          }
+                        : {
+                            left: `${line.left + seatMap.offsetX}px`,
+                            top: `${line.top + seatMap.offsetY}px`,
+                            width: `${line.width}px`,
+                          }
+                    }
+                    aria-hidden="true"
+                  />
+                ))}
+
+                {seatMap.labels.map((label) => (
+                  <span
+                    key={label.key}
+                    className="to-seat__section-label"
+                    style={{
+                      left: `${label.left + seatMap.offsetX}px`,
+                      top: `${label.top + seatMap.offsetY}px`,
+                    }}
+                    aria-hidden="true"
                   >
-                    {selected ? (
-                      <span
-                        className="to-seat__check"
-                        aria-hidden="true"
-                      >
-                        ✓
-                      </span>
-                    ) : wheelchair ? (
-                      <span
-                        className="to-seat__wheelchair"
-                        aria-hidden="true"
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="16"
-                          height="16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
+                    {label.text}
+                  </span>
+                ))}
+
+                {positionedSeats.map((seat) => {
+                  const selected = selectedSeats.some(
+                    (item) =>
+                      item.scheduleSeatId === seat.scheduleSeatId
+                  );
+
+                  const available = seat.status === "AVAILABLE";
+                  const wheelchair = isWheelchairSeat(seat);
+
+                  return (
+                    <button
+                      key={seat.scheduleSeatId}
+                      type="button"
+                      className={getSeatClassName(
+                        seat,
+                        selected,
+                        gradeColorMap
+                      )}
+                      style={{
+                        position: "absolute",
+                        left: `${Number(seat.posX ?? 0) + seatMap.offsetX}px`,
+                        top: `${Number(seat.posY ?? 0) + seatMap.offsetY}px`,
+                        "--seat-grade-color": wheelchair
+                          ? WHEELCHAIR_COLOR
+                          : gradeColorMap.get(
+                              String(seat.seatGrade ?? "").trim()
+                            ) ?? GRADE_COLORS[0],
+                      }}
+                      disabled={
+                        !captchaVerified || !available || holding
+                      }
+                      aria-label={[
+                        formatSeatLabel(seat),
+                        wheelchair ? "" : seat.seatGrade,
+                        selected ? "선택됨" : "",
+                        !available ? "선택 불가" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      aria-pressed={selected}
+                      onClick={() => toggleSeat(seat)}
+                    >
+                      {selected ? (
+                        <span
+                          className="to-seat__check"
+                          aria-hidden="true"
                         >
-                          <circle
-                            cx="9"
-                            cy="4"
-                            r="2"
-                            fill="currentColor"
-                            stroke="none"
-                          />
-                          <path d="M8 8l3 1 2 5h5" />
-                          <path d="M8 8l-2 7h7" />
-                          <path d="M13 14l-2 4" />
-                          <path d="M7 15a6 6 0 1 0 10 3" />
-                        </svg>
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
+                          ✓
+                        </span>
+                      ) : wheelchair ? (
+                        <span
+                          className="to-seat__wheelchair"
+                          aria-hidden="true"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            width="16"
+                            height="16"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <circle
+                              cx="9"
+                              cy="4"
+                              r="2"
+                              fill="currentColor"
+                              stroke="none"
+                            />
+                            <path d="M8 8l3 1 2 5h5" />
+                            <path d="M8 8l-2 7h7" />
+                            <path d="M13 14l-2 4" />
+                            <path d="M7 15a6 6 0 1 0 10 3" />
+                          </svg>
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </SeatMapViewport>
           )}
 
           <div className="to-seat__legend">
@@ -951,7 +1017,37 @@ const seatMap = useMemo(() => {
         <aside className="to-seat__summary">
           <h2>선택 정보</h2>
 
-          <p>공연 회차: {scheduleId}</p>
+          <div className="to-seat__show">
+            <strong className="to-seat__show-title">
+              {scheduleInfo?.performanceTitle ?? "공연 정보를 불러오는 중…"}
+            </strong>
+            {scheduleInfo?.venueName && (
+              <span className="to-seat__show-venue">{scheduleInfo.venueName}</span>
+            )}
+
+            {scheduleInfo && scheduleInfo.schedules.length > 1 ? (
+              <label className="to-seat__show-field">
+                <span>관람 일시</span>
+                <select
+                  value={scheduleId}
+                  onChange={handleScheduleChange}
+                  disabled={holding}
+                >
+                  {scheduleInfo.schedules.map((option) => (
+                    <option key={option.scheduleId} value={option.scheduleId}>
+                      {formatSchedule(option.startAt)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              scheduleInfo?.startAt && (
+                <span className="to-seat__show-date">
+                  {formatSchedule(scheduleInfo.startAt)}
+                </span>
+              )
+            )}
+          </div>
 
           <p>
             선택 좌석: {selectedSeats.length} / {MAX_SEATS}
@@ -964,15 +1060,8 @@ const seatMap = useMemo(() => {
                 key={seat.scheduleSeatId}
               >
                 <span>
-                  {seat.floor != null ? `${seat.floor}층 ` : ""}
-                  {seat.section ? `${seat.section}구역 ` : ""}
-                  {seat.rowLabel ? `${seat.rowLabel}열 ` : ""}
-                  {seat.seatNumber}번
-                  <small>
-                    {isWheelchairSeat(seat)
-                      ? "휠체어석"
-                      : seat.seatGrade}
-                  </small>
+                  {formatSeatLabel(seat)}
+                  <small>{seat.seatGrade}</small>
                 </span>
 
                 <strong>{formatMoney(seat.price)}</strong>
