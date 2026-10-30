@@ -202,6 +202,8 @@
 
     const shown = limitView(view);
     const scale = fit * shown.zoom;
+    // 지도가 줄어든 만큼 글자를 키운다 (최대 2.2배). 배율이 1 이상이면 보정하지 않는다.
+    const labelScale = Math.min(2.2, Math.max(1, 1 / scale));
 
     return (
         <div className="to-seat__zoom-wrap">
@@ -282,14 +284,15 @@
             onPointerLeave={handlePointerEnd}
             onClickCapture={handleClickCapture}
         >
-            <div
+        <div
             className="to-seat__zoom-content"
             style={{
                 width: `${contentWidth}px`,
                 height: `${contentHeight}px`,
-                transform: `translate(${shown.x}px, ${shown.y}px) scale(${scale})`,
+                transform: `translate(${Math.round(shown.x)}px, ${Math.round(shown.y)}px) scale(${scale})`,
+                "--label-scale": labelScale,
             }}
-            >
+        >
             {children}
             </div>
         </div>
