@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import kr.co.ticketon.admin.dto.AdminBookingCancelRequest;
+import kr.co.ticketon.booking.cancel.BookingCancellationPolicy;
 import kr.co.ticketon.admin.repository.AdminBookingRepository;
 import kr.co.ticketon.admin.repository.AdminBookingSeatRepository;
 import kr.co.ticketon.admin.repository.AdminPaymentRepository;
@@ -47,6 +48,7 @@ public class AdminBookingCancelService {
     private final ScheduleSeatRepository scheduleSeatRepository;   // 박지민 님 Repository (잠금 조회만 사용)
     private final TicketRepository ticketRepository;               // 연승혁 님 Repository (조회만)
     private final PaymentService paymentService;                   // 연승혁 님 환불 로직
+    private final BookingCancellationPolicy cancellationPolicy;
 
     @Transactional
     public void cancel(Long bookingId, AdminBookingCancelRequest request) {
@@ -60,6 +62,9 @@ public class AdminBookingCancelService {
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new BusinessException(ErrorCode.BOOKING_NOT_CANCELLABLE);
         }
+
+        // 환불 PG 호출이나 좌석 변경 전에 공연 당일 취소인지 먼저 검사한다.
+        cancellationPolicy.requireNotPerformanceDate(booking.getScheduleId());
 
         // 3) 가장 최근 결제가 결제 완료(PAID)여야 환불할 수 있다
         Payment payment = paymentRepository.findFirstByBookingIdOrderByIdDesc(bookingId)
@@ -84,7 +89,7 @@ public class AdminBookingCancelService {
         //    refund() 안의 티켓 취소에서도 막히지만, 그때는 PG 환불이 이미 나간 뒤라서 여기서 먼저 확인한다
         List<Long> bookingSeatIds = bookingSeatRepository.findBookingSeatIdsByBookingId(bookingId);
         boolean hasUsedTicket = !bookingSeatIds.isEmpty()
-                && ticketRepository.findByBookingSeatIdIn(bookingSeatIds).stream()
+                && ticketRepository.findByBookingSeatIdInForUpdate(bookingSeatIds).stream()
                 .anyMatch(ticket -> ticket.getStatus() == TicketStatus.USED);
         if (hasUsedTicket) {
             throw new BusinessException(ErrorCode.TICKET_ALREADY_USED);

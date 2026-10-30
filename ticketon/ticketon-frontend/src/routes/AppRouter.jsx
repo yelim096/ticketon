@@ -56,6 +56,9 @@ import NoticeDetail from '../pages/support/NoticeDetail';
 import InquiryPage from '../pages/support/InquiryPage';
 import FaqPage from '../pages/support/FaqPage'
 
+import TicketCheck from '../pages/admin/TicketCheck';  
+
+
 export default function AppRouter() {
   // 쿠키로 로그인 상태를 복원한 뒤에 화면을 그린다. (새로고침해도 로그인 유지)
   const [ready, setReady] = useState(false);
@@ -137,6 +140,7 @@ export default function AppRouter() {
           <Route path="performances" element={<PerformanceManage />} />
           <Route path="performances/:performanceId/schedules" element={<ScheduleManage />} />
           <Route path="bookings" element={<BookingManage />} />
+          <Route path="tickets/check" element={<TicketCheck />} />
           <Route path="notices" element={<NoticeManage />} />
           <Route path="faqs" element={<FaqManage />} />
           <Route path="inquiries" element={<InquiryManage />} />

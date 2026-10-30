@@ -43,7 +43,7 @@ export default function TicketDetail() {
         <dl className="to-ticket__event-info">
           <div><dt>공연 일시</dt><dd>{formatStartAt(ticket.startAt)}</dd></div>
           <div><dt>공연장</dt><dd>{ticket.venueName || '공연장 정보 준비 중'}</dd></div>
-          <div><dt>좌석</dt><dd>{ticket.seatGrade ? `${ticket.seatGrade}석 · ` : ''}{ticket.seatLabel || '좌석 정보 준비 중'}</dd></div>
+          <div><dt>좌석</dt><dd>{ticket.seatGrade ? `${ticket.seatGrade} · ` : ''}{ticket.seatLabel || '좌석 정보 준비 중'}</dd></div>
         </dl>
 
         <div className={`to-ticket__qr ${usable ? '' : 'is-disabled'}`}>

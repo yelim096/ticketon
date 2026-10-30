@@ -6,16 +6,24 @@
 
 .admin-page {
   /* ----- 디자인 토큰 ----- */
-  --admin-primary: #f0142f;        /* 빨간 강조 (버튼·선택 상태) */
+  --admin-primary: #f0142f;
+  /* 빨간 강조 (버튼·선택 상태) */
   --admin-primary-hover: #d10f27;
-  --admin-dark: #1f1f1f;           /* 진한 글자·테두리 */
-  --admin-bg: #f4f4f4;             /* 페이지 배경 */
-  --admin-surface: #ffffff;        /* 카드 배경 */
-  --admin-border: #e3e3e3;         /* 카드·표 테두리 */
-  --admin-line: #eeeeee;           /* 표 행 구분선 */
-  --admin-head: #f3f3f3;           /* 표 머리줄 배경 */
+  --admin-dark: #1f1f1f;
+  /* 진한 글자·테두리 */
+  --admin-bg: #f4f4f4;
+  /* 페이지 배경 */
+  --admin-surface: #ffffff;
+  /* 카드 배경 */
+  --admin-border: #e3e3e3;
+  /* 카드·표 테두리 */
+  --admin-line: #eeeeee;
+  /* 표 행 구분선 */
+  --admin-head: #f3f3f3;
+  /* 표 머리줄 배경 */
   --admin-text: #222222;
-  --admin-sub: #8a8a8a;            /* 보조 글자 (라벨·설명) */
+  --admin-sub: #8a8a8a;
+  /* 보조 글자 (라벨·설명) */
   --admin-radius: 10px;
   --admin-radius-sm: 6px;
 
@@ -121,14 +129,14 @@
   align-items: start;
 }
 
-.admin-split > .admin-card {
+.admin-split>.admin-card {
   margin-bottom: 0;
 }
 
 /* 그리드 안의 카드가 넓은 표 때문에 화면 밖으로 밀려나지 않게 (표는 카드 안에서 가로 스크롤) */
-.admin-split > *,
-.dashboard-charts > *,
-.dashboard-tables > * {
+.admin-split>*,
+.dashboard-charts>*,
+.dashboard-tables>* {
   min-width: 0;
 }
 
@@ -201,7 +209,7 @@
   font-size: 14px;
 }
 
-.admin-member-filter > span {
+.admin-member-filter>span {
   flex: 1 1 auto;
 }
 
@@ -214,7 +222,7 @@
   margin: 0 0 10px;
 }
 
-.member-summary-grid > div {
+.member-summary-grid>div {
   padding: 10px 12px;
   border-radius: var(--admin-radius-sm);
   background: #f6f6f6;
@@ -250,7 +258,8 @@
   color: var(--admin-text);
   font: inherit;
   font-size: 14px;
-  font-weight: 400; /* 굵은 label 안에 있어도 입력 글자는 보통 굵기 */
+  font-weight: 400;
+  /* 굵은 label 안에 있어도 입력 글자는 보통 굵기 */
 }
 
 .admin-page select {
@@ -296,7 +305,7 @@
   transition: background 0.15s, border-color 0.15s;
 }
 
-.admin-btn + .admin-btn {
+.admin-btn+.admin-btn {
   margin-left: 6px;
 }
 
@@ -460,6 +469,7 @@
 .admin-table tbody tr.is-selected td:first-child {
   box-shadow: inset 3px 0 0 var(--admin-primary);
 }
+
 /* 누를 수 있는 행 (줄 전체 클릭) */
 .admin-table tbody tr.is-clickable {
   cursor: pointer;
@@ -1004,8 +1014,10 @@
 }
 
 .trend-chart {
-  position: relative; /* 말풍선 위치 기준 */
-  min-height: 180px;  /* 가로 길이를 재기 전에도 자리 확보 (차트 높이 H 와 같게) */
+  position: relative;
+  /* 말풍선 위치 기준 */
+  min-height: 180px;
+  /* 가로 길이를 재기 전에도 자리 확보 (차트 높이 H 와 같게) */
 }
 
 .trend-chart svg {
@@ -1266,18 +1278,98 @@ table.sr-only {
   white-space: nowrap;
 }
 
+/* =========================================================
+   회차 등록 — 좌석 등급별 가격 (SeatPriceFields.jsx)
+   ========================================================= */
+
+.admin-seat-price {
+  margin: 4px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+}
+
+.admin-seat-price legend { padding: 0 4px; font-weight: 700; }
+.admin-seat-price legend small { margin-left: 4px; font-weight: 400; color: var(--admin-sub); }
+
+.admin-seat-price-guide,
+.admin-seat-price-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--admin-sub);
+  word-break: keep-all;
+}
+
+.admin-seat-price-table { width: 100%; border-collapse: collapse; }
+
+.admin-seat-price-table th,
+.admin-seat-price-table td {
+  padding: 4px 6px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.admin-seat-price-count { color: var(--admin-sub); font-size: 12px; }
+
+/* 등급 · 좌석 수 · 입력칸 · 상태 — 입력칸 칸만 남는 폭을 쓰고 나머지는 고정 */
+.admin-seat-price-table th {
+  width: 64px;
+}
+
+.admin-seat-price-table .admin-seat-price-count {
+  width: 64px;
+}
+
+.admin-seat-price-table .admin-seat-price-state {
+  width: 76px;
+  text-align: right;
+}
+
+/* 입력칸 + '원' 한 줄 */
+.admin-seat-price-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-seat-price-input span {
+  flex-shrink: 0;
+  color: var(--admin-sub);
+}
+
+/*
+ * 공통 규칙 .admin-page input:not([type='checkbox']):not([type='radio']) { width: 100% } 보다
+ * 선택자 우선순위가 높아야 해서 같은 :not(...) 을 붙였다
+ */
+.admin-page .admin-seat-price-input input:not([type='checkbox']):not([type='radio']) {
+  width: 160px;
+  min-height: 36px;
+  padding: 6px 10px;
+  text-align: right;
+}
+
 /* 예매 상세: 관리자 취소·환불 (금액 요약 아래, 구분선으로 분리) */
 .booking-cancel-open {
   width: 100%;
   margin-top: 18px;
 }
 
-.booking-cancel-form {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--admin-line);
+/* 예매 취소 · 환불 모달 */
+.booking-cancel-summary {
+  grid-template-columns: 80px 1fr;
+  padding: 12px 14px;
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-bg);
 }
 
+/* 입력칸 아래 설명 (글자 수, 환불 예정 금액) — 라벨과 붙지 않게 한 줄 띄움 */
+.booking-cancel-modal .admin-form-help {
+  margin: -6px 0 4px;
+}
+
+.booking-cancel-refund {
+  color: var(--admin-primary);
+}
 /* 금액 요약 */
 .booking-amount {
   display: grid;
@@ -1348,7 +1440,7 @@ table.sr-only {
 }
 
 /* 장르별 / 결제수단별 사이 구분선 */
-.admin-sales-share + .admin-sales-share {
+.admin-sales-share+.admin-sales-share {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid var(--admin-line);
@@ -1427,7 +1519,7 @@ table.sr-only {
   border-bottom: 1px solid var(--admin-line);
 }
 
-.admin-point-history li > div {
+.admin-point-history li>div {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1466,6 +1558,253 @@ table.sr-only {
 
 .admin-point-more .admin-btn-text {
   flex: 0 0 auto;
+}
+
+/* =========================================================
+   입장 확인 (검표) — TicketCheck.jsx
+   ========================================================= */
+
+/* 오늘 입장 현황 */
+.admin-ticket-today-list {
+  margin: 0;
+  padding: 0 20px 16px;
+  list-style: none;
+}
+
+.admin-ticket-today-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--admin-line);
+}
+
+.admin-ticket-today-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.admin-ticket-today-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-ticket-today-info span {
+  font-size: 12px;
+  color: var(--admin-sub);
+}
+
+.admin-ticket-today-count {
+  align-self: center;
+  color: var(--admin-sub);
+}
+
+.admin-ticket-today-count b {
+  font-size: 18px;
+  color: var(--admin-text);
+}
+
+.admin-ticket-today-track {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--admin-line);
+  overflow: hidden;
+}
+
+.admin-ticket-today-track span {
+  display: block;
+  height: 100%;
+  background: var(--admin-primary);
+  transition: width 0.3s;
+}
+
+/* 스캔 + 최근 처리 */
+.admin-ticket-check-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+}
+
+.admin-ticket-check-grid>.admin-card {
+  margin-bottom: 0;
+}
+
+.admin-ticket-check-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-page .admin-ticket-check-form input {
+  height: 40px;
+  font-size: 15px;
+}
+
+.admin-ticket-check-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.admin-ticket-check-camera {
+  margin-top: 14px;
+  border-radius: var(--admin-radius-sm);
+  overflow: hidden;
+  background: #000;
+}
+
+.admin-ticket-check-camera video {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+}
+
+.admin-ticket-check-error {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--admin-radius-sm);
+  background: #fff5f6;
+  color: var(--admin-primary);
+  font-weight: 700;
+}
+
+/* 결과 카드: 상태별로 위쪽 띠 색만 바꾼다 */
+.admin-ticket-check-result {
+  margin-top: 16px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  overflow: hidden;
+}
+
+.admin-ticket-check-banner {
+  padding: 14px 18px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.admin-ticket-check-result--ok .admin-ticket-check-banner {
+  background: var(--admin-dark);
+}
+
+.admin-ticket-check-result--entered .admin-ticket-check-banner {
+  background: #1a8f4c;
+}
+
+/* 입장 완료는 초록 */
+.admin-ticket-check-result--blocked .admin-ticket-check-banner {
+  background: var(--admin-primary);
+}
+
+.admin-ticket-check-dl {
+  grid-template-columns: 80px 1fr;
+  margin: 0;
+  padding: 16px 18px;
+}
+
+.admin-ticket-check-dl strong {
+  font-size: 15px;
+}
+
+.admin-ticket-check-wheelchair {
+  margin-left: 6px;
+}
+
+.admin-ticket-check-enter {
+  display: flex;
+  width: calc(100% - 36px);
+  margin: 0 18px 18px;
+}
+
+/* 최근 처리 내역 */
+.admin-ticket-history {
+  margin: 0;
+  padding: 0 20px 12px;
+  list-style: none;
+}
+
+.admin-ticket-history li {
+  display: flex;
+  gap: 10px;
+  padding: 10px 0 10px 10px;
+  border-top: 1px solid var(--admin-line);
+  border-left: 3px solid transparent;
+  font-size: 13px;
+}
+
+.admin-ticket-history li.is-ok {
+  border-left-color: #1a8f4c;
+}
+
+.admin-ticket-history li.is-fail {
+  border-left-color: var(--admin-primary);
+}
+
+.admin-ticket-history p {
+  margin: 2px 0 0;
+  color: var(--admin-sub);
+}
+
+.admin-ticket-history-time {
+  flex-shrink: 0;
+  color: var(--admin-sub);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================
+   예매가 있는 회차 취소 (ScheduleCancelModal.jsx)
+   ========================================================= */
+
+.admin-cancel-summary {
+  grid-template-columns: 80px 1fr;
+  padding: 12px 14px;
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-bg);
+}
+
+.admin-cancel-result {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+}
+
+.admin-cancel-result p {
+  margin: 0;
+}
+
+.admin-cancel-failures {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.admin-cancel-failures li {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--admin-line);
+}
+
+.admin-cancel-failures li span:first-child {
+  flex-shrink: 0;
+  color: var(--admin-sub);
+}
+
+@media (max-width: 1200px) {
+  .admin-ticket-check-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ===================== 좁은 화면 ===================== */

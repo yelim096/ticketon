@@ -78,6 +78,10 @@ public enum ErrorCode {
     SCHEDULE_TIME_OVERLAP(HttpStatus.CONFLICT),          // 같은 공연장에 시간이 겹치는 회차
     SCHEDULE_ALREADY_CANCELLED(HttpStatus.CONFLICT),     // 이미 취소된 회차
     SCHEDULE_HAS_RESERVATIONS(HttpStatus.CONFLICT),     // 예매·선점이 있어 수정·취소 불가
+    SEAT_PRICE_REQUIRED(HttpStatus.BAD_REQUEST),         // 회차 좌석: 가격이 정해지지 않은 등급 ({0} = 등급 목록)
+    SEAT_PRICE_INVALID(HttpStatus.BAD_REQUEST),          // 회차 좌석: 가격 범위 오류 ({0} = 등급, {1} = 최대 가격)
+    SEAT_PLACE_UNKNOWN(HttpStatus.BAD_REQUEST),          // 회차 좌석: 공연시설 안 어느 홀(세부 공연장)인지 알 수 없음
+    SCHEDULE_PLACE_OVERLAP(HttpStatus.CONFLICT),         // 같은 홀(세부 공연장)에 시간이 겹치는 다른 공연 회차 ({0} = 홀 이름)
 
     // 고객센터
     NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND),
@@ -97,10 +101,12 @@ public enum ErrorCode {
     TICKET_NOT_FOUND(HttpStatus.NOT_FOUND),
     TICKET_NOT_USABLE(HttpStatus.CONFLICT),
     TICKET_ALREADY_USED(HttpStatus.CONFLICT),
+    TICKET_CHECKIN_NOT_TODAY(HttpStatus.CONFLICT),   // 검표(관리자): 오늘 회차 티켓이 아님
 
     // 예매 (관리자)
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND),
     BOOKING_NOT_CANCELLABLE(HttpStatus.CONFLICT), // 예매 확정(CONFIRMED)이 아니라 관리자 취소 불가
+    BOOKING_CANCEL_CLOSED(HttpStatus.CONFLICT), // 공연 당일에는 확정 예매 취소·환불 불가
 
     // 포인트 (관리자)
     POINT_INSUFFICIENT(HttpStatus.BAD_REQUEST),

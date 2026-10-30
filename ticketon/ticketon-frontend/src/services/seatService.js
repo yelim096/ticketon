@@ -34,3 +34,7 @@ export const releaseSeats = (scheduleSeatIds) =>
   // 좌석 보안문자 인증 상태 조회
 export const getSeatCaptchaStatus = () =>
   api.get("/seats/captcha/status");
+
+// 공연 회차 정보 (공연명·일정·같은 공연의 다른 회차)
+export const getScheduleInfo = (scheduleId) =>
+  api.get(`/schedules/${scheduleId}/info`);
