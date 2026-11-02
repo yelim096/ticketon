@@ -94,6 +94,16 @@ public enum ErrorCode {
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN),
 
+    // 예매
+    PENDING_BOOKING_EXISTS(HttpStatus.CONFLICT),   // 결제 대기 상태인 기존 예매가 존재함
+    SEAT_NOT_HOLDABLE(HttpStatus.CONFLICT),        // 이미 선점·예매된 좌석이 포함됨
+    SEAT_HOLD_EXPIRED(HttpStatus.CONFLICT),        // 임시 선점 시간이 끝났거나 선점 상태가 아님
+    SEAT_HELD_BY_OTHER(HttpStatus.FORBIDDEN),      // 다른 회원이 선점한 좌석
+    SEAT_CAPTCHA_REQUIRED(HttpStatus.FORBIDDEN),   // 좌석 보안문자 인증 없음·세션 만료 → 보안문자 재인증
+    SEAT_CAPTCHA_EXPIRED(HttpStatus.GONE),         // 보안문자 시간 만료·오답 횟수 초과
+    BOOKING_CANCEL_NOT_ALLOWED(HttpStatus.CONFLICT), // 취소할 수 있는 예매 상태가 아님 (회원)
+    SEAT_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST),   // 한 번에 처리할 수 있는 좌석 수 초과 ({0} = 최대 개수)
+
     // 결제
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT),
     PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND),

@@ -25,3 +25,14 @@ export const formatSeatLabel = (seat) => {
 
   return [place, position].filter(Boolean).join(" ");
 };
+
+const SINGLE_GRADE_NAME = "일반석"; // 전석 단일 등급일 때 쓰는 등급명
+
+// 등급 · 휠체어석. 전석 일반석이면 등급은 생략한다.
+export const formatWheelchairTitle = (grade) =>
+  !grade || String(grade).trim() === SINGLE_GRADE_NAME
+    ? "휠체어석"
+    : `${String(grade).trim()} · 휠체어석`;
+    
+
+export const WHEELCHAIR_TICKET_LABEL = "장애인 우대";

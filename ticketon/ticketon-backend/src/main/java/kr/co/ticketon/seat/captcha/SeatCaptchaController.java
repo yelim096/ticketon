@@ -2,6 +2,8 @@ package kr.co.ticketon.seat.captcha;
 
 import java.util.Map;
 
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
 import kr.co.ticketon.global.security.MemberPrincipal;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -59,12 +61,10 @@ public class SeatCaptchaController {
                 seatCaptchaService.verify(request.captchaId(), request.answer());
 
         if (result == SeatCaptchaService.VerifyResult.WRONG) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "보안문자가 일치하지 않습니다. 다시 입력해 주세요.");
+            throw new BusinessException(ErrorCode.CAPTCHA_INVALID);
         }
         if (result == SeatCaptchaService.VerifyResult.EXPIRED) {
-            throw new ResponseStatusException(HttpStatus.GONE,
-                    "보안문자가 만료되었거나 오답 횟수를 초과했습니다.");
+            throw new BusinessException(ErrorCode.SEAT_CAPTCHA_EXPIRED);
         }
 
         seatCaptchaService.markVerified(principal.getMemberId());

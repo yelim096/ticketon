@@ -1,7 +1,6 @@
 package kr.co.ticketon.booking.controller;
 
-import kr.co.ticketon.booking.dto.BookingDetailResponse;
-import kr.co.ticketon.booking.dto.CancelBookingRequest;
+import kr.co.ticketon.booking.dto.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -9,8 +8,6 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
 import kr.co.ticketon.global.security.MemberPrincipal;
-import kr.co.ticketon.booking.dto.BookingResponse;
-import kr.co.ticketon.booking.dto.CreateBookingRequest;
 import kr.co.ticketon.booking.entity.Booking;
 import kr.co.ticketon.booking.service.BookingService;
 
@@ -85,5 +82,20 @@ public class BookingController {
                 );
 
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/pending/me")
+    public ResponseEntity<BookingResponse> myPending(
+            @RequestParam Long scheduleId,
+            @AuthenticationPrincipal MemberPrincipal principal) {
+
+        if (principal == null || principal.getMemberId() == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        return bookingService
+                .findMyActivePending(principal.getMemberId(), scheduleId)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.noContent().build());
     }
 }
