@@ -75,6 +75,8 @@ public enum ErrorCode {
     VENUE_NOT_FOUND(HttpStatus.NOT_FOUND),              // 없는 공연장
     PERFORMANCE_NOT_EDITABLE(HttpStatus.BAD_REQUEST),   // KOPIS 공연은 관리자 수정 불가 (관리자 등록 TO... 만)
     PERFORMANCE_SCHEDULE_CONFLICT(HttpStatus.CONFLICT), // 등록된 회차와 맞지 않음 (기간 밖 회차 / 회차 있는데 공연장 변경)
+    VENUE_PLACE_REQUIRED(HttpStatus.BAD_REQUEST),       // 세부 공연장(홀)이 있는 공연시설인데 홀을 고르지 않음
+    VENUE_PLACE_INVALID(HttpStatus.BAD_REQUEST),        // 고른 홀이 그 공연시설의 홀이 아님
 
     // 회차 (관리자)
     SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND),
