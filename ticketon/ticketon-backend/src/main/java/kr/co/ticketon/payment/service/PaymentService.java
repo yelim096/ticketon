@@ -22,79 +22,148 @@ public class PaymentService {
     private final TicketService ticketService;
     private final PortOneV1Client portOneClient;
 
-    /** 1단계: 결제 준비. 금액은 클라이언트 값이 아니라 서버(booking)의 값을 사용한다. */
+    /**
+     * 1단계: 결제 준비
+     * 금액은 클라이언트 값이 아니라 서버에서 계산한다.
+     */
     @Transactional
     public PaymentResponse create(Long memberId, PaymentCreateRequest req) {
-        BigDecimal amount = bookingPort.preparePaymentAmount(req.bookingId(), memberId, req.usePoints());
-        // preparePaymentAmount locks the pending booking row. Reuse its active READY payment,
-        // so parallel/repeated create calls cannot create multiple payable orders.
+
+        BigDecimal amount = bookingPort.preparePaymentAmount(
+                req.bookingId(),
+                memberId,
+                req.memberCouponId(),
+                req.usePoints()
+        );
+
+        // 기존 READY 결제가 있으면 재사용
         var existingReady = paymentRepository.findFirstByBookingIdAndStatusOrderByIdDesc(
-                req.bookingId(), PaymentStatus.READY);
+                req.bookingId(),
+                PaymentStatus.READY
+        );
+
         if (existingReady.isPresent()) {
             Payment payment = existingReady.get();
+
             if (payment.getAmount().compareTo(amount) != 0) {
                 throw new BusinessException(ErrorCode.INVALID_PAYMENT_STATUS);
             }
+
             return PaymentResponse.from(payment);
         }
+
         String orderId = "ORDER-" + UUID.randomUUID().toString().replace("-", "");
+
         Payment payment = paymentRepository.save(
-                Payment.ready(req.bookingId(), amount, orderId, null, req.paymentMethod()));
+                Payment.ready(
+                        req.bookingId(),
+                        amount,
+                        orderId,
+                        null,
+                        req.paymentMethod()
+                )
+        );
+
         return PaymentResponse.from(payment);
     }
 
-    /** 결제 화면용 예매 요약 (본인 PENDING 예매만) */
+    /**
+     * 결제 화면용 예매 요약
+     */
     @Transactional(readOnly = true)
     public PaymentSummaryResponse getSummary(Long memberId, Long bookingId) {
         return bookingPort.getPaymentSummary(bookingId, memberId);
     }
 
-    /** 2단계: 결제 승인 → PAID → 예매 확정 → 티켓 발급 (한 트랜잭션) */
+    /**
+     * 2단계: 결제 승인 → PAID → 예매 확정 → 티켓 발급
+     */
     @Transactional
-    public PaymentResponse confirm(Long memberId, Long paymentId, PaymentConfirmRequest req) {
+    public PaymentResponse confirm(
+            Long memberId,
+            Long paymentId,
+            PaymentConfirmRequest req
+    ) {
+
         Payment payment = paymentRepository.findByIdWithLock(paymentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND));
+
         if (!bookingPort.isOwner(payment.getBookingId(), memberId)) {
             throw new BusinessException(ErrorCode.PAYMENT_NOT_FOUND);
         }
 
         if (payment.getStatus() == PaymentStatus.PAID) {
-            if (req.paymentKey().equals(payment.getPaymentKey())) return PaymentResponse.from(payment);
+            if (req.paymentKey().equals(payment.getPaymentKey())) {
+                return PaymentResponse.from(payment);
+            }
+
             throw new BusinessException(ErrorCode.PAYMENT_ALREADY_PAID);
         }
 
         if (payment.getAmount().compareTo(req.amount()) != 0) {
             payment.markFailed("결제 정보 불일치");
+            bookingPort.releaseReservedCoupon(payment.getBookingId());
             return PaymentResponse.from(payment);
         }
 
         boolean pointsOnly = payment.getAmount().signum() == 0;
-        System.out.println("pointsOnly값 : " +pointsOnly);
+
         if (pointsOnly) {
-            if (req.amount().signum() != 0 || !("POINTS-" + paymentId).equals(req.paymentKey())) {
+
+            if (req.amount().signum() != 0
+                    || !("POINTS-" + paymentId).equals(req.paymentKey())) {
+
                 payment.markFailed("포인트 전액 결제 정보가 일치하지 않습니다.");
+                bookingPort.releaseReservedCoupon(payment.getBookingId());
+
                 return PaymentResponse.from(payment);
             }
+
         } else {
-            PortOneV1Client.PaymentSnapshot pgPayment = portOneClient.getPayment(req.paymentKey());
+
+            PortOneV1Client.PaymentSnapshot pgPayment =
+                    portOneClient.getPayment(req.paymentKey());
+
             if (!req.paymentKey().equals(pgPayment.impUid())
                     || !payment.getOrderId().equals(pgPayment.merchantUid())
                     || payment.getAmount().compareTo(pgPayment.amount()) != 0
                     || !"paid".equalsIgnoreCase(pgPayment.status())) {
+
                 payment.markFailed("포트원 결제 정보가 주문과 일치하지 않습니다.");
+                bookingPort.releaseReservedCoupon(payment.getBookingId());
+
                 return PaymentResponse.from(payment);
             }
         }
 
         if (!bookingPort.markPaid(payment.getBookingId())) {
+
             if (!pointsOnly) {
-                portOneClient.cancelPayment(req.paymentKey(), payment.getAmount(), "포인트 잔액 확인 실패");
+                portOneClient.cancelPayment(
+                        req.paymentKey(),
+                        payment.getAmount(),
+                        "포인트 잔액 확인 실패"
+                );
             }
-            payment.markFailed("사용 포인트 잔액이 변경되어 결제를 취소했습니다. 다시 시도해 주세요.");
+
+            payment.markFailed(
+                    "사용 포인트 잔액이 변경되어 결제를 취소했습니다. 다시 시도해 주세요."
+            );
+
+            bookingPort.releaseReservedCoupon(payment.getBookingId());
+
             return PaymentResponse.from(payment);
         }
-        payment.markPaid(req.paymentKey(), payment.getPaymentMethod());
-        ticketService.issueTickets(bookingPort.getBookingSeatIds(payment.getBookingId()));
+
+        payment.markPaid(
+                req.paymentKey(),
+                payment.getPaymentMethod()
+        );
+
+        ticketService.issueTickets(
+                bookingPort.getBookingSeatIds(payment.getBookingId())
+        );
+
         return PaymentResponse.from(payment);
     }
 
@@ -104,26 +173,48 @@ public class PaymentService {
     }
 
     /**
-     * 환불 (booking 취소 서비스에서 호출 — 사용자·관리자 취소 공통).
-     * 환불액 = 결제금액 - 취소수수료. 취소수수료는 booking.cancel_fee 값을 받아 온다.
+     * 환불
      */
     @Transactional
-    public void refund(Long bookingId, BigDecimal cancelFee, String reason) {
+    public void refund(
+            Long bookingId,
+            BigDecimal cancelFee,
+            String reason
+    ) {
+
         Payment payment = latest(bookingId);
-        BigDecimal refundAmount = payment.getAmount().subtract(cancelFee).max(BigDecimal.ZERO);
+
+        BigDecimal refundAmount = payment.getAmount()
+                .subtract(cancelFee)
+                .max(BigDecimal.ZERO);
+
         if (payment.getAmount().signum() > 0) {
-            portOneClient.cancelPayment(payment.getPaymentKey(), refundAmount, payment.getAmount(), reason);
+            portOneClient.cancelPayment(
+                    payment.getPaymentKey(),
+                    refundAmount,
+                    payment.getAmount(),
+                    reason
+            );
         }
+
         payment.markRefunded(refundAmount);
+
         bookingPort.restoreUsedPoints(bookingId);
-        ticketService.cancelTickets(bookingPort.getBookingSeatIds(bookingId));
+
+        ticketService.cancelTickets(
+                bookingPort.getBookingSeatIds(bookingId)
+        );
     }
 
-    /** 결제 전 취소 (결제 마감 시각 초과 자동 취소 등). 결제 기록이 없으면 아무 것도 안 함 */
+    /**
+     * 결제 전 취소
+     */
     @Transactional
     public void cancelBeforePay(Long bookingId) {
         paymentRepository.findFirstByBookingIdOrderByIdDesc(bookingId)
                 .ifPresent(Payment::markCancelled);
+
+        bookingPort.releaseReservedCoupon(bookingId);
     }
 
     private Payment find(Long id) {
@@ -131,13 +222,17 @@ public class PaymentService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND));
     }
 
-
-    /** 본인 예매의 결제만 조회·승인할 수 있다. 다른 회원의 결제는 없는 것으로 처리(404). */
+    /**
+     * 본인 예매의 결제만 조회·승인할 수 있다.
+     */
     private Payment findOwned(Long paymentId, Long memberId) {
+
         Payment payment = find(paymentId);
+
         if (!bookingPort.isOwner(payment.getBookingId(), memberId)) {
             throw new BusinessException(ErrorCode.PAYMENT_NOT_FOUND);
         }
+
         return payment;
     }
 

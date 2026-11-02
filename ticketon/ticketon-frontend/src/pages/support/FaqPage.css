@@ -1,10 +1,14 @@
+
 /* FAQ 페이지 전체 */
 .faq-page {
   width: 100%;
   max-width: 1000px;
   margin: 0 auto;
-  padding: 0px 24px 100px;
-  color: #222;
+  padding: 0 24px 100px;
+  color: #292929;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.7;
   box-sizing: border-box;
 }
 
@@ -13,9 +17,9 @@
   margin: 0 0 36px;
   padding-bottom: 22px;
   border-bottom: 2px solid #222;
-  font-size: 30px;
+  font-size: 26px;
   font-weight: 700;
-  letter-spacing: -1px;
+  letter-spacing: -0.6px;
 }
 
 /* 카테고리 탭 */
@@ -33,8 +37,9 @@
   border-radius: 24px;
   background-color: #fff;
   color: #555;
+  font-family: inherit;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   transition:
     color 0.2s ease,
@@ -66,7 +71,9 @@
   outline: none;
   background-color: #fafafa;
   color: #222;
-  font-size: 15px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
   box-sizing: border-box;
   transition:
     border-color 0.2s ease,
@@ -113,9 +120,10 @@
   border: none;
   background: transparent;
   color: #292b36;
-  font-size: 16px;
+  font-family: inherit;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.6;
+  line-height: 1.7;
   text-align: left;
   cursor: pointer;
   box-sizing: border-box;
@@ -136,7 +144,7 @@
 .faq-category {
   flex-shrink: 0;
   color: #ff1744;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -145,8 +153,9 @@
   margin: 0;
   padding: 0 24px 26px 20px;
   color: #666;
-  font-size: 15px;
-  line-height: 1.9;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.8;
   overflow-wrap: anywhere;
 }
 
@@ -157,7 +166,8 @@
   border-top: 1px solid #292b36;
   border-bottom: 1px solid #e8e8ec;
   color: #888;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 400;
   text-align: center;
 }
 
@@ -165,7 +175,8 @@
 .faq-page > p:not(.faq-empty) {
   padding: 48px 20px;
   color: #777;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 400;
   line-height: 1.7;
   text-align: center;
 }
@@ -179,7 +190,7 @@
   .faq-page h1 {
     margin-bottom: 28px;
     padding-bottom: 18px;
-    font-size: 25px;
+    font-size: 22px;
   }
 
   .faq-tabs {
@@ -207,7 +218,7 @@
   }
 
   .faq-category {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .faq-answer {
