@@ -1,7 +1,6 @@
 package kr.co.ticketon.auth.service;
 
 import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 import kr.co.ticketon.member.service.MemberPointService;
@@ -67,9 +66,7 @@ public class AuthService {
             throw new BusinessException(ErrorCode.CONTACT_REQUIRED);
         }
         if (email != null) {
-            if (memberRepository.existsByEmail(email)) {
-                throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
-            }
+            memberRepository.checkEmailAvailable(email); // 탈퇴 후 1년 보관 중인 이메일이면 따로 안내
             verificationService.consumeVerified(VerificationType.EMAIL, email);
         }
         if (phone != null) {
@@ -154,90 +151,11 @@ public class AuthService {
         if (member.isSuspended()) {
             throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
         }
-        if (member.isDormant()) {
-            // 비밀번호는 맞았으므로 실패 횟수는 지우고, 휴면 해제에 쓸 연락처를 가려서 알려 준다 (토큰은 발급하지 않음)
-            loginAttemptService.reset(loginId);
-            throw BusinessException.withData(ErrorCode.ACCOUNT_DORMANT, dormantInfo(member));
-        }
 
         loginAttemptService.reset(loginId);
         member.recordLogin(LocalDateTime.now());
         tokenService.login(member, response);
         return MemberDto.from(member);
-    }
-
-    /**
-     * 휴면 해제: 아이디·비밀번호 + 가입할 때 등록한 이메일 또는 휴대폰 인증(목적 dormant-release) → ACTIVE 로 되돌리고 로그인.
-     *
-     * @param request id, password + email 또는 phone
-     */
-    @Transactional(noRollbackFor = BusinessException.class) // 비밀번호 실패 횟수는 남긴다
-    public MemberDto releaseDormant(MemberDto request, HttpServletResponse response) {
-        String loginId = NormalizeUtil.loginId(request.getId());
-        String email = NormalizeUtil.email(request.getEmail());
-        String phone = NormalizeUtil.phone(request.getPhone());
-        if (email == null && phone == null) {
-            throw new BusinessException(ErrorCode.CONTACT_REQUIRED);
-        }
-
-        VerificationType type = email != null ? VerificationType.EMAIL : VerificationType.SMS;
-        String target = email != null ? email : phone;
-
-        Member member = memberRepository.findByLoginId(loginId)
-                .filter(found -> !found.isWithdrawn())
-                .orElseThrow(() -> new BusinessException(ErrorCode.LOGIN_FAILED));
-        String registered = email != null ? member.getEmail() : member.getPhone();
-        if (registered == null || !registered.equals(target)) {
-            throw new BusinessException(ErrorCode.RESET_INFO_MISMATCH);
-        }
-        // 인증번호 확인을 비밀번호보다 먼저 본다 → 등록된 연락처로 받은 번호 없이는 비밀번호를 맞혀 볼 수 없다
-        verificationService.requireVerified(type, target);
-        if (!passwordEncoder.matches(request.getPassword(), member.getPassword())) {
-            loginAttemptService.recordFailure(loginId);
-            throw new BusinessException(ErrorCode.LOGIN_FAILED);
-        }
-        if (!member.isDormant()) {
-            throw new BusinessException(ErrorCode.NOT_DORMANT);
-        }
-        verificationService.consumeVerified(type, target);
-
-        member.releaseDormant();
-        loginAttemptService.reset(loginId);
-        member.recordLogin(LocalDateTime.now());
-        tokenService.login(member, response);
-        return MemberDto.from(member);
-    }
-
-    /** 휴면 안내용: 어떤 연락처로 인증할 수 있는지만 가려서 보여 준다 */
-    private static Map<String, Object> dormantInfo(Member member) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("dormant", true);
-        data.put("maskedEmail", maskEmail(member.getEmail()));
-        data.put("maskedPhone", maskPhone(member.getPhone()));
-        data.put("dormantAt", member.getDormantAt());
-        return data;
-    }
-
-    /** hong123@test.com → ho*****@test.com */
-    static String maskEmail(String email) {
-        if (email == null) {
-            return null;
-        }
-        int at = email.indexOf('@');
-        if (at <= 0) {
-            return "***";
-        }
-        String local = email.substring(0, at);
-        String visible = local.substring(0, Math.min(2, local.length()));
-        return visible + "*".repeat(Math.max(3, local.length() - visible.length())) + email.substring(at);
-    }
-
-    /** 01012345678 → 010-****-5678 */
-    static String maskPhone(String phone) {
-        if (phone == null || phone.length() < 8) {
-            return phone == null ? null : "***";
-        }
-        return phone.substring(0, 3) + "-****-" + phone.substring(phone.length() - 4);
     }
 
     /**
@@ -257,7 +175,7 @@ public class AuthService {
         }
 
         Member member = memberRepository.findByLoginId(loginId)
-                .filter(found -> found.isActive() || found.isDormant())
+                .filter(Member::isActive)
                 .filter(found -> email != null ? email.equals(found.getEmail()) : phone.equals(found.getPhone()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESET_INFO_MISMATCH));
 
@@ -272,9 +190,6 @@ public class AuthService {
         verificationService.consumeVerified(type, target);
 
         member.changePassword(passwordEncoder.encode(request.getPassword()));
-        if (member.isDormant()) {
-            member.releaseDormant(); // 등록된 연락처로 본인 인증을 마쳤으므로 휴면도 해제
-        }
         tokenService.revokeAll(member.getId());
         loginAttemptService.reset(loginId);
     }

@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -35,6 +37,13 @@ import lombok.extern.slf4j.Slf4j;
  * 쿠키 (HttpOnly: 자바스크립트로 읽을 수 없음)
  *   access_token : Path=/api       API 요청에만 실림
  *   refresh_token: Path=/api/auth  재발급·로그아웃 요청에만 실림
+ *
+ * 새로고침 연타 대비 (화면을 새로 열 때마다 프런트가 POST /auth/refresh 를 부른다)
+ *   1) access 토큰이 아직 넉넉히 남았으면(ROTATE_BEFORE 보다 많이) refresh 토큰을 교체하지 않고 그대로 둔다
+ *      → 새로고침할 때마다 토큰이 바뀌지 않는다
+ *   2) 교체 응답을 브라우저가 받기 전에 새로고침하면 서버만 새 토큰으로 바뀌고 브라우저에는 이전 토큰이 남는다.
+ *      바로 직전 토큰은 REUSE_GRACE 동안 한 번 더 받아 주고 새 토큰을 다시 내려 준다 → 로그아웃되지 않는다
+ *      (직전 토큰은 서버 메모리에만 잠깐 보관. 서버를 재시작하면 사라질 뿐 보안상 문제는 없다)
  */
 @Slf4j
 @Service
@@ -46,8 +55,19 @@ public class TokenService {
     private static final String ACCESS_TOKEN_PATH = "/api";
     private static final String REFRESH_TOKEN_PATH = "/api/auth";
 
+    /** access 토큰 남은 시간이 이보다 적을 때만 refresh 토큰을 교체한다 */
+    private static final Duration ROTATE_BEFORE = Duration.ofMinutes(5);
+    /** 교체 직후 이전 refresh 토큰을 받아 주는 시간 (응답을 못 받고 새로고침한 경우) */
+    private static final Duration REUSE_GRACE = Duration.ofSeconds(30);
+
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenRepository refreshTokenRepository;
+
+    /** 로그인 기록 번호(sid) → 바로 직전 refresh 토큰 해시와 받아 줄 마감 시각 */
+    private final Map<Long, RotatedToken> recentlyRotated = new ConcurrentHashMap<>();
+
+    private record RotatedToken(String previousHash, Instant until) {
+    }
 
     /** HTTPS 에서만 쿠키 전송 (로컬 http 개발 시 false) */
     @Value("${app.cookie.secure}")
@@ -59,9 +79,15 @@ public class TokenService {
 
     /**
      * 로그인 성공 시: 로그인 기록을 새로 만들고 access·refresh 토큰을 발급해 쿠키로 내려준다.
+     * 동시 로그인 불가: 이 회원의 다른 로그인 기록을 먼저 모두 지운다.
+     * → 다른 기기의 access 토큰은 다음 요청에서 바로 거절되고(authenticate 가 기록 존재를 확인), refresh 도 실패해 로그아웃된다.
      */
     @Transactional
     public void login(Member member, HttpServletResponse response) {
+        int others = refreshTokenRepository.deleteAllByMemberId(member.getId());
+        if (others > 0) {
+            log.info("동시 로그인 차단: 회원 {} 의 다른 기기 로그인 {}건 종료", member.getId(), others);
+        }
         LocalDateTime refreshExpiresAt = LocalDateTime.now().plus(jwtTokenProvider.getRefreshTokenValidity());
         // 저장해야 refresh_token_id(sid)가 생긴다
         RefreshToken record = refreshTokenRepository.save(new RefreshToken(member, refreshExpiresAt));
@@ -97,12 +123,17 @@ public class TokenService {
      * 프런트 주의: 여러 요청이 동시에 401 을 받아도 refresh 는 한 번만 호출하고 나머지는 기다리게 한다.
      */
     @Transactional(noRollbackFor = BusinessException.class)
-    public void refresh(String refreshToken, HttpServletResponse response) {
+    public void refresh(String refreshToken, String accessToken, HttpServletResponse response) {
         try {
             RefreshToken record = lockValidRecord(refreshToken);
             if (!record.getMember().isActive()) {
                 refreshTokenRepository.delete(record);
                 throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
+            }
+            // 브라우저가 최신 refresh 토큰을 갖고 있고 access 토큰도 넉넉하면 교체하지 않는다 (쿠키 그대로)
+            // 직전 토큰(REUSE_GRACE)으로 들어온 경우는 브라우저에 최신 토큰이 없으므로 반드시 다시 내려 준다
+            if (record.matches(HashUtil.sha256Hex(refreshToken)) && accessStillFresh(accessToken, record)) {
+                return;
             }
             issue(record, response);
         } catch (BusinessException e) {
@@ -164,7 +195,15 @@ public class TokenService {
         String accessToken = jwtTokenProvider.issue(memberId, record.getId(), JwtTokenProvider.TYPE_ACCESS, accessExpiresAt);
         String refreshToken = jwtTokenProvider.issue(memberId, record.getId(), JwtTokenProvider.TYPE_REFRESH, refreshExpiresAt);
 
-        // 토큰 원문 대신 해시를 저장 → 이전 refresh 토큰은 이 시점부터 사용 불가
+        // 바로 직전 토큰은 REUSE_GRACE 동안만 한 번 더 받아 준다 (응답을 못 받고 새로고침한 경우 대비)
+        Instant now = Instant.now();
+        recentlyRotated.values().removeIf(rotated -> rotated.until().isBefore(now));
+        String previousHash = record.getTokenValue();
+        if (previousHash != null && !previousHash.startsWith("pending:")) {
+            recentlyRotated.put(record.getId(), new RotatedToken(previousHash, now.plus(REUSE_GRACE)));
+        }
+
+        // 토큰 원문 대신 해시를 저장 → 이전 refresh 토큰은 (위 짧은 유예 뒤) 사용 불가
         record.changeTokenValue(HashUtil.sha256Hex(refreshToken));
 
         CookieUtil.addHttpOnlyCookie(response, ACCESS_TOKEN_COOKIE, accessToken, ACCESS_TOKEN_PATH,
@@ -191,12 +230,36 @@ public class TokenService {
         RefreshToken record = refreshTokenRepository.lock(claims.sid())
                 .orElseThrow(() -> new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID));
 
+        String tokenHash = HashUtil.sha256Hex(refreshToken);
         if (!record.getMember().getId().equals(claims.memberId())
                 || record.isExpired(LocalDateTime.now())
-                || !record.matches(HashUtil.sha256Hex(refreshToken))) {
+                || !(record.matches(tokenHash) || isJustRotated(record.getId(), tokenHash))) {
             throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
         }
         return record;
+    }
+
+    /** 방금(REUSE_GRACE 이내) 교체되어 브라우저가 아직 새 토큰을 못 받았을 수 있는 직전 토큰인지 */
+    private boolean isJustRotated(Long sid, String tokenHash) {
+        RotatedToken rotated = recentlyRotated.get(sid);
+        return rotated != null
+                && rotated.until().isAfter(Instant.now())
+                && HashUtil.constantTimeEquals(rotated.previousHash(), tokenHash);
+    }
+
+    /** 같은 로그인 기록의 access 토큰이 ROTATE_BEFORE 보다 오래 남아 있는지 (만료·위조·다른 기록이면 false) */
+    private boolean accessStillFresh(String accessToken, RefreshToken record) {
+        if (accessToken == null || accessToken.isBlank()) {
+            return false;
+        }
+        try {
+            TokenClaims claims = jwtTokenProvider.parse(accessToken, JwtTokenProvider.TYPE_ACCESS);
+            return record.getId().equals(claims.sid())
+                    && record.getMember().getId().equals(claims.memberId())
+                    && claims.expiresAt().isAfter(Instant.now().plus(ROTATE_BEFORE));
+        } catch (BusinessException e) {
+            return false;
+        }
     }
 
     private Duration untilNow(Instant expiresAt) {

@@ -1003,7 +1003,7 @@ section.panel .message::before {
     padding-top: 0;
 }
 
-.auth .terms .terms-item:last-child {
+.auth .terms .terms-item:last-of-type {
     padding-bottom: 14px;
 }
 
@@ -1065,27 +1065,56 @@ section.panel .message::before {
     outline-offset: 2px;
 }
 
-/* ===== 휴면 계정 안내 (로그인) ===== */
-.auth .dormant-box {
-    margin: 0 0 6px;
-    padding: 16px;
-    border: 1px solid var(--to-field-line);
-    border-radius: 12px;
-    background: #fbfaf8;
+/* ===== 탈퇴 후 개인정보 보관 안내 (회원가입 약관 아래 · 회원 탈퇴, WithdrawalNotice.jsx) ===== */
+.auth .withdrawal-notice,
+.member .withdrawal-notice {
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: #f6f4f1;
     color: #555555;
-    font-size: 14px;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.6;
+    letter-spacing: 0;
+    word-break: keep-all;
 }
 
-.auth .dormant-box p {
-    margin: 0;
-}
-
-.auth .dormant-box p + p {
-    margin-top: 6px;
-}
-
-.auth .dormant-box strong {
+.auth .withdrawal-notice__title,
+.member .withdrawal-notice__title {
+    margin: 0 0 6px;
     color: var(--to-text);
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.auth .withdrawal-notice ul,
+.member .withdrawal-notice ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.auth .withdrawal-notice li + li,
+.member .withdrawal-notice li + li {
+    margin-top: 3px;
+}
+
+.auth .withdrawal-notice strong,
+.member .withdrawal-notice strong {
+    color: var(--to-text);
+    font-weight: 700;
+}
+
+.auth .withdrawal-notice a,
+.member .withdrawal-notice a {
+    color: var(--to-text);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+/* 약관 상자 안: 항목 아래 여백 */
+.auth .terms .withdrawal-notice {
+    margin: 0 16px 14px;
 }
 
 /* ===== 보안문자 (로그인 5회 실패) ===== */

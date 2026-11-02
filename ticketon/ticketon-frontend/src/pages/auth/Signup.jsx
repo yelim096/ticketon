@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, errorText, sendCode, confirmCode, notice, contactFormatError, ID_PATTERN, PASSWORD_PATTERN } from "../../api/api";
 import AddressField from "../member/AddressField";
+import WithdrawalNotice from "../member/WithdrawalNotice";
+import useFieldErrors from "../../hooks/useFieldErrors";
 import "./Auth.css";
 
 /*
@@ -35,8 +37,8 @@ function fieldErrors(form) {
     };
 }
 
-/* 칸 바로 아래 한 줄 안내 (형식 오류는 빨강, 통과는 초록) */
-function FieldHint({ error, ok }) {
+/* 칸 바로 아래 한 줄 안내 (형식 오류는 빨강, 통과는 초록) — 로그인·비밀번호 찾기에서도 함께 사용 */
+export function FieldHint({ error, ok }) {
     if (!error && !ok) {
         return null;
     }
@@ -69,6 +71,8 @@ export default function Signup() {
     const errors = fieldErrors(form);
     const show = (name, minLength) => Boolean(form[name]) && (touched[name] || form[name].length >= minLength);
     const [busy, setBusy] = useState(false);
+    // 서버 검증 오류(INVALID_INPUT)의 칸별 메시지 — 화면 형식 안내와 같은 자리(칸 바로 아래)에 보여 준다
+    const server = useFieldErrors();
     const [addr, setAddr] = useState({ zipCode: "", address: "", addressDetail: "" }); // 선택
     const [agree, setAgree] = useState({ terms: false, privacy: false, age: false, marketing: false });
     const navigate = useNavigate();
@@ -76,6 +80,7 @@ export default function Signup() {
     const requiredAgreed = AGREEMENTS.every((a) => !a.required || agree[a.key]);
 
     const change = (e) => {
+        server.clear(e.target.name);
         if (e.target.name === "id") {
             setIdMessage(""); // 아이디를 고치면 이전 확인 결과는 지운다
         }
@@ -160,6 +165,7 @@ export default function Signup() {
             alert("회원가입이 완료되었습니다. 로그인해주세요.");
             navigate("/login");
         } catch (e) {
+            server.setFrom(e);
             setMessage(errorText(e));
         } finally {
             setBusy(false);
@@ -189,7 +195,7 @@ export default function Signup() {
                                         maxLength={20}
                                         autoComplete="username"
                                         onBlur={touch}
-                                        aria-invalid={show("id", 4) && Boolean(errors.id)}
+                                        aria-invalid={(show("id", 4) && Boolean(errors.id)) || Boolean(server.errors.id)}
                                     />
                                     <button type="button" className="secondary" onClick={checkId}
                                             disabled={!new RegExp(`^${ID_PATTERN}$`).test(form.id) || checkedId === form.id}>
@@ -199,6 +205,8 @@ export default function Signup() {
                             </label>
                             {show("id", 4) && errors.id ? (
                                 <FieldHint error={errors.id} />
+                            ) : server.errors.id ? (
+                                <FieldHint error={server.errors.id} />
                             ) : !idMessage && ID_REGEX.test(form.id) && checkedId !== form.id ? (
                                 <FieldHint ok="중복 확인을 눌러 주세요." />
                             ) : null}
@@ -218,10 +226,10 @@ export default function Signup() {
                                     maxLength={20}
                                     autoComplete="nickname"
                                     onBlur={touch}
-                                    aria-invalid={show("nickname", 2) && Boolean(errors.nickname)}
+                                    aria-invalid={(show("nickname", 2) && Boolean(errors.nickname)) || Boolean(server.errors.nickname)}
                                 />
                             </label>
-                            {show("nickname", 2) && <FieldHint error={errors.nickname} />}
+                            <FieldHint error={(show("nickname", 2) && errors.nickname) || server.errors.nickname} />
                             <label>
                                 비밀번호
                                 <PasswordInput
@@ -233,10 +241,12 @@ export default function Signup() {
                                     title="영문, 숫자, 특수문자를 모두 포함해 8~20자"
                                     autoComplete="new-password"
                                     onBlur={touch}
-                                    aria-invalid={show("password", 8) && Boolean(errors.password)}
+                                    aria-invalid={(show("password", 8) && Boolean(errors.password)) || Boolean(server.errors.password)}
                                 />
                             </label>
-                            {show("password", 8) && (
+                            {server.errors.password ? (
+                                <FieldHint error={server.errors.password} />
+                            ) : show("password", 8) && (
                                 <FieldHint error={errors.password} ok={PASSWORD_REGEX.test(form.password) ? "사용할 수 있는 비밀번호입니다." : ""} />
                             )}
                             <label className="half">
@@ -267,7 +277,9 @@ export default function Signup() {
                                 onTargetChange={(value) => {
                                     setTarget(value);
                                     setVerified(false);
+                                    server.clear(type === "EMAIL" ? "email" : "phone");
                                 }}
+                                serverError={type === "EMAIL" ? server.errors.email : server.errors.phone}
                                 verified={verified}
                                 onVerified={() => {
                                     setVerified(true);
@@ -285,9 +297,13 @@ export default function Signup() {
                                 zipCode={addr.zipCode}
                                 address={addr.address}
                                 addressDetail={addr.addressDetail}
-                                onChange={(next) => setAddr({ ...addr, ...next })}
+                                onChange={(next) => {
+                                    setAddr({ ...addr, ...next });
+                                    Object.keys(next).forEach((name) => server.clear(name));
+                                }}
                                 onMessage={setAddrMessage}
                             />
+                            <FieldHint error={server.errors.zipCode || server.errors.address || server.errors.addressDetail} />
                             {addrMessage && (
                                 <div className="field-message">
                                     <Message text={addrMessage} />
@@ -327,6 +343,8 @@ export default function Signup() {
                                 )}
                             </span>
                         ))}
+                        {/* 개인정보 수집·이용 동의에 덧붙이는 안내: 탈퇴 후 1년 보관, 즉시 파기 요청 방법 */}
+                        <WithdrawalNotice />
                     </fieldset>
 
                     <Message text={message} />
@@ -376,18 +394,18 @@ export function TypeSelect({ type, onChange, disabled }) {
 }
 
 /*
-이메일 또는 휴대폰 인증번호 받기 → 확인 — 회원가입·비밀번호 찾기·휴면 해제에서 함께 사용
-purpose: "signup" | "password-reset" | "dormant-release",  type: "EMAIL" | "SMS"
+이메일 또는 휴대폰 인증번호 받기 → 확인 — 회원가입·비밀번호 찾기에서 함께 사용
+purpose: "signup" | "password-reset",  type: "EMAIL" | "SMS"
 target 은 화면 값 그대로 (이메일 "name@naver.com", 휴대폰 "010-1234-5678"), 서버에는 휴대폰 숫자만 보낸다.
 - 이메일: 아이디 부분 + @ + 도메인(주요 사이트 5개 중 선택 또는 직접 입력)
 - 휴대폰: 010 은 고정, 뒤 8자리만 입력
-params    : 발송 요청에 붙일 쿼리 파라미터 (비밀번호 찾기·휴면 해제: { id })
+params    : 발송 요청에 붙일 쿼리 파라미터 (비밀번호 찾기: { id })
 beforeSend: 발송 전 확인. 안내 문구를 돌려주면 발송하지 않고 그 문구를 보여준다
 */
 const EMAIL_DOMAINS = ["naver.com", "gmail.com", "daum.net", "kakao.com", "nate.com"];
 const DIRECT = "direct";
 
-export function ContactVerify({ purpose, type, target, onTargetChange, verified, onVerified, onMessage, params, beforeSend }) {
+export function ContactVerify({ purpose, type, target, onTargetChange, verified, onVerified, onMessage, params, beforeSend, serverError }) {
     const [sent, setSent] = useState(false);
     const [sending, setSending] = useState(false); // 메일·문자 발송은 몇 초 걸릴 수 있다
     const [code, setCode] = useState("");
@@ -396,7 +414,8 @@ export function ContactVerify({ purpose, type, target, onTargetChange, verified,
     const value = isEmail ? target.trim() : target.replace(/\D/g, "");
     // 형식 안내: 다 입력했거나(이메일은 도메인까지, 휴대폰은 8자리) 칸을 벗어났을 때만
     const complete = isEmail ? /@[^@\s]+\.[^@\s]+$/.test(value) : value.length === 11;
-    const formatError = value && (touched || complete) && !verified ? contactFormatError(type, value) : "";
+    // serverError: 가입하기를 눌렀을 때 서버가 돌려준 이 칸의 검증 메시지 (값을 고치면 부모가 지운다)
+    const formatError = (value && (touched || complete) && !verified ? contactFormatError(type, value) : "") || serverError || "";
 
     function changeTarget(next) {
         setSent(false);

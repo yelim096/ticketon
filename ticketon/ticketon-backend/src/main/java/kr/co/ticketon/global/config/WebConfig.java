@@ -13,12 +13,13 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 
 import kr.co.ticketon.member.service.MemberService;
+import org.springframework.web.servlet.i18n.FixedLocaleResolver;
 
 /**
  * 웹 설정 (수업 예제 oneboot·exceptprj·myapp 의 WebConfig 와 같은 구성)
  * 1. addCorsMappings : 교차 출처(CORS) 설정. SecurityConfig 의 cors(withDefaults()) 가 이 설정을 사용한다.
  * 2. firstManager    : 서버 시작 시 최초 관리자 계정 생성 (CommandLineRunner)
- * 3. localeResolver  : Accept-Language(ko, en)에 따라 messages.properties / messages_en.properties 선택
+ * 3. localeResolver  :  messages.properties
  */
 @Configuration // Spring 의 설정 파일임을 나타냄
 public class WebConfig implements WebMvcConfigurer {
@@ -56,9 +57,6 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Bean
     public LocaleResolver localeResolver() {
-        AcceptHeaderLocaleResolver resolver = new AcceptHeaderLocaleResolver();
-        resolver.setDefaultLocale(Locale.KOREAN);
-        resolver.setSupportedLocales(List.of(Locale.KOREAN, Locale.ENGLISH));
-        return resolver;
+        return new FixedLocaleResolver(Locale.KOREAN);
     }
 }

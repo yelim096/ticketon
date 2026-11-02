@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import ErrorBoundary from '../common/ErrorBoundary';
 import { useAuth } from '../../api/store';
 import { logout as serverLogout, errorText } from '../../api/api';
 import { getAdminBadges, ADMIN_BADGES_REFRESH } from '../../services/adminService';
@@ -152,7 +153,9 @@ export default function AdminLayout() {
           </div>
         </header>
         <main className="admin-main-content">
-          <Outlet />
+          <ErrorBoundary admin>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
     </div>

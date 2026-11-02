@@ -1,4 +1,3 @@
-
 package kr.co.ticketon.payment.service;
 
 import kr.co.ticketon.payment.dto.PaymentSummaryResponse;
@@ -15,6 +14,7 @@ import java.util.Map;
 
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.member.service.MemberPointService;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -28,9 +28,12 @@ public class JdbcBookingAdapter implements BookingPort {
     private static final ZoneId SEOUL_ZONE = ZoneId.of("Asia/Seoul");
 
     private final JdbcTemplate jdbcTemplate;
+    // 포인트 사용·복구 이력(point_history) — 마이페이지 포인트 내역에 보이도록
+    private final MemberPointService memberPointService;
 
-    public JdbcBookingAdapter(JdbcTemplate jdbcTemplate) {
+    public JdbcBookingAdapter(JdbcTemplate jdbcTemplate, MemberPointService memberPointService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.memberPointService = memberPointService;
     }
 
     @Override

@@ -1,0 +1,52 @@
+/* 앱 시작 시 로그인 확인 화면 (BootScreen.jsx) */
+.boot-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 100vh;
+  padding: 24px 16px;
+  background: #ffffff;
+  color: #6b6b6b;
+  opacity: 0;
+  animation: boot-screen-in 0.2s ease 0.4s forwards;
+}
+
+.boot-screen__spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #f1d6da;
+  border-top-color: #fb0929;
+  border-radius: 50%;
+  animation: boot-screen-spin 0.8s linear infinite;
+}
+
+.boot-screen__text {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@keyframes boot-screen-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes boot-screen-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-screen {
+    animation: none;
+    opacity: 1;
+  }
+
+  .boot-screen__spinner {
+    animation-duration: 2s;
+  }
+}

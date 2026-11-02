@@ -25,6 +25,9 @@ let token = null;
 let csrfPromise = null;
 let refreshPromise = null;
 
+// 로그인 확인(refresh·내 정보) 응답을 기다리는 최대 시간. 넘으면 하얀 화면에서 멈추지 않고 서버 연결 오류 화면을 보여 준다
+const RESTORE_TIMEOUT_MS = 10000;
+
 api.interceptors.request.use(async (config) => {
     if (!["get", "head", "options"].includes(config.method?.toLowerCase())) {
         // 변경 요청(POST·PUT·PATCH·DELETE)마다 CSRF 토큰을 받아 X-XSRF-TOKEN 헤더에 넣는다.
@@ -49,11 +52,11 @@ api.interceptors.request.use(async (config) => {
 여러 곳에서 동시에 불러도 서버 요청은 한 번만 한다. (이미 쓴 refresh 토큰은 서버가 거부하므로)
 */
 export function refresh() {
-    refreshPromise ??= api.post("/auth/refresh")
+    refreshPromise ??= api.post("/auth/refresh", null, { timeout: RESTORE_TIMEOUT_MS })
         .then(({ data }) => {
             if (data?.data?.refreshed === false) return null; // 로그인 전
             // _retry: true → 이 요청이 401 이어도 아래 인터셉터가 다시 refresh 하지 않게 한다
-            return api.get("/members/me", { _retry: true });
+            return api.get("/members/me", { _retry: true, timeout: RESTORE_TIMEOUT_MS });
         })
         .then((res) => {
             if (res === null) {
@@ -72,13 +75,29 @@ export function refresh() {
 /*
 앱 시작 시 로그인 상태 복원 (AppRouter 에서 한 번 호출)
 쿠키가 남아 있으면 user 를 store 에 넣고, 로그인 전이면 비로그인 상태로 시작한다.
+반환값: null = 정상(로그인·비로그인), "network" = 서버에 연결할 수 없음, "500" = 서버 오류
+       → AppRouter 가 서버 문제일 때만 에러 화면을 보여 준다.
 */
 export async function restoreLogin() {
     try {
-        await refresh();
+        try {
+            await refresh();
+        } catch (e) {
+            // 새로고침을 연타하면 직전 페이지의 요청과 겹쳐 잠깐 실패할 수 있다 (409 동시 처리, 시간 초과·연결 끊김)
+            // → 잠시 뒤 한 번만 다시 확인한다. 401(로그인 만료)은 다시 해도 같으므로 바로 넘긴다
+            if (e.response?.status === 401 || (e.response && e.response.status !== 409)) throw e;
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            await refresh();
+        }
+        return null;
     } catch (e) {
         // 401 = 로그인이 만료됨 (정상). 그 밖의 오류는 서버 연결·설정 문제
-        if (e.response?.status !== 401) console.error("로그인 복원 실패:", e.message, e);
+        if (e.response?.status === 401) return null;
+        console.error("로그인 복원 실패:", e.message, e);
+        if (!e.response) return "network";
+        if (e.response.status < 500) return null;
+        // 우리 백엔드는 항상 { success, code } 로 답한다 → 그 형식이 아니면 프록시(Vite·nginx)가 백엔드에 연결하지 못한 것
+        return e.response.data?.code ? "500" : "network";
     }
 }
 
@@ -99,13 +118,29 @@ api.interceptors.response.use(
                 }
                 return await api(config);
             } catch (e) {
-                if (e.response?.status === 401) useAuth.getState().logout();
+                if (e.response?.status === 401) {
+                    const wasLoggedIn = Boolean(useAuth.getState().user);
+                    useAuth.getState().logout();
+                    if (wasLoggedIn) notifySessionEnded();
+                }
                 return Promise.reject(error);
             }
         }
         return Promise.reject(error);
     },
 );
+
+/*
+로그인이 끊겼을 때 한 번만 안내 (동시에 실패한 요청이 여러 개여도 알림은 한 번)
+같은 아이디로 다른 기기에서 로그인하면 서버가 이 기기의 로그인 기록을 지운다 (동시 로그인 불가).
+*/
+let sessionNoticeShown = false;
+function notifySessionEnded() {
+    if (sessionNoticeShown) return;
+    sessionNoticeShown = true;
+    setTimeout(() => { sessionNoticeShown = false; }, 3000);
+    alert("다른 기기에서 같은 아이디로 로그인했거나 로그인 시간이 만료되어 로그아웃되었습니다.\n다시 로그인해 주세요.");
+}
 
 export async function logout() {
     if (refreshPromise) {
@@ -140,8 +175,16 @@ export async function confirmCode(type, target, code) {
     });
 }
 
+// 검증 실패(INVALID_INPUT)는 칸별 메시지 중 첫 번째를 덧붙인다 → 칸 아래 안내를 아직 연결하지 않은 화면도 무엇이 틀렸는지 알 수 있게
+function withFieldDetail(e) {
+    const body = e.response?.data;
+    const fields = body?.code === "INVALID_INPUT" && body.data && typeof body.data === "object" ? Object.values(body.data) : [];
+    return fields.length ? `${body.message} (${fields[0]})` : "";
+}
+
 // 서버 메시지 → (서버가 응답했지만 메시지가 없으면) 상태코드 → (직접 만든 오류면) 그 메시지 → 연결 오류
 export const errorText = (e) =>
+    withFieldDetail(e) ||
     e.response?.data?.message ||
     (e.response ? `요청을 처리하지 못했습니다. (HTTP ${e.response.status})` : null) ||
     (!e.isAxiosError && e.message) ||

@@ -133,7 +133,6 @@ export default function Header() {
                 <Link to="/signup" className="signup-link">
                   회원가입
                 </Link>
-                <Link to="/admin/login">관리자 로그인</Link>
               </>
             )}
           </nav>

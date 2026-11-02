@@ -116,6 +116,16 @@ public class MemberController {
         return ApiResponse.ok(memberService.withdrawByAdmin(principal.getMemberId(), memberId));
     }
 
+    /**
+     * 탈퇴 회원 개인정보 즉시 파기 (회원의 파기 요청 처리, 되돌릴 수 없음). 응답: 파기된 MemberDto
+     * 탈퇴 회원은 원래 탈퇴 후 1년간 정보를 보관한 뒤 자동 파기된다.
+     */
+    @PostMapping("/admin/members/{memberId}/purge")
+    public ApiResponse<MemberDto> purgeMember(@AuthenticationPrincipal MemberPrincipal principal,
+                                              @PathVariable Long memberId) {
+        return ApiResponse.ok(memberService.purgeWithdrawnByAdmin(principal.getMemberId(), memberId));
+    }
+
     /** 회원의 로그인 기기(로그인 기록) 목록 → RefreshTokenDto[] (토큰 값은 응답에 포함되지 않음) */
     @GetMapping("/admin/members/{memberId}/tokens")
     public ApiResponse<List<RefreshTokenDto>> getMemberTokens(@PathVariable Long memberId) {

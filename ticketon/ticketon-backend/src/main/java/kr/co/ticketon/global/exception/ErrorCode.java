@@ -35,12 +35,12 @@ public enum ErrorCode {
 
     // 회원
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
-    MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),
-    ACCOUNT_DORMANT(HttpStatus.FORBIDDEN),           // 휴면 계정: 비밀번호는 맞음 → 본인 인증 후 휴면 해제 (응답 data 에 가린 연락처)
-    NOT_DORMANT(HttpStatus.BAD_REQUEST),             // 휴면 해제 요청인데 휴면 계정이 아님
+    MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),            // 휴면 해제 요청인데 휴면 계정이 아님
     TERMS_AGREEMENT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입: 필수 약관(이용약관·개인정보·만 14세)에 동의하지 않음
     DUPLICATE_ID(HttpStatus.CONFLICT),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),
+    WITHDRAWN_EMAIL_RETAINED(HttpStatus.CONFLICT),   // 탈퇴 후 1년 보관 중인 회원의 이메일 → 즉시 파기 요청 안내
+    MEMBER_NOT_WITHDRAWN(HttpStatus.BAD_REQUEST),    // 개인정보 즉시 파기: 탈퇴한 회원만 가능
     CONTACT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
     LAST_CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),   // 이메일이 없는 회원이 휴대폰 번호를 지우려 함
     ADDRESS_REQUIRED(HttpStatus.BAD_REQUEST),        // 우편번호·상세 주소만 있고 기본 주소가 없음
@@ -75,8 +75,6 @@ public enum ErrorCode {
     VENUE_NOT_FOUND(HttpStatus.NOT_FOUND),              // 없는 공연장
     PERFORMANCE_NOT_EDITABLE(HttpStatus.BAD_REQUEST),   // KOPIS 공연은 관리자 수정 불가 (관리자 등록 TO... 만)
     PERFORMANCE_SCHEDULE_CONFLICT(HttpStatus.CONFLICT), // 등록된 회차와 맞지 않음 (기간 밖 회차 / 회차 있는데 공연장 변경)
-    VENUE_PLACE_REQUIRED(HttpStatus.BAD_REQUEST),       // 세부 공연장(홀)이 있는 공연시설인데 홀을 고르지 않음
-    VENUE_PLACE_INVALID(HttpStatus.BAD_REQUEST),        // 고른 홀이 그 공연시설의 홀이 아님
 
     // 회차 (관리자)
     SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND),

@@ -6,10 +6,11 @@ import { restoreLogin } from '../api/api';
 import MainLayout from '../components/layout/MainLayout';
 import SupportLayout from '../pages/support/SupportLayout';
 
+
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
 
-// 사이트 정보
+// 사이트 정보 (회사 소개·약관 등)
 import CompanyPage from '../pages/info/CompanyPage';
 import TermsPage from '../pages/info/TermsPage';
 import PrivacyPage from '../pages/info/PrivacyPage';
@@ -17,33 +18,36 @@ import YouthPolicyPage from '../pages/info/YouthPolicyPage';
 import TicketSalesPage from '../pages/info/TicketSalesPage';
 import NotFound from '../components/common/NotFound';
 
-// 접근 제한
+// 접근 제한 (로그인 회원 / 관리자)
 import PrivateRoute from './PrivateRoute';
 import AdminRoute from './AdminRoute';
 
-// 공연
+// 2번: 최현이 (공연/공연장/회차)
 import MainPage from '../pages/performance/MainPage';
 import PerformanceList from '../pages/performance/PerformanceList';
 import PerformanceDetail from '../pages/performance/PerformanceDetail';
 
-// 인증 및 마이페이지
+// 1번: 곽예림 (인증/마이페이지)
 import Login from '../pages/auth/Login';
 import Signup from '../pages/auth/Signup';
 import MyPage from '../pages/member/MyPage';
 import MemberEdit from '../pages/member/MemberEdit';
-import WishlistPage from '../pages/member/WishlistPage';
+import NotFound from '../components/common/NotFound';
+import ErrorPage from '../components/common/ErrorPage';
+import ErrorBoundary from '../components/common/ErrorBoundary';
+import BootScreen from '../components/common/BootScreen';
 
-// 좌석 및 예매
+// 3번: 박지민 (좌석/예매)
 import SeatSelect from '../pages/seat/SeatSelect';
 import BookingConfirm from '../pages/seat/BookingConfirm';
 
-// 결제 및 티켓
+// 4번: 연승혁 (결제/티켓)
 import PaymentPage from '../pages/payment/PaymentPage';
 import PaymentResult from '../pages/payment/PaymentResult';
 import TicketList from '../pages/ticket/TicketList';
 import TicketDetail from '../pages/ticket/TicketDetail';
 
-// 관리자 및 고객센터
+// 5번: 정연서 (관리자·고객센터)
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import SalesStats from '../pages/admin/SalesStats';
 import PerformanceManage from '../pages/admin/PerformanceManage';
@@ -52,6 +56,8 @@ import BookingManage from '../pages/admin/BookingManage';
 import NoticeManage from '../pages/admin/NoticeManage';
 import FaqManage from '../pages/admin/FaqManage';
 import InquiryManage from '../pages/admin/InquiryManage';
+import TicketCheck from '../pages/admin/TicketCheck';
+
 import NoticePage from '../pages/support/NoticePage';
 import NoticeDetail from '../pages/support/NoticeDetail';
 import InquiryPage from '../pages/support/InquiryPage';
@@ -65,15 +71,30 @@ import TicketCheck from '../pages/admin/TicketCheck';
 export default function AppRouter() {
   // 쿠키로 로그인 상태를 복원한 뒤에 화면을 그린다. (새로고침해도 로그인 유지)
   const [ready, setReady] = useState(false);
+  const [serverError, setServerError] = useState(null); // "network" | "500" — 서버에 연결할 수 없을 때
   useEffect(() => {
-    // 로그인 전이면 비로그인 상태로 시작 (restoreLogin 안에서 처리, 서버 연결 문제만 콘솔에 표시)
-    restoreLogin().finally(() => setReady(true));
+    // 로그인 전이면 비로그인 상태로 시작 (restoreLogin 안에서 처리)
+    restoreLogin()
+      .then((problem) => setServerError(problem))
+      .finally(() => setReady(true));
   }, []);
 
-  if (!ready) return null;
+  // 로그인 확인 중: 빈 화면 대신 확인 중 표시 (빠르면 보이지 않게 잠깐 뒤에 나타난다)
+  if (!ready) return <BootScreen />;
+
+  // 백엔드가 꺼져 있거나 오류면 빈 화면·깨진 화면 대신 에러 화면 (다시 시도 = 새로고침)
+  if (serverError) {
+    return (
+      <Router>
+        <ErrorPage status={serverError} standalone actions={[{ label: '다시 시도', onClick: () => window.location.reload() }]} />
+      </Router>
+    );
+  }
 
   return (
     <Router>
+      {/* 레이아웃(헤더 등)에서 난 예외도 하얀 화면 대신 에러 화면으로 (본문은 레이아웃 안 ErrorBoundary 가 먼저 잡는다) */}
+      <ErrorBoundary>
       <Routes>
         {/* 공통 레이아웃(헤더·푸터)이 적용되는 영역 */}
         <Route element={<MainLayout />}>
@@ -130,6 +151,9 @@ export default function AppRouter() {
           <Route path="/support/faq" element={<FaqPage />} />
           <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />
 
+          {/* 에러 화면: /error?status=500&requestId=… (서버 오류로 화면을 그릴 수 없을 때 이동) */}
+          <Route path="/error" element={<ErrorPage fromQuery />} />
+
           {/* 위에 없는 주소 → 404 안내 (헤더·푸터는 그대로) */}
           <Route path="*" element={<NotFound />} />
         </Route>
@@ -153,11 +177,11 @@ export default function AppRouter() {
           <Route path="faqs" element={<FaqManage />} />
           <Route path="inquiries" element={<InquiryManage />} />
 
-
           {/* /admin/ 아래 없는 주소 → 관리자 화면 안에서 404 안내 */}
           <Route path="*" element={<NotFound admin />} />
         </Route>
       </Routes>
+      </ErrorBoundary>
     </Router>
   );
 }

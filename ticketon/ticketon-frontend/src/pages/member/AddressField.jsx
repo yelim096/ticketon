@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { notice } from "../../api/api";
+import FieldError from "../../components/common/FieldError";
 
 /*
 회원 주소 입력 (회원가입 · 회원정보 수정 공용). 스타일은 Auth.css 의 .address-field
@@ -29,7 +30,8 @@ function loadPostcode() {
     return postcodeLoading;
 }
 
-export default function AddressField({ zipCode, address, addressDetail, onChange, onMessage }) {
+/* error: 이 칸들에 대한 오류 한 줄 (우편번호·주소·상세 주소 중 하나) — 주어지면 칸 묶음 아래에 표시 */
+export default function AddressField({ zipCode, address, addressDetail, onChange, onMessage, error, errorField }) {
     const [manual, setManual] = useState(false); // 검색을 못 쓸 때 직접 입력
 
     async function search() {
@@ -66,6 +68,7 @@ export default function AddressField({ zipCode, address, addressDetail, onChange
                     inputMode="numeric"
                     placeholder="우편번호"
                     aria-label="우편번호"
+                    aria-invalid={Boolean(error) && errorField === "zipCode"}
                 />
                 <button type="button" className="secondary" onClick={search}>
                     주소 검색
@@ -78,6 +81,7 @@ export default function AddressField({ zipCode, address, addressDetail, onChange
                 maxLength={200}
                 placeholder="주소 검색으로 입력해 주세요"
                 aria-label="기본 주소"
+                aria-invalid={Boolean(error) && errorField === "address"}
             />
             <input
                 id="member-address-detail"
@@ -87,7 +91,9 @@ export default function AddressField({ zipCode, address, addressDetail, onChange
                 placeholder="상세 주소 (동·호수 등)"
                 aria-label="상세 주소"
                 disabled={!address.trim()}
+                aria-invalid={Boolean(error) && errorField === "addressDetail"}
             />
+            <FieldError message={error} />
             {(zipCode || address || addressDetail) && (
                 <button
                     type="button"

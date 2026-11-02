@@ -39,7 +39,8 @@ public class JwtTokenProvider {
     private static final String CLAIM_TYPE = "type";
 
     /** 토큰에서 꺼낸 회원 ID 와 로그인 기록 번호 */
-    public record TokenClaims(Long memberId, Long sid) {
+    /** expiresAt: 토큰 만료 시각 (refresh 요청 때 access 토큰이 아직 넉넉히 남았는지 보는 데 사용) */
+    public record TokenClaims(Long memberId, Long sid, Instant expiresAt) {
     }
 
     // JWT 서명 생성과 서명 검증에 공통으로 사용하는 HMAC 비밀 키
@@ -93,7 +94,8 @@ public class JwtTokenProvider {
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            return new TokenClaims(Long.valueOf(claims.getSubject()), Long.valueOf(claims.get(CLAIM_SID, String.class)));
+            return new TokenClaims(Long.valueOf(claims.getSubject()), Long.valueOf(claims.get(CLAIM_SID, String.class)),
+                    claims.getExpiration().toInstant());
         } catch (ExpiredJwtException e) {
             throw new BusinessException(ErrorCode.TOKEN_EXPIRED);
         } catch (JwtException | IllegalArgumentException | NullPointerException e) {

@@ -3,11 +3,13 @@ import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
 import { api, errorText, formatPhone, formatDateTime, notice } from "../../api/api";
 import AdminPagination from "../admin/AdminPagination";
+import ErrorPage from "../../components/common/ErrorPage";
+import { errorPageStatus, errorRequestId } from "../../components/common/errorPageStatus";
 import "../admin/Admin.css";
 import "./Member.css";
 
 /*
-<MyPage />         → 마이페이지 (일반 회원): 내 정보 + 예매 내역 + 선호 장르
+<MyPage />         → 마이페이지 (일반 회원): 내 정보(+ 선호 장르) + 예매 내역 + 포인트 내역
 <MyPage booking /> → 예매 상세 / 예매 취소 (일반 회원, /mypage/bookings/:bookingId)
 <MyPage admin />   → 회원 관리 (관리자): 회원 목록 검색·상태 필터·페이징
 */
@@ -29,7 +31,7 @@ const CATEGORIES = [
     { code: "KIDS", label: "아동·가족" },
 ];
 
-const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", DORMANT: "휴면", WITHDRAWN: "탈퇴" };
+const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", WITHDRAWN: "탈퇴" };
 
 /* ===== 예매
    목록·요약: GET /api/members/me/bookings(/{id}) — 공연명·공연일시·공연장·좌석 수가 함께 온다 (member/mypage 패키지)
@@ -80,6 +82,7 @@ function MyInfo() {
     const [info, setInfo] = useState(null);
     const [selected, setSelected] = useState([]);
     const [message, setMessage] = useState("");
+    const [loadError, setLoadError] = useState(null); // 내 정보 불러오기 실패 (axios 오류)
     const [busy, setBusy] = useState(false);
     const [bookings, setBookings] = useState(null); // 내 예매 목록 (최근순)
     const [bookingError, setBookingError] = useState("");
@@ -119,6 +122,7 @@ function MyInfo() {
             })
             .catch((e) => {
                 if (live) {
+                    setLoadError(e);
                     setMessage(errorText(e));
                 }
             });
@@ -150,6 +154,11 @@ function MyInfo() {
     }
 
     if (!info) {
+        // 내 정보를 못 불러오면 화면 전체를 그릴 수 없다 → 서버 오류·연결 실패는 에러 화면
+        const failed = loadError && errorPageStatus(loadError);
+        if (failed) {
+            return <ErrorPage status={failed} requestId={errorRequestId(loadError)} />;
+        }
         return (
             <section className="panel member">
                 <Message text={message || notice.info("불러오는 중…")} />
@@ -214,6 +223,29 @@ function MyInfo() {
                             </div>
                         </dl>
                     </Link>
+
+                    {/* ===== 선호 장르 — 내 정보 바로 아래 ===== */}
+                    <div className="mypage-prefs">
+                        <h2>선호 장르</h2>
+                        <p className="muted">관심 있는 장르를 고르면 맞춤 공연을 추천해 드려요.</p>
+                        <div className="chips">
+                            {CATEGORIES.map((c) => (
+                                <button
+                                    key={c.code}
+                                    type="button"
+                                    className="chip"
+                                    aria-pressed={selected.includes(c.code)}
+                                    onClick={() => toggle(c.code)}
+                                >
+                                    {c.label}
+                                </button>
+                            ))}
+                        </div>
+                        <Message text={message} />
+                        <button className="save" onClick={savePreferences} disabled={busy}>
+                            {busy ? "저장 중…" : "선호 장르 저장"}
+                        </button>
+                    </div>
                 </div>
 
                 {/* ===== 예매 내역 — 누르면 예매 상세 / 예매 취소 페이지로 ===== */}
@@ -270,29 +302,6 @@ function MyInfo() {
 
             {/* ===== 포인트 내역 (GET /api/members/me/points) — 예매 취소 후 포인트가 돌아왔는지 여기서 확인 ===== */}
             <PointHistory />
-
-            {/* ===== 선호 장르 ===== */}
-            <div className="mypage-prefs">
-                <h2>선호 장르</h2>
-                <p className="muted">관심 있는 장르를 고르면 맞춤 공연을 추천해 드려요.</p>
-                <div className="chips">
-                    {CATEGORIES.map((c) => (
-                        <button
-                            key={c.code}
-                            type="button"
-                            className="chip"
-                            aria-pressed={selected.includes(c.code)}
-                            onClick={() => toggle(c.code)}
-                        >
-                            {c.label}
-                        </button>
-                    ))}
-                </div>
-                <Message text={message} />
-                <button className="save" onClick={savePreferences} disabled={busy}>
-                    {busy ? "저장 중…" : "선호 장르 저장"}
-                </button>
-            </div>
         </section>
     );
 }
@@ -305,6 +314,7 @@ function BookingDetail() {
     const [summary, setSummary] = useState(null); // 공연명·공연일시·공연장 (GET /api/members/me/bookings/{id})
     const [seatInfo, setSeatInfo] = useState(null); // 좌석 위치·권종·티켓 (GET /api/members/me/bookings/{id}/seats)
     const [message, setMessage] = useState("");
+    const [loadError, setLoadError] = useState(null); // 예매 상세 불러오기 실패 → 없는 예매·서버 오류면 에러 화면
     const [reason, setReason] = useState("");
     const [busy, setBusy] = useState(false);
 
@@ -319,6 +329,7 @@ function BookingDetail() {
             })
             .catch((e) => {
                 if (live) {
+                    setLoadError(e);
                     setMessage(errorText(e));
                 }
             });
@@ -380,6 +391,19 @@ function BookingDetail() {
     }
 
     if (!detail) {
+        const failed = loadError && errorPageStatus(loadError);
+        if (failed) {
+            const missing = failed === "404" || failed === "403"; // 없는 예매 · 다른 회원의 예매
+            return (
+                <ErrorPage
+                    status={missing ? "404" : failed}
+                    title={missing ? "예매 내역을 찾을 수 없어요" : undefined}
+                    description={missing ? "예매 번호가 잘못되었거나 내 예매가 아니에요. 마이페이지에서 예매 내역을 확인해 주세요." : undefined}
+                    requestId={errorRequestId(loadError)}
+                    actions={missing ? [{ label: "마이페이지로", to: "/mypage" }, { label: "홈으로", to: "/" }] : undefined}
+                />
+            );
+        }
         return (
             <section className="panel member mypage">
                 <h1>예매 상세</h1>
@@ -602,7 +626,7 @@ function BookingDetail() {
    공연 관리 화면과 같은 구성: 검색 카드 → 목록 카드(줄 클릭) → 오른쪽 상세 패널 */
 const PAGE_SIZE = 10;
 // 상태 → 뱃지 색 (Admin.css 공용 뱃지: 정상은 기본, 정지는 빨간 테두리, 탈퇴는 흐리게)
-const STATUS_BADGE = { SUSPENDED: "status-waiting", DORMANT: "status-expired", WITHDRAWN: "badge-hidden" };
+const STATUS_BADGE = { SUSPENDED: "status-waiting", WITHDRAWN: "badge-hidden" };
 
 function MemberList() {
     const [input, setInput] = useState(""); // 입력 중인 검색어
@@ -685,7 +709,6 @@ function MemberList() {
                             <option value="">전체</option>
                             <option value="ACTIVE">정상</option>
                             <option value="SUSPENDED">정지</option>
-                            <option value="DORMANT">휴면</option>
                             <option value="WITHDRAWN">탈퇴</option>
                         </select>
                     </label>
