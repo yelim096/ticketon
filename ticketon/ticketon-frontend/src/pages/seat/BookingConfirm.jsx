@@ -4,7 +4,7 @@ import { getMySeatHolds, releaseSeats } from "../../services/seatService";
 import { createBooking, cancelPendingBySeats } from "../../services/bookingService";
 import useHoldCountdown, { formatRemaining } from "../../hooks/useHoldCountdown";
 import useReleaseOnLeave from "../../hooks/useReleaseOnLeave";
-import { formatSeatLabel } from "../../utils/seatLabel";
+import { formatSeatLabel, formatWheelchairTitle, WHEELCHAIR_TICKET_LABEL } from "../../utils/seatLabel";
 import "./BookingConfirm.css";
 
 const TICKET_ORDER = ["GENERAL", "STUDENT", "DISABLED_VETERAN"];
@@ -18,6 +18,7 @@ const getSeatLabel = (seat) =>
     seat.section ? `${seat.section}구역` : "",
     seat.rowLabel ? `${seat.rowLabel}열` : "",
     `${seat.seatNumber}번`,
+    
   ]
     .filter(Boolean)
         .join(" ");
@@ -54,9 +55,35 @@ export default function BookingConfirm() {
         const all = Array.isArray(response.data) ? response.data : [];
         const targetScheduleId =
           location.state?.scheduleId ?? all[0]?.scheduleId;
-        const mine = all.filter(
+
+        const sameSchedule = all.filter(
           (hold) => String(hold.scheduleId) === String(targetScheduleId)
         );
+
+        const wanted = location.state?.scheduleSeatIds;
+
+        // 좌석 선택 페이지를 거치지 않고 들어온 경우(주소 직접 입력, 즐겨찾기 등)
+        if (!Array.isArray(wanted) || wanted.length === 0) {
+          navigate(
+            targetScheduleId ? `/schedules/${targetScheduleId}/seats` : "/",
+            { replace: true }
+          );
+          return;
+        }
+
+        const mine = sameSchedule.filter((hold) =>
+          wanted.includes(hold.scheduleSeatId)
+        );
+
+        // 이번 선택에 없는 예전 선점은 조용히 해제한다. 실패해도 화면은 계속 진행.
+        const stale = sameSchedule
+          .filter((hold) => !mine.includes(hold))
+          .map((hold) => hold.scheduleSeatId);
+        if (stale.length > 0) {
+          for (let i = 0; i < stale.length; i += 4) {
+            releaseSeats(stale.slice(i, i + 4)).catch(() => {});
+          }
+        }
 
         holdIdsRef.current = mine.map((hold) => hold.scheduleSeatId);
         setHolds(mine);
@@ -110,6 +137,26 @@ export default function BookingConfirm() {
 
     return { groups: [...map.values()], wheelchairSeats: wheelchair };
   }, [holds]);
+
+  // 휠체어석도 등급·가격이 같은 것끼리 묶어 단가가 틀리게 보이지 않도록 한다.
+  const wheelchairGroups = useMemo(() => {
+    const map = new Map();
+
+    wheelchairSeats.forEach((seat) => {
+      const key = `${seat.seatGrade}|${seat.price}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          grade: seat.seatGrade,
+          seats: [],
+          option: seat.ticketOptions?.[0],
+        });
+      }
+      map.get(key).seats.push(seat);
+    });
+
+    return [...map.values()];
+  }, [wheelchairSeats]);
 
   const countOf = (groupKey, type) => counts[groupKey]?.[type] ?? 0;
   const assignedOf = (group) =>
@@ -242,7 +289,7 @@ export default function BookingConfirm() {
     ),
     ...wheelchairSeats.map((seat) => ({
       key: `wheelchair-${seat.scheduleSeatId}`,
-      label: `휠체어석 · ${seat.ticketOptions?.[0]?.label ?? ""}`,
+      label: `${formatWheelchairTitle(seat.seatGrade)} · ${WHEELCHAIR_TICKET_LABEL}`,
       amount: Number(seat.ticketOptions?.[0]?.price ?? seat.price),
     })),
   ];
@@ -330,7 +377,7 @@ export default function BookingConfirm() {
 
                 <ul className="to-booking__seats">
                   {group.seats.map((seat) => (
-                    <li key={seat.scheduleSeatId}>{getSeatLabel(seat)}</li>
+                    <li key={seat.scheduleSeatId}>{formatSeatLabel(seat)}</li>
                   ))}
                 </ul>
 
@@ -376,30 +423,27 @@ export default function BookingConfirm() {
             );
           })}
 
-          {wheelchairSeats.length > 0 && (
-            <section className="to-booking__panel">
+          {wheelchairGroups.map((group) => (
+            <section className="to-booking__panel" key={`wheelchair-${group.key}`}>
               <h2>
-                휠체어석{" "}
+                {formatWheelchairTitle(group.grade)}{" "}
                 <span className="is-done">
-                  {wheelchairSeats.length}/{wheelchairSeats.length}
+                  {group.seats.length}/{group.seats.length}
                 </span>
               </h2>
 
               <ul className="to-booking__seats">
-                {wheelchairSeats.map((seat) => (
-                  <li key={seat.scheduleSeatId}>{getSeatLabel(seat)}</li>
+                {group.seats.map((seat) => (
+                  <li key={seat.scheduleSeatId}>{formatSeatLabel(seat)}</li>
                 ))}
               </ul>
 
               <ul className="to-booking__options">
                 <li>
                   <span className="to-booking__option-name">
-                    {wheelchairSeats[0].ticketOptions?.[0]?.label}
+                    {WHEELCHAIR_TICKET_LABEL}
                     <small>
-                      {formatPrice(
-                        wheelchairSeats[0].ticketOptions?.[0]?.price ??
-                          wheelchairSeats[0].price
-                      )}
+                      {formatPrice(group.option?.price ?? group.seats[0].price)}
                     </small>
                   </span>
 
@@ -407,7 +451,7 @@ export default function BookingConfirm() {
                     <button type="button" disabled aria-label="자동 확정된 권종">
                       −
                     </button>
-                    <b>{wheelchairSeats.length}</b>
+                    <b>{group.seats.length}</b>
                     <button type="button" disabled aria-label="자동 확정된 권종">
                       +
                     </button>
@@ -415,7 +459,7 @@ export default function BookingConfirm() {
                 </li>
               </ul>
             </section>
-          )}
+          ))}
         </section>
 
         <aside className="to-booking__aside">

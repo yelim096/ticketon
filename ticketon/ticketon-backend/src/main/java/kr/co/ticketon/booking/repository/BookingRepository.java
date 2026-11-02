@@ -73,4 +73,18 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             @Param("bookingId") Long bookingId,
             @Param("memberId") Long memberId
     );
+
+    @Query("""
+        select b.bookingId
+        from Booking b
+        where b.member.id = :memberId
+          and b.scheduleId = :scheduleId
+          and b.status = :status
+          and b.paymentDueAt > :now
+        order by b.createdAt desc
+        """)
+    List<Long> findActivePendingIds(@Param("memberId") Long memberId,
+                                    @Param("scheduleId") Long scheduleId,
+                                    @Param("status") BookingStatus status,
+                                    @Param("now") LocalDateTime now);
 }

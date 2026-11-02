@@ -1,18 +1,16 @@
 package kr.co.ticketon.seat.hold;
 
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.ArrayList;
+import java.util.*;
 
-import kr.co.ticketon.seat.dto.MySeatHoldResponseDto;
-import kr.co.ticketon.seat.port.PendingBookingChecker;
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import kr.co.ticketon.seat.dto.MySeatHoldResponseDto;
 import kr.co.ticketon.seat.entity.ScheduleSeat;
 import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
 import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
@@ -76,6 +74,20 @@ public class SeatHoldService {
                     HttpStatus.NOT_FOUND,
                     "존재하지 않는 좌석이 포함되어 있습니다."
             );
+        }
+
+        // 같은 회차에 내 결제 대기 예매가 있으면 새로 선점하지 못한다.
+        Set<Long> scheduleIds = new HashSet<>();
+        for (ScheduleSeat seat : seats) {
+            scheduleIds.add(seat.getSchedule().getScheduleId());
+        }
+        for (Long scheduleId : scheduleIds) {
+            pendingBookingChecker.findActivePendingBookingId(memberId, scheduleId)
+                    .ifPresent(bookingId -> {
+                        throw BusinessException.withData(
+                                ErrorCode.PENDING_BOOKING_EXISTS,
+                                Map.of("bookingId", bookingId));
+                    });
         }
 
         // 모든 좌석의 선점 가능 여부를 먼저 검증한다.
@@ -153,10 +165,8 @@ public class SeatHoldService {
         }
 
         if (pendingBookingChecker.hasPendingBooking(scheduleSeatIds)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "결제 대기 중인 예매의 좌석은 해제할 수 없습니다. 마이페이지에서 예매를 취소하거나 결제 시간 만료까지 기다려주세요."
-            );
+            throw BusinessException.withData(
+                    ErrorCode.PENDING_BOOKING_EXISTS, Map.of());
         }
 
         for (ScheduleSeat seat : seats) {
@@ -192,10 +202,7 @@ public class SeatHoldService {
             }
         }
 
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "선점할 수 없는 좌석이 포함되어 있습니다. 좌석 상태를 다시 확인해 주세요."
-        );
+        throw new BusinessException(ErrorCode.SEAT_NOT_HOLDABLE);
     }
 
     private void validateRequest(
@@ -203,10 +210,7 @@ public class SeatHoldService {
             Long memberId
     ) {
         if (memberId == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "로그인이 필요합니다."
-            );
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
         if (scheduleSeatIds == null
@@ -218,10 +222,7 @@ public class SeatHoldService {
         }
 
         if (scheduleSeatIds.size() > MAX_HOLD_SEATS) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "한 번에 최대 4개 좌석까지만 처리할 수 있습니다."
-            );
+            throw BusinessException.withArgs(ErrorCode.SEAT_LIMIT_EXCEEDED, MAX_HOLD_SEATS);
         }
 
         if (scheduleSeatIds.stream().anyMatch(id -> id == null || id <= 0)) {
@@ -236,10 +237,7 @@ public class SeatHoldService {
     @Transactional(readOnly = true)
     public List<MySeatHoldResponseDto> getMyActiveHolds(Long memberId) {
         if (memberId == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "로그인이 필요합니다."
-            );
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
         LocalDateTime now = LocalDateTime.now();

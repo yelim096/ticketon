@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { formatSeatLabel } from "../../utils/seatLabel";
 import SeatMapViewport from "./SeatMapViewport";
+import { formatSeatLabel, formatWheelchairTitle } from "../../utils/seatLabel";
+import { getMyPendingBooking, cancelBooking } from "../../services/bookingService";
 import "./Seat.css";
 
 import {
@@ -67,6 +68,13 @@ const getFloorNumber = (floor) => {
 
 const formatMoney = (amount) =>
   Number(amount ?? 0).toLocaleString("ko-KR") + "원";
+
+// 서버 정책(Asia/Seoul 기준 날짜)과 맞추기 위해 서울 날짜로 비교한다.
+const todayInSeoul = () =>
+  new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }); // YYYY-MM-DD
+
+const isPerformanceDay = (startAt) =>
+  !!startAt && String(startAt).slice(0, 10) === todayInSeoul();
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -184,6 +192,8 @@ export default function SeatSelect() {
   const [captchaInput, setCaptchaInput] = useState("");
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [captchaVerified, setCaptchaVerified] = useState(false);
+  const [pendingBooking, setPendingBooking] = useState(null);
+  const [sameDayNoticeOpen, setSameDayNoticeOpen] = useState(false);
   const [captchaError, setCaptchaError] = useState("");
   const reloadRef = useRef(null);
 
@@ -245,6 +255,25 @@ export default function SeatSelect() {
       setLoading(false);
     }
   }, [scheduleId]);
+
+  const checkPending = useCallback(async () => {
+    if (!scheduleId) return null;
+    try {
+      const pending = await getMyPendingBooking(scheduleId);
+      setPendingBooking(pending);
+      return pending;
+    } catch {
+      return null;
+    }
+  }, [scheduleId]);
+
+useEffect(() => {
+  checkPending();
+}, [checkPending]);
+
+useEffect(() => {
+  setSameDayNoticeOpen(isPerformanceDay(scheduleInfo?.startAt));
+}, [scheduleInfo?.startAt]);
 
   // CAPTCHA 발급
   const loadCaptcha = useCallback(async () => {
@@ -346,6 +375,7 @@ export default function SeatSelect() {
   // CAPTCHA 검증
   const submitCaptcha = async () => {
   if (captchaLoading) return;
+  if (composingRef.current || /[^A-Z0-9]/.test(captchaInput)) return;
 
   if (!captchaId) {
     setCaptchaError("보안문자를 새로 발급해 주세요.");
@@ -383,7 +413,13 @@ export default function SeatSelect() {
   }
 };
 
+const composingRef = useRef(false); // 한글 등 조합 입력 중인지
+
+const sanitizeCaptcha = (raw) =>
+  raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CAPTCHA_LENGTH);
+
 const handleCaptchaChange = (event) => {
+
   const raw = event.target.value;
 
   if (HANGUL_PATTERN.test(raw)) {
@@ -392,9 +428,24 @@ const handleCaptchaChange = (event) => {
     setCaptchaError("");
   }
 
-  setCaptchaInput(
-    raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CAPTCHA_LENGTH)
-  );
+  // 조합 중에는 입력창 값을 그대로 둔다.
+  // 조합 중에 값을 고쳐 쓰면 입력기가 기억하는 조합 구간과 어긋나 앞 글자가 지워진다.
+  if (composingRef.current) {
+    setCaptchaInput(raw);
+    return;
+  }
+
+  setCaptchaInput(sanitizeCaptcha(raw));
+};
+
+const handleCaptchaCompositionStart = () => {
+  composingRef.current = true;
+};
+
+const handleCaptchaCompositionEnd = (event) => {
+  composingRef.current = false;
+  // 조합이 끝난 뒤에 한글 등을 걸러낸다.
+  setCaptchaInput(sanitizeCaptcha(event.target.value));
 };
 
   // 좌석 클릭은 화면상 선택만 수행한다.
@@ -454,8 +505,24 @@ const handleCaptchaChange = (event) => {
     navigate(`/schedules/${nextId}/seats`);
   };
 
+  const handleCancelAndRebook = async () => {
+    try {
+      await cancelBooking(pendingBooking.bookingId, "재예매");
+      setPendingBooking(null);
+      setSelectedSeats([]);
+      await loadSeats();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handleGoPayment = () => {
+    navigate(`/payments/${pendingBooking.bookingId}`);
+  };
+
   // 다음 버튼을 눌렀을 때만 임시 선점
   const continueBooking = async () => {
+    if (pendingBooking) return;
     if (!captchaVerified) {
       setError("먼저 보안문자 인증을 완료해 주세요.");
       setCaptchaOpen(true);
@@ -485,18 +552,29 @@ const handleCaptchaChange = (event) => {
 
       await holdSeats(scheduleSeatIds);
 
-      navigate("/booking/confirm", { state: { scheduleId } });
+      navigate("/booking/confirm", {
+        state: { scheduleId, scheduleSeatIds },
+      });
     } catch (err) {
-      if (err.response?.status === 403) {
-        // 세션 만료: 선택한 좌석은 유지하고 보안문자만 다시 요구
+      const code = err.response?.data?.code;
+
+      if (code === "PENDING_BOOKING_EXISTS") {
+        setPendingBooking({ bookingId: err.response.data.data?.bookingId });
+        return;
+      }
+
+      if (code === "SEAT_CAPTCHA_REQUIRED") {
+        // 세션 만료: 선택 좌석도 초기화하고 보안문자를 다시 요구
         setCaptchaVerified(false);
+        setSelectedSeats([]);
         setCaptchaOpen(true);
         loadCaptcha();
-        setCaptchaError("보안문자 인증이 만료되었습니다. 다시 입력해 주세요.");
-      } else {
-        setError(getErrorMessage(err));
       }
+
       await loadSeats();
+      setError(getErrorMessage(err));
+    } finally {
+      setHolding(false);
     }
   };
 
@@ -1061,7 +1139,11 @@ const seatMap = useMemo(() => {
               >
                 <span>
                   {formatSeatLabel(seat)}
-                  <small>{seat.seatGrade}</small>
+                  <small>
+                    {isWheelchairSeat(seat)
+                      ? formatWheelchairTitle(seat.seatGrade)
+                      : seat.seatGrade}
+                  </small>
                 </span>
 
                 <strong>{formatMoney(seat.price)}</strong>
@@ -1102,7 +1184,7 @@ const seatMap = useMemo(() => {
         </aside>
       </div>
 
-      {captchaOpen && (
+      {captchaOpen && !sameDayNoticeOpen && !pendingBooking && (
         <div className="to-seat__captcha-overlay">
           <div
             className="to-seat__captcha-modal"
@@ -1135,20 +1217,30 @@ const seatMap = useMemo(() => {
                 submitCaptcha();
               }}
             >
+            <div className="to-seat__captcha-field">
               <input
                 className="to-seat__captcha-input"
                 type="text"
+                value={sanitizeCaptcha(captchaInput)}
+                placeholder="보안문자 입력"
+                readOnly
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+              <input
+                className="to-seat__captcha-hidden-input"
+                type="text"
                 value={captchaInput}
                 onChange={handleCaptchaChange}
-                placeholder={`보안문자 ${CAPTCHA_LENGTH}자리 입력`}
+                onCompositionStart={handleCaptchaCompositionStart}
+                onCompositionEnd={handleCaptchaCompositionEnd}
                 autoComplete="off"
                 autoCapitalize="characters"
-                inputMode="latin"
-                lang="en"
-                maxLength={CAPTCHA_LENGTH * 2}
-                readOnly={captchaLoading}
-                autoFocus
+                spellCheck={false}
+                aria-label="보안문자 입력"
+                disabled={captchaLoading}
               />
+            </div>
 
               {captchaError && (
                 <p className="to-seat__captcha-error" role="alert">
@@ -1168,6 +1260,40 @@ const seatMap = useMemo(() => {
           </div>
         </div>
       )}
+      {sameDayNoticeOpen && !pendingBooking && (
+      <div className="to-seat__modal-backdrop">
+        <div className="to-seat__modal" role="dialog" aria-modal="true">
+          <h3>공연 당일 예매 안내</h3>
+          <p>
+            결제 완료 후 취소·환불이 불가능합니다.
+          </p>
+          <div className="to-seat__modal-actions">
+            <button
+              type="button"
+              className="is-primary"
+              onClick={() => setSameDayNoticeOpen(false)}
+            >
+              확인했습니다
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    {pendingBooking && (
+      <div className="to-seat__modal-backdrop">
+        <div className="to-seat__modal" role="dialog" aria-modal="true">
+          <h3>결제 대기 중인 예매 내역이 있습니다.</h3>
+          <div className="to-seat__modal-actions">
+            <button type="button" onClick={handleCancelAndRebook}>
+              취소 후 재예매
+            </button>
+            <button type="button" className="is-primary" onClick={handleGoPayment}>
+              결제 대기 페이지로 이동
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     </div>
   );
 }
