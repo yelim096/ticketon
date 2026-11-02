@@ -1,5 +1,7 @@
 package kr.co.ticketon.admin.repository;
 
+import java.util.List;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,4 +15,10 @@ public interface AdminPointHistoryRepository extends JpaRepository<PointHistory,
 
     /* 회원의 포인트 이력 (최신순) */
     Page<PointHistory> findByMemberIdOrderByPointHistoryIdDesc(Long memberId, Pageable pageable);
+
+    /* 예매 건 보상 이력 (관리자 지급 + booking_id) — 예매 상세에 표시 */
+    List<PointHistory> findByBookingIdAndTypeOrderByPointHistoryIdDesc(Long bookingId, String type);
+
+    /* 예매 건 보상 횟수 — 중복 지급 확인 */
+    long countByBookingIdAndType(Long bookingId, String type);
 }

@@ -55,6 +55,7 @@ public class PointHistory {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+
     /* 관리자 지급·회수 이력 */
     public static PointHistory byAdmin(Long memberId, String type, long amount, long balanceAfter, String description) {
         PointHistory history = new PointHistory();
@@ -64,6 +65,14 @@ public class PointHistory {
         history.balanceAfter = balanceAfter;
         history.description = description;
         history.createdAt = LocalDateTime.now();
+        return history;
+    }
+
+    /* 관리자가 예매 건에 대해 지급한 보상 (좌석 파손 등). type 은 ADMIN_GRANT 그대로, booking_id 로 어떤 예매 보상인지 구분 */
+    public static PointHistory byAdminForBooking(Long memberId, Long bookingId, String type, long amount,
+                                                 long balanceAfter, String description) {
+        PointHistory history = byAdmin(memberId, type, amount, balanceAfter, description);
+        history.bookingId = bookingId;
         return history;
     }
 }

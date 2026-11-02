@@ -38,9 +38,9 @@ import kr.co.ticketon.admin.dto.AdminBookingExportRow;
 import lombok.RequiredArgsConstructor;
 
 /*
- * 관리자 예매·결제 조회 (목록·상세).
+ * 관리자 예매·결제 조회 (목록·상세·CSV).
  * 예매·좌석·결제·티켓은 다른 팀원 도메인 → 여기서는 조회만 한다.
- * TODO(관리자 취소·환불): 박지민 님(예매·좌석), 연승혁 님(환불)과 방식 정한 뒤 추가
+ * 관리자 취소·환불은 AdminBookingCancelService, 보상 포인트는 AdminBookingCompensationService 에 있다.
  */
 @Service
 @RequiredArgsConstructor
@@ -185,7 +185,8 @@ public class AdminBookingService {
         VenueSeat venueSeat = bs.getScheduleSeat().getVenueSeat();
         return new SeatItem(
                 bs.getBookingSeatId(),
-                bs.getScheduleSeat().getSeatGrade(),   // 좌석 등급은 회차 좌석(schedule_seat) 기준
+                bs.getScheduleSeat().getScheduleSeatId(),   // 배치도 강조용 회차 좌석 ID
+                bs.getScheduleSeat().getSeatGrade(),        // 좌석 등급은 회차 좌석(schedule_seat) 기준
                 venueSeat.getSection(),
                 venueSeat.getRowLabel(),
                 venueSeat.getSeatNumber(),

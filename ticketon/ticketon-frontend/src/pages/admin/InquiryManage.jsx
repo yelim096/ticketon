@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { getAdminInquiries, answerInquiry, refreshAdminBadges } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import AdminPagination from './AdminPagination';
+import { ANSWER_TEMPLATES, insertTemplate, removeTemplate, hasTemplate } from './inquiryTemplates';
 import './Admin.css';
 
 const PAGE_SIZE = 10;
@@ -43,6 +44,7 @@ export default function InquiryManage() {
   const [selected, setSelected] = useState(null);  // 선택한 문의
   const [answer, setAnswer] = useState('');        // 답변 입력값
   const [saving, setSaving] = useState(false);
+  const answerRef = useRef(null);                            // 템플릿을 넣은 뒤 답변 칸으로 커서 이동
 
   // 탭·페이지를 빠르게 바꿀 때 늦게 도착한 예전 응답이 화면을 덮어쓰지 않도록,
   // 요청마다 번호를 붙이고 가장 마지막 요청의 응답만 반영한다.
@@ -103,6 +105,35 @@ export default function InquiryManage() {
   const selectInquiry = (inquiry) => {
     setSelected(inquiry);
     setAnswer(inquiry.answer ?? ''); // 이미 답변이 있으면 불러와서 수정할 수 있게
+  };
+
+  // 템플릿 버튼: 문구가 없으면 넣고, 이미 있으면 뺀다 (규칙은 inquiryTemplates.js)
+  // 빨간색 표시는 따로 기억하지 않고 "답변에 문구가 들어 있는지"로 매번 판단 → 직접 지워도 표시가 같이 풀림
+  const toggleTemplate = (template) => {
+    const used = hasTemplate(answer, template.body);
+    const next = used
+      ? removeTemplate(answer, template.body, selected.nickname)
+      : insertTemplate(answer, template.body, selected.nickname);
+
+    if (next.length > ANSWER_MAX) {
+      alert(`답변은 최대 ${ANSWER_MAX.toLocaleString()}자까지 입력할 수 있습니다.`);
+      return;
+    }
+    setAnswer(next);
+
+    // 화면이 다시 그려진 뒤 답변 칸 맨 끝으로 커서 이동 (바로 이어서 고칠 수 있게)
+    requestAnimationFrame(() => {
+      const el = answerRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.length, next.length);
+      el.scrollTop = el.scrollHeight;
+    });
+  };
+
+  const clearAnswer = () => {
+    if (answer.trim() && !window.confirm('작성한 답변을 모두 지울까요?')) return;
+    setAnswer('');
   };
 
   const handleAnswer = async (e) => {
@@ -255,22 +286,52 @@ export default function InquiryManage() {
             <div className="admin-detail-content">{selected.content}</div>
 
             <form onSubmit={handleAnswer} className="admin-form">
+              {/* 자주 쓰는 답변 (label 밖에 둬서 버튼을 눌러도 textarea 클릭으로 처리되지 않게) */}
+              <div className="admin-answer-templates">
+                <p className="admin-answer-templates-title">
+                  자주 쓰는 답변 <span className="admin-form-help">누르면 넣고, 한 번 더 누르면 뺍니다</span>
+                </p>
+                <div className="admin-answer-templates-list">
+                  {ANSWER_TEMPLATES.map((t) => {
+                    const used = hasTemplate(answer, t.body);
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        className={`admin-answer-template${used ? ' is-used' : ''}`}
+                        onClick={() => toggleTemplate(t)}
+                        disabled={saving}
+                        aria-pressed={used}
+                        title={used ? '한 번 더 누르면 답변에서 뺍니다' : t.body}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <label>
                 답변
                 {selected.answeredAt && (
                   <span className="admin-form-help">마지막 답변: {formatDateTime(selected.answeredAt)}</span>
                 )}
                 <textarea
+                  ref={answerRef}
                   value={answer}
                   onChange={(e) => setAnswer(e.target.value)}
                   rows={8}
                   maxLength={ANSWER_MAX}
                   placeholder="답변 내용을 입력해 주세요"
                 />
+              </label>
+              <div className="admin-answer-footer">
+                <button type="button" className="admin-btn admin-btn-text" onClick={clearAnswer} disabled={saving || !answer}>
+                  내용 지우기
+                </button>
                 <span className="admin-form-help">
                   {answer.length.toLocaleString()} / {ANSWER_MAX.toLocaleString()}자
                 </span>
-              </label>
+              </div>
               <div className="admin-form-actions">
                 <button type="button" className="admin-btn" onClick={closeDetail} disabled={saving}>
                   닫기

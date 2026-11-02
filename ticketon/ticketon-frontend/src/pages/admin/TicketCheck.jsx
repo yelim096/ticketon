@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, formatDateTime } from '../../api/api';
 import { checkAdminTicket, checkInAdminTicket, getTodayEntries } from '../../services/adminService';
+import { gradeLabel } from './gradeLabel';
 import './Admin.css';
 
 const HISTORY_MAX = 10;       // 최근 처리 내역은 화면에서만 10건까지 (새로고침하면 사라짐)
@@ -279,7 +280,7 @@ export default function TicketCheck() {
                   <dt>공연장</dt><dd>{ticket.venueName}</dd>
                   <dt>좌석</dt>
                   <dd>
-                    <strong>{ticket.seatLabel}</strong> {ticket.seatGrade}석
+                    <strong>{ticket.seatLabel}</strong> {gradeLabel(ticket.seatGrade)}
                     {ticket.wheelchair && <span className="admin-badge admin-ticket-check-wheelchair">휠체어석</span>}
                   </dd>
                   <dt>회원</dt><dd>{ticket.memberNickname} ({ticket.memberLoginId})</dd>

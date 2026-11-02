@@ -7,9 +7,12 @@ import kr.co.ticketon.admin.constant.PerformanceStateConst;
 import kr.co.ticketon.admin.dto.AdminPerformanceCreateRequest;
 import kr.co.ticketon.admin.dto.AdminPerformanceDetailResponse;
 import kr.co.ticketon.admin.dto.AdminPerformanceResponse;
+import kr.co.ticketon.admin.dto.AdminVenuePlaceResponse;
 import kr.co.ticketon.admin.dto.AdminVenueResponse;
 import kr.co.ticketon.admin.repository.AdminPerformanceRepository;
+import kr.co.ticketon.admin.repository.AdminScheduleSeatRepository;
 import kr.co.ticketon.admin.repository.AdminVenueRepository;
+import kr.co.ticketon.admin.repository.AdminVenueSeatRepository;
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
 import kr.co.ticketon.performance.entity.Performance;
@@ -27,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 
+import java.util.Objects;
 import java.util.Optional;
 import java.time.LocalDate;
 import java.util.List;
@@ -43,6 +47,8 @@ public class AdminPerformanceService {
     private final AdminVenueRepository venueRepository;                   // 관리자 전용 (공연장 목록)
     private final PerformanceImageRepository performanceImageRepository;  // 최현이 님 Repository (조회·포스터 저장)
     private final AdminScheduleRepository scheduleRepository;             // 관리자 전용 (공연 수정 때 회차 검사)
+    private final AdminVenueSeatRepository venueSeatRepository;           // 관리자 전용 (세부 공연장 목록·이름)
+    private final AdminScheduleSeatRepository scheduleSeatRepository;     // 관리자 전용 (회차 좌석이 쓰는 홀)
 
     // save()는 ID를 직접 정하는 엔티티에서 merge(같은 ID가 있으면 덮어쓰기)로 동작하므로,
     // 새 공연은 persist(무조건 INSERT, 같은 ID가 있으면 에러)로 저장한다.
@@ -74,7 +80,9 @@ public class AdminPerformanceService {
     public AdminPerformanceDetailResponse getPerformance(String performanceId) {
         Performance performance = findPerformanceById(performanceId);
         List<PerformanceImage> images = performanceImageRepository.findByPerformanceId(performanceId);
-        return AdminPerformanceDetailResponse.from(performance, images, isAdminPerformance(performanceId));
+        String placeId = blankToNull(performance.getPrfplccd());
+        String placeName = placeId == null ? null : venueSeatRepository.findPlaceName(placeId).orElse(null);
+        return AdminPerformanceDetailResponse.from(performance, images, placeName, isAdminPerformance(performanceId));
     }
 
     // 공연장 목록 (등록 화면 select)
@@ -82,6 +90,14 @@ public class AdminPerformanceService {
         return venueRepository.findAllByOrderByFcltynmAsc().stream()
                 .map(AdminVenueResponse::from)
                 .toList();
+    }
+
+    // 세부 공연장(홀) 목록 (등록 화면의 두 번째 select)
+    public List<AdminVenuePlaceResponse> getPlaces(String venueId) {
+        if (!venueRepository.existsById(venueId)) {
+            throw new BusinessException(ErrorCode.VENUE_NOT_FOUND);
+        }
+        return venueSeatRepository.findPlacesWithSeatCount(venueId);
     }
 
     // 공연 등록 → 새 공연 ID 반환
@@ -93,6 +109,7 @@ public class AdminPerformanceService {
 
         Venue venue = venueRepository.findById(request.venueId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.VENUE_NOT_FOUND));
+        String placeId = validatePlace(venue.getVenueId(), request.placeId());
 
         String performanceId = nextPerformanceId();
 
@@ -124,6 +141,11 @@ public class AdminPerformanceService {
                     .build());
         }
 
+        // 홀 코드는 맨 마지막에 저장 (위 INSERT 들이 먼저 flush 된 뒤 UPDATE)
+        if (placeId != null) {
+            performanceRepository.updatePlaceCode(performanceId, placeId);
+        }
+
         return performanceId;
     }
 
@@ -135,6 +157,8 @@ public class AdminPerformanceService {
      *  - KOPIS 공연(TO 로 시작하지 않음): 매일 새벽 KOPIS 동기화가 다시 덮어쓰므로 관리자 수정 불가
      *  - 취소되지 않은 회차가 새 기간 밖에 남게 되는 경우 (예: 회차가 12/20 인데 종료일을 12/10 으로)
      *  - 취소되지 않은 회차가 있는데 공연장을 바꾸는 경우 (회차는 원래 공연장 기준으로 만들어져 있음)
+     *  - 취소되지 않은 회차가 있는데 세부 공연장(홀)을 바꾸는 경우 (회차 좌석이 원래 홀 배치도로 만들어져 있음)
+     *    단, 이 기능 전에 등록해서 홀이 비어 있던 공연은 "회차 좌석이 만들어진 홀"을 고르면 허용 (빈 값 채우기)
      */
     @Transactional
     public AdminPerformanceDetailResponse updatePerformance(String performanceId, AdminPerformanceCreateRequest request) {
@@ -148,11 +172,17 @@ public class AdminPerformanceService {
         }
         Venue venue = venueRepository.findById(request.venueId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.VENUE_NOT_FOUND));
+        String placeId = validatePlace(venue.getVenueId(), request.placeId());
 
         // 회차와 맞는지 검사
+        boolean hasActiveSchedule = scheduleRepository.existsActiveSchedule(performanceId, ScheduleStatusConst.CANCELLED);
         boolean venueChanged = performance.getVenue() == null
                 || !performance.getVenue().getVenueId().equals(venue.getVenueId());
-        if (venueChanged && scheduleRepository.existsActiveSchedule(performanceId, ScheduleStatusConst.CANCELLED)) {
+        if (venueChanged && hasActiveSchedule) {
+            throw new BusinessException(ErrorCode.PERFORMANCE_SCHEDULE_CONFLICT);
+        }
+        String oldPlaceId = blankToNull(performance.getPrfplccd());
+        if (hasActiveSchedule && !Objects.equals(oldPlaceId, placeId) && !canFillPlace(performanceId, oldPlaceId, placeId)) {
             throw new BusinessException(ErrorCode.PERFORMANCE_SCHEDULE_CONFLICT);
         }
         if (scheduleRepository.existsActiveOutsidePeriod(performanceId,
@@ -179,6 +209,11 @@ public class AdminPerformanceService {
 
         updatePoster(performanceId, request.posterUrl());
 
+        // 홀 코드는 맨 마지막에 (위 변경을 flush 한 뒤 UPDATE → 영속성 컨텍스트를 비우고 아래에서 새로 조회)
+        if (!Objects.equals(oldPlaceId, placeId)) {
+            performanceRepository.updatePlaceCode(performanceId, placeId);
+        }
+
         return getPerformance(performanceId);
     }
 
@@ -203,6 +238,45 @@ public class AdminPerformanceService {
                     .displayOrder(1)
                     .build());
         }
+    }
+
+    /*
+     * 세부 공연장(홀) 검사 → 저장할 홀 ID (홀이 없는 공연시설이면 null).
+     *  - 공연시설에 홀이 있으면 반드시 하나 골라야 함 (VENUE_PLACE_REQUIRED)
+     *  - 고른 홀이 그 공연시설의 홀이 아니면 VENUE_PLACE_INVALID (공연장을 바꾸고 예전 홀 값이 남은 경우 등)
+     */
+    private String validatePlace(String venueId, String placeId) {
+        List<String> placeIds = venueSeatRepository.findPlaceIds(venueId);
+        if (placeIds.isEmpty()) {
+            if (placeId != null) {
+                throw new BusinessException(ErrorCode.VENUE_PLACE_INVALID);
+            }
+            return null;
+        }
+        if (placeId == null) {
+            throw new BusinessException(ErrorCode.VENUE_PLACE_REQUIRED);
+        }
+        if (!placeIds.contains(placeId)) {
+            throw new BusinessException(ErrorCode.VENUE_PLACE_INVALID);
+        }
+        return placeId;
+    }
+
+    /*
+     * 회차가 있는데 홀 값이 바뀔 때, "비어 있던 홀을 채우는 것"이면 허용.
+     * 회차 좌석이 만들어진 홀이 없거나(좌석 없는 회차뿐) 그 홀과 같은 홀을 고른 경우만 true
+     */
+    private boolean canFillPlace(String performanceId, String oldPlaceId, String newPlaceId) {
+        if (oldPlaceId != null || newPlaceId == null) {
+            return false;
+        }
+        List<String> usedPlaces = scheduleSeatRepository.findPlaceIdsOfActiveSchedules(
+                performanceId, ScheduleStatusConst.CANCELLED);
+        return usedPlaces.isEmpty() || (usedPlaces.size() == 1 && usedPlaces.get(0).equals(newPlaceId));
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     // 관리자가 등록한 공연인지 (ID가 TO 로 시작)

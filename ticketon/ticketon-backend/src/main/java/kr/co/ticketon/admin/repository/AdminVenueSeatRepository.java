@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import kr.co.ticketon.admin.dto.AdminSeatGradeCount;
+import kr.co.ticketon.admin.dto.AdminVenuePlaceResponse;
 import kr.co.ticketon.seat.entity.VenueSeat;
 
 /*
@@ -36,6 +37,22 @@ public interface AdminVenueSeatRepository extends JpaRepository<VenueSeat, Long>
               and vs.venueId in (select p.mt13id from VenuePlace p where p.venue.venueId = :venueId)
             """)
     List<String> findSeatedPlaceIds(@Param("venueId") String venueId);
+
+    /*
+     * 공연시설 안의 세부 공연장 목록 + 홀마다 사용 중 좌석 수 (공연 등록 화면 select 용, 이름순).
+     * 좌석 수는 상관 서브쿼리 → 홀이 몇 개 안 돼서 부담 없음
+     */
+    @Query("""
+            select new kr.co.ticketon.admin.dto.AdminVenuePlaceResponse(
+                p.mt13id,
+                p.prfplcnm,
+                (select count(vs) from VenueSeat vs where vs.venueId = p.mt13id and vs.active = true)
+            )
+            from VenuePlace p
+            where p.venue.venueId = :venueId
+            order by p.prfplcnm asc
+            """)
+    List<AdminVenuePlaceResponse> findPlacesWithSeatCount(@Param("venueId") String venueId);
 
     /* 세부 공연장 이름 (예: 오페라극장) */
     @Query("""
