@@ -6,11 +6,10 @@ import { restoreLogin } from '../api/api';
 import MainLayout from '../components/layout/MainLayout';
 import SupportLayout from '../pages/support/SupportLayout';
 
-
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
 
-// 사이트 정보 (회사 소개·약관 등)
+// 사이트 정보
 import CompanyPage from '../pages/info/CompanyPage';
 import TermsPage from '../pages/info/TermsPage';
 import PrivacyPage from '../pages/info/PrivacyPage';
@@ -18,32 +17,33 @@ import YouthPolicyPage from '../pages/info/YouthPolicyPage';
 import TicketSalesPage from '../pages/info/TicketSalesPage';
 import NotFound from '../components/common/NotFound';
 
-// 접근 제한 (로그인 회원 / 관리자)
+// 접근 제한
 import PrivateRoute from './PrivateRoute';
 import AdminRoute from './AdminRoute';
 
-// 2번: 최현이 (공연/공연장/회차)
+// 공연
 import MainPage from '../pages/performance/MainPage';
 import PerformanceList from '../pages/performance/PerformanceList';
 import PerformanceDetail from '../pages/performance/PerformanceDetail';
 
-// 1번: 곽예림 (인증/마이페이지)
+// 인증 및 마이페이지
 import Login from '../pages/auth/Login';
 import Signup from '../pages/auth/Signup';
 import MyPage from '../pages/member/MyPage';
 import MemberEdit from '../pages/member/MemberEdit';
+import WishlistPage from '../pages/member/WishlistPage';
 
-// 3번: 박지민 (좌석/예매)
+// 좌석 및 예매
 import SeatSelect from '../pages/seat/SeatSelect';
 import BookingConfirm from '../pages/seat/BookingConfirm';
 
-// 4번: 연승혁 (결제/티켓)
+// 결제 및 티켓
 import PaymentPage from '../pages/payment/PaymentPage';
 import PaymentResult from '../pages/payment/PaymentResult';
 import TicketList from '../pages/ticket/TicketList';
 import TicketDetail from '../pages/ticket/TicketDetail';
 
-// 5번: 정연서 (관리자·고객센터)
+// 관리자 및 고객센터
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import SalesStats from '../pages/admin/SalesStats';
 import PerformanceManage from '../pages/admin/PerformanceManage';

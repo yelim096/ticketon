@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.servlet.http.HttpServletResponse;
+import kr.co.ticketon.wishlist.service.WishlistService;
 import kr.co.ticketon.auth.service.VerificationService;
 import kr.co.ticketon.auth.token.TokenService;
 import kr.co.ticketon.global.exception.BusinessException;
@@ -45,6 +46,7 @@ public class MemberService {
     private final VerificationService verificationService;
     private final TokenService tokenService;
     private final MemberPreferenceService preferenceService;
+    private final WishlistService wishlistService;
 
     private static final String ADMIN_NICKNAME = "관리자";
 
@@ -175,6 +177,7 @@ public class MemberService {
         }
 
         preferenceService.deleteAll(memberId);
+        wishlistService.deleteAll(memberId);
         tokenService.revokeAll(memberId);
         member.withdraw(LocalDateTime.now());
         tokenService.clearCookies(response);
@@ -257,6 +260,7 @@ public class MemberService {
         }
 
         preferenceService.deleteAll(memberId);
+        wishlistService.deleteAll(memberId);
         tokenService.revokeAll(memberId);
         member.withdraw(LocalDateTime.now());
         log.info("관리자 탈퇴 처리: actorId={}, memberId={}", actorId, memberId);
