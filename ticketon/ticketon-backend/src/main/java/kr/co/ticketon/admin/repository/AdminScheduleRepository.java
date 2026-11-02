@@ -50,7 +50,6 @@ public interface AdminScheduleRepository extends JpaRepository<PerformanceSchedu
 
     /*
      * 회차 시간 변경 — 취소되지 않은 회차만.
-     * TODO(좌석 연동): "선점·예매 좌석이 없을 때만" 조건(not exists ScheduleSeat ...) 추가
      * @return 실제로 바뀐 행 수 (1: 성공, 0: 이미 취소됨)
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -74,7 +73,6 @@ public interface AdminScheduleRepository extends JpaRepository<PerformanceSchedu
 
     /*
      * 회차 취소 — 취소되지 않은 회차만.
-     * TODO(좌석 연동): "선점·예매 좌석이 없을 때만" 조건 추가
      * @return 실제로 바뀐 행 수 (1: 성공, 0: 이미 취소됨)
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

@@ -1,11 +1,12 @@
-import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getAdminBookings, getAdminBooking, cancelAdminBooking, downloadBookingsCsv } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import AdminPagination from './AdminPagination';
+import BookingCompensation from './BookingCompensation';
+import { gradeLabel } from './gradeLabel';
 import './Admin.css';
 import { Link, useSearchParams } from 'react-router-dom';
-
 
 
 const PAGE_SIZE = 10;
@@ -31,6 +32,7 @@ const TICKET_STATUS = { ISSUED: '발급', USED: '사용', CANCELLED: '취소' };
 
 const labelOf = (list, value) => list.find((s) => s.value === value)?.label ?? value ?? '-';
 const won = (v) => `${Number(v ?? 0).toLocaleString()}원`;
+const point = (v) => `${Number(v ?? 0).toLocaleString()}P`;
 
 // 좌석 위치: '1층 A열 3번' (값이 없는 칸은 건너뜀)
 const seatText = (s) =>
@@ -39,6 +41,33 @@ const seatText = (s) =>
 const EMPTY_SEARCH = { from: '', to: '', status: '', paymentStatus: '', q: '' };
 
 const EMPTY_CANCEL = { reason: '', cancelFee: '' };
+
+// ===== 회원 취소 정책 (백엔드 BookingCancellationPolicy 와 같게 유지) =====
+//  관람일 8일 전 이전 0% / 7~4일 전 20% / 3~1일 전 30% (원 단위 버림) / 당일·이후 회원은 취소 불가
+//  ※ 관리자 취소는 날짜 제한이 없고 수수료도 직접 입력 → 여기 값은 "안내 + 버튼으로 넣기" 용도
+const policyRateOf = (days) => (days <= 3 ? 0.3 : days <= 7 ? 0.2 : 0);
+
+// 관람일까지 남은 날 수 · 수수료율 · 수수료 (closed: 회원 정책상 취소 불가 기간)
+const policyFeeOf = (startAt, paidAmount) => {
+  if (!startAt) return null;
+  const showDay = new Date(`${startAt.slice(0, 10)}T00:00:00`);   // 관람일 0시
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);                                      // 오늘 0시
+  const days = Math.round((showDay - today) / 86_400_000);
+
+  if (days <= 0) return { days, rate: 0, fee: 0, closed: true };
+  const rate = policyRateOf(days);
+  return { days, rate, fee: Math.floor(Number(paidAmount ?? 0) * rate), closed: false };
+};
+
+// 정책 한 줄 설명: '관람 5일 전 · 수수료 20% (2,000원)'
+const policyText = (policy) => {
+  if (policy.closed) return '관람일 당일·이후 — 회원은 직접 취소할 수 없음';
+  if (policy.rate === 0) return `관람 ${policy.days}일 전 · 수수료 없음 (전액 환불)`;
+  return `관람 ${policy.days}일 전 · 수수료 ${Math.round(policy.rate * 100)}% (${won(policy.fee)})`;
+};
+
+const CANCELLED_BY_LABEL = { MEMBER: '회원', ADMIN: '관리자', SYSTEM: '자동' };
 const REASON_MAX = 200;
 
 // 관리자 취소 가능: 예매 확정 + 결제 완료 + 입장(USED)한 티켓 없음 (서버도 같은 조건으로 한 번 더 검사)
@@ -164,10 +193,12 @@ function BookingManageView({ memberId, memberLabel }) {
     }
 
     // PG 환불은 되돌릴 수 없어서 한 번 더 확인
+    const usedPoint = Number(detail.pointUsed ?? 0);
     const message =
       `예매번호 ${detail.bookingNumber}\n` +
-      `환불 금액 ${won(paidAmount - cancelFee)} (수수료 ${won(cancelFee)})\n\n` +
-      '예매를 취소하고 환불할까요? 되돌릴 수 없습니다.';
+      `카드 환불 ${won(paidAmount - cancelFee)} (수수료 ${won(cancelFee)})\n` +
+      (usedPoint > 0 ? `포인트 복구 ${point(usedPoint)}\n` : '') +
+      '\n예매를 취소하고 환불할까요? 되돌릴 수 없습니다.';
     if (!window.confirm(message)) return;
 
     try {
@@ -404,18 +435,49 @@ function BookingManageView({ memberId, memberLabel }) {
                   <dt>취소일시</dt>
                   <dd>
                     {formatDateTime(detail.cancelledAt)}
-                    {detail.cancelledBy && <span className="cell-sub"> ({detail.cancelledBy})</span>}
+                    {detail.cancelledBy && (
+                      <span className="cell-sub"> ({CANCELLED_BY_LABEL[detail.cancelledBy] ?? detail.cancelledBy})</span>
+                    )}
                   </dd>
+                  {Number(detail.cancelFee) > 0 && (
+                    <>
+                      <dt>취소 수수료</dt>
+                      <dd>{won(detail.cancelFee)}</dd>
+                    </>
+                  )}
                 </>
               )}
+              {/* 확정 예매: 지금 회원이 취소하면 수수료가 얼마인지 (문의 응대용) */}
+              {detail.status === 'CONFIRMED' && detail.payment?.status === 'PAID' && (() => {
+                const policy = policyFeeOf(detail.startAt, detail.payment.amount);
+                return policy && (
+                  <>
+                    <dt>회원 취소 시</dt>
+                    <dd className={policy.closed ? 'cell-sub' : undefined}>{policyText(policy)}</dd>
+                  </>
+                );
+              })()}
             </dl>
 
-            <h3 className="admin-section-title">좌석 · 티켓</h3>
+            <h3 className="admin-section-title booking-seat-title">
+              좌석 · 티켓
+              {/* 회차 좌석 현황 화면에서 이 예매 좌석만 강조해서 보기 (취소된 예매도 "어느 자리였는지" 확인 가능) */}
+              {detail.scheduleId && detail.seats.length > 0 && (
+                <Link
+                  className="admin-link booking-seat-map-link"
+                  to={`/admin/schedules/${detail.scheduleId}/seats?seats=${detail.seats
+                    .map((s) => s.scheduleSeatId)
+                    .join(',')}&booking=${encodeURIComponent(detail.bookingNumber)}`}
+                >
+                  배치도에서 보기 ›
+                </Link>
+              )}
+            </h3>
             <ul className="booking-seat-list">
               {detail.seats.map((s) => (
                 <li key={s.bookingSeatId}>
                   <span>
-                    <strong>{s.seatGrade}석</strong> · {seatText(s)}
+                    <strong>{gradeLabel(s.seatGrade)}</strong> · {seatText(s)}
                   </span>
                   <span className="booking-seat-right">
                     {won(s.price)}
@@ -461,13 +523,15 @@ function BookingManageView({ memberId, memberLabel }) {
             <dl className="booking-amount">
               <dt>총액</dt>
               <dd>{won(detail.totalAmount)}</dd>
-              <dt>할인 (쿠폰·포인트)</dt>
-              <dd>{Number(detail.discountAmount) > 0 ? `-${won(detail.discountAmount)}` : won(0)}</dd>
+              <dt>쿠폰 할인</dt>
+              <dd>{Number(detail.couponDiscount) > 0 ? `-${won(detail.couponDiscount)}` : won(0)}</dd>
+              <dt>포인트 사용</dt>
+              <dd>{Number(detail.pointUsed) > 0 ? `-${point(detail.pointUsed)}` : point(0)}</dd>
               <dt className="is-total">결제금액</dt>
               <dd className="is-total">{won(detail.finalAmount)}</dd>
             </dl>
 
-                        {/* 관리자 취소·환불 (금액 요약 아래) */}
+            {/* 관리자 취소·환불 (금액 요약 아래) */}
             {canCancel(detail) && (
               <button
                 type="button"
@@ -478,9 +542,18 @@ function BookingManageView({ memberId, memberLabel }) {
               </button>
             )}
 
-            {/* 취소 · 환불 입력 (모달) — 패널이 좁아서 입력칸과 설명이 붙어 보이지 않도록 모달로 띄운다 */}
-            {canCancel(detail) && cancelOpen && (
-              <div className="admin-modal-backdrop" onClick={() => !cancelling && closeCancelForm()}>
+            {/* 보상 포인트 (좌석 파손 등) — 예매가 바뀌면 key 로 새로 그려서 이력·입력값이 섞이지 않게 */}
+            <BookingCompensation key={detail.bookingId} booking={detail} />
+
+            {/*
+              취소 · 환불 입력 (모달)
+              상세 패널(aside)은 sticky·좁은 화면 transform 이 걸려 있어서, 안에 두면 모달이 패널에 갇히거나 사이드바 밑에 깔린다
+              → createPortal 로 body 바로 아래에 그린다 (React 이벤트·state 는 그대로 이 컴포넌트 것)
+              body 아래는 .admin-page 밖이라 색상 변수·입력칸 스타일이 안 붙으므로 배경에 admin-page 클래스를 같이 준다
+              (padding·background 는 Admin.css 에서 뒤에 나오는 .admin-modal-backdrop 값이 이김)
+            */}
+            {canCancel(detail) && cancelOpen && createPortal(
+              <div className="admin-page admin-modal-backdrop" onClick={() => !cancelling && closeCancelForm()}>
                 <div className="admin-modal booking-cancel-modal" onClick={(e) => e.stopPropagation()}>
                   <h2>예매 취소 · 환불</h2>
 
@@ -488,8 +561,14 @@ function BookingManageView({ memberId, memberLabel }) {
                   <dl className="admin-dl booking-cancel-summary">
                     <dt>예매번호</dt>
                     <dd>{detail.bookingNumber}</dd>
-                    <dt>결제금액</dt>
+                    <dt>카드 결제</dt>
                     <dd>{won(detail.payment.amount)}</dd>
+                    {Number(detail.pointUsed) > 0 && (
+                      <>
+                        <dt>포인트 사용</dt>
+                        <dd>{point(detail.pointUsed)}</dd>
+                      </>
+                    )}
                   </dl>
 
                   <form onSubmit={handleCancel} className="admin-form">
@@ -520,12 +599,54 @@ function BookingManageView({ memberId, memberLabel }) {
                         placeholder="0"
                       />
                     </label>
-                    <p className="admin-form-help">
-                      비우면 0원 (전액 환불) · 환불 예정{' '}
-                      <strong className="booking-cancel-refund">
-                        {won(Math.max(Number(detail.payment.amount) - Number(cancelForm.cancelFee || 0), 0))}
-                      </strong>
-                    </p>
+                    <p className="admin-form-help">비우면 0원 (전액 환불)</p>
+                    {/* 회원 취소 정책 기준 수수료 안내 + 버튼으로 넣기 (자동으로 넣지 않음: 주최 측 사정이면 전액 환불이 맞음) */}
+                    {(() => {
+                      const policy = policyFeeOf(detail.startAt, detail.payment.amount);
+                      if (!policy) return null;
+                      return (
+                        <p className="admin-form-help admin-policy-fee">
+                          <span>회원 정책 기준: {policyText(policy)}</span>
+                          {!policy.closed && policy.fee > 0 && (
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-text"
+                              onClick={() => setCancelForm({ ...cancelForm, cancelFee: String(policy.fee) })}
+                              disabled={cancelling}
+                            >
+                              정책대로 넣기
+                            </button>
+                          )}
+                        </p>
+                      );
+                    })()}
+                    {/* 환불 예정 금액: 수수료를 입력하면 바로 바뀌고, 크게 보여서 잘못 입력했는지 한눈에 확인 */}
+                    <div className="booking-refund-box">
+                      <div className="booking-refund-row">
+                        <span>카드 결제</span>
+                        <span>{won(detail.payment.amount)}</span>
+                      </div>
+                      <div className="booking-refund-row">
+                        <span>취소 수수료</span>
+                        <span>- {won(cancelForm.cancelFee || 0)}</span>
+                      </div>
+                      <div className="booking-refund-row is-total">
+                        <span>카드 환불 예정</span>
+                        <strong>
+                          {won(Math.max(Number(detail.payment.amount) - Number(cancelForm.cancelFee || 0), 0))}
+                        </strong>
+                      </div>
+                      {/* 포인트는 수수료와 상관없이 쓴 만큼 전부 회원에게 돌아간다 (PaymentService.refund → restoreUsedPoints) */}
+                      {Number(detail.pointUsed) > 0 && (
+                        <div className="booking-refund-row is-point">
+                          <span>포인트 복구</span>
+                          <strong>+{point(detail.pointUsed)}</strong>
+                        </div>
+                      )}
+                    </div>
+                    {Number(detail.pointUsed) > 0 && (
+                      <p className="admin-form-help">수수료는 카드 결제 금액에서만 빠지고, 사용한 포인트는 전액 돌려줍니다.</p>
+                    )}
 
                     <div className="admin-form-actions">
                       <button type="button" className="admin-btn" onClick={closeCancelForm} disabled={cancelling}>
@@ -537,7 +658,8 @@ function BookingManageView({ memberId, memberLabel }) {
                     </div>
                   </form>
                 </div>
-              </div>
+              </div>,
+              document.body,
             )}
           </aside>
         )}

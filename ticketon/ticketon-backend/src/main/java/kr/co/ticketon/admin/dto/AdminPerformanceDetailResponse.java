@@ -17,6 +17,8 @@ public record AdminPerformanceDetailResponse(
         LocalDate endDate,
         String venueId,
         String venueName,
+        String placeId,          // 세부 공연장(홀) mt13id (없으면 null)
+        String placeName,        // 세부 공연장 이름 (예: 오페라극장)
         LocalDateTime createdAt,
         List<ImageResponse> images,
 
@@ -38,7 +40,8 @@ public record AdminPerformanceDetailResponse(
         }
     }
 
-    public static AdminPerformanceDetailResponse from(Performance p, List<PerformanceImage> images, boolean editable) {
+    public static AdminPerformanceDetailResponse from(Performance p, List<PerformanceImage> images,
+                                                      String placeName, boolean editable) {
         String posterUrl = images.stream()
                 .filter(image -> "POSTER".equals(image.getImageType()))
                 .map(PerformanceImage::getImageUrl)
@@ -54,6 +57,8 @@ public record AdminPerformanceDetailResponse(
                 p.getPrfpdto(),
                 p.getVenue() != null ? p.getVenue().getVenueId() : null,
                 p.getVenue() != null ? p.getVenue().getFcltynm() : null,
+                blankToNull(p.getPrfplccd()),   // placeId  ← 추가
+                placeName,                      // placeName ← 추가
                 p.getCreatedAt(),
                 images.stream().map(ImageResponse::from).toList(),
                 p.getPrfruntime(),
@@ -65,5 +70,10 @@ public record AdminPerformanceDetailResponse(
                 posterUrl,
                 editable
         );
+    }
+
+    // prfplccd 가 '' 이나 공백으로 저장된 경우도 "홀 없음(null)"으로 맞춘다  ← 추가
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }

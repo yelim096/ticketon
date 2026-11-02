@@ -75,6 +75,8 @@ public enum ErrorCode {
     VENUE_NOT_FOUND(HttpStatus.NOT_FOUND),              // 없는 공연장
     PERFORMANCE_NOT_EDITABLE(HttpStatus.BAD_REQUEST),   // KOPIS 공연은 관리자 수정 불가 (관리자 등록 TO... 만)
     PERFORMANCE_SCHEDULE_CONFLICT(HttpStatus.CONFLICT), // 등록된 회차와 맞지 않음 (기간 밖 회차 / 회차 있는데 공연장 변경)
+    VENUE_PLACE_REQUIRED(HttpStatus.BAD_REQUEST),       // 세부 공연장(홀)이 있는 공연시설인데 홀을 고르지 않음
+    VENUE_PLACE_INVALID(HttpStatus.BAD_REQUEST),        // 고른 홀이 그 공연시설의 홀이 아님
 
     // 회차 (관리자)
     SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND),
@@ -112,6 +114,8 @@ public enum ErrorCode {
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND),
     BOOKING_NOT_CANCELLABLE(HttpStatus.CONFLICT), // 예매 확정(CONFIRMED)이 아니라 관리자 취소 불가
     BOOKING_CANCEL_CLOSED(HttpStatus.CONFLICT), // 공연 당일에는 확정 예매 취소·환불 불가
+    BOOKING_NOT_COMPENSABLE(HttpStatus.CONFLICT),      // 보상 포인트: 예매 확정·취소 건만 가능 (결제 대기·만료 X)
+    COMPENSATION_ALREADY_GIVEN(HttpStatus.CONFLICT),   // 보상 포인트: 이 예매에 이미 지급함 (추가 지급은 확인 후 다시 요청)
 
     // 포인트 (관리자)
     POINT_INSUFFICIENT(HttpStatus.BAD_REQUEST),

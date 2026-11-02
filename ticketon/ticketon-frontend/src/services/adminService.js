@@ -49,6 +49,15 @@ export const getDashboard = async () => {
   return data.data;
 };
 
+// 대시보드 "오늘 운영" → { pendingPaymentCount, refundRemainingCount, noSeatScheduleCount,
+//   schedules: [{ scheduleId, performanceId, performanceTitle, venueName, startAt, endAt, totalSeats, bookedSeats,
+//                 heldSeats, blockedSeats, availableSeats, issuedTickets, enteredTickets }],
+//   attentionSchedules: [{ scheduleId, performanceId, performanceTitle, startAt, type, count }] }
+export const getDashboardOperations = async () => {
+  const { data } = await api.get('/admin/dashboard/operations');
+  return data.data;
+};
+
 // ==== 매출 통계 ====
 // 기간(결제일)·단위(DAY/MONTH)별 매출 요약·추이·공연 순위·비중
 export const getSalesStats = async ({ from = '', to = '', unit = 'DAY', top = 5 } = {}) => {
@@ -145,6 +154,12 @@ export const getAdminBooking = async (bookingId) => {
 export const getAdminVenues = async () => {
   const { data } = await api.get('/admin/venues');
   return data.data; // [{ venueId, name, area }]
+};
+
+// 공연시설 안의 세부 공연장(홀) 목록 (공연 등록 두 번째 select)
+export const getAdminVenuePlaces = async (venueId) => {
+  const { data } = await api.get(`/admin/venues/${encodeURIComponent(venueId)}/places`);
+  return data.data; // [{ placeId, name, seatCount }]
 };
 
 // 공연 등록 → 새 공연 ID (예: 'TO000001')
@@ -319,5 +334,54 @@ export const checkInAdminTicket = async (ticketId) => {
 // 오늘 회차별 입장 현황 → [{ scheduleId, performanceTitle, venueName, startAt, enteredCount, issuedCount }]
 export const getTodayEntries = async () => {
   const { data } = await api.get('/admin/tickets/today');
+  return data.data;
+};
+
+// ===== 회차 좌석 현황 · 판매 중지 =====
+// 좌석 현황 → { scheduleId, performanceId, performanceTitle, venueName, placeName, startAt, scheduleStatus, editable,
+//               seats: [{ scheduleSeatId, floor, section, rowLabel, seatNumber, seatGrade, price, wheelchair,
+//                         status, holdExpiresAt, posX, posY, bookingId }] }
+export const getScheduleSeats = async (scheduleId) => {
+  const { data } = await api.get(`/admin/schedules/${scheduleId}/seats`);
+  return data.data;
+};
+
+// 판매 중지(AVAILABLE → BLOCKED) → { requested, changed, skipped }
+export const blockScheduleSeats = async (scheduleId, scheduleSeatIds) => {
+  const { data } = await api.post(`/admin/schedules/${scheduleId}/seats/block`, { scheduleSeatIds });
+  return data.data;
+};
+
+// 판매 재개(BLOCKED → AVAILABLE) → { requested, changed, skipped }
+export const unblockScheduleSeats = async (scheduleId, scheduleSeatIds) => {
+  const { data } = await api.post(`/admin/schedules/${scheduleId}/seats/unblock`, { scheduleSeatIds });
+  return data.data;
+};
+
+// ==== 예매 보상 포인트 (예매 상세) ====
+// 이 예매에 지급한 보상 이력 → [{ pointHistoryId, type, amount, balanceAfter, description, bookingId, createdAt }]
+export const getBookingCompensations = async (bookingId) => {
+  const { data } = await api.get(`/admin/bookings/${bookingId}/compensations`);
+  return data.data;
+};
+
+// 보상 지급 → 저장된 이력 한 줄. 이미 보상한 예매면 409 COMPENSATION_ALREADY_GIVEN (additional: true 로 다시 보내면 추가 지급)
+export const compensateBooking = async (bookingId, { amount, reason, additional = false }) => {
+  const { data } = await api.post(`/admin/bookings/${bookingId}/compensations`, { amount, reason, additional });
+  return data.data;
+};
+
+// ==== 의심 예매 모니터링 ====
+// from·to 를 비우면 최근 7일 (최대 31일)
+// → { from, to,
+//     rules:   [{ type, label, threshold, description }],
+//     members: [{ memberId, loginId, nickname, memberStatus, bookingCount, confirmedCount, memberCancelCount,
+//                 expiredCount, maxSeatsInSchedule, maxSeatsPerformance, maxSeatsStartAt, maxBurstCount,
+//                 lastBookingAt, reasons: ['MANY_BOOKINGS' | 'REPEAT_CANCEL' | 'SEAT_OVER_LIMIT' | 'BURST'] }] }
+export const getSuspiciousMembers = async ({ from = '', to = '' } = {}) => {
+  const params = {};
+  if (from) params.from = from;
+  if (to) params.to = to;
+  const { data } = await api.get('/admin/monitoring/suspicious', { params });
   return data.data;
 };

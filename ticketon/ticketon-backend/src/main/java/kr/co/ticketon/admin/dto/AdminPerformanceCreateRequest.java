@@ -27,6 +27,11 @@ public record AdminPerformanceCreateRequest(
         @Size(max = 20)
         String venueId,
 
+        // 세부 공연장(홀) = venue_place.mt13id. 공연시설에 홀이 있으면 서비스에서 필수로 검사한다
+        // (회차 좌석을 어느 홀 배치도로 만들지 정하는 값 → performance.prfplccd 에 저장)
+        @Size(max = 30, message = "세부 공연장 값이 올바르지 않습니다.")
+        String placeId,
+
         @NotNull(message = "공연 시작일은 필수입니다.")
         LocalDate startDate,
 
@@ -60,6 +65,7 @@ public record AdminPerformanceCreateRequest(
         title = trim(title);
         genre = trim(genre);
         venueId = trim(venueId);
+        placeId = blankToNull(placeId);
         runtime = blankToNull(runtime);
         age = blankToNull(age);
         cast = blankToNull(cast);

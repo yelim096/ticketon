@@ -56,6 +56,8 @@ import NoticePage from '../pages/support/NoticePage';
 import NoticeDetail from '../pages/support/NoticeDetail';
 import InquiryPage from '../pages/support/InquiryPage';
 import FaqPage from '../pages/support/FaqPage'
+import ScheduleSeats from '../pages/admin/ScheduleSeats';
+import SuspiciousBookings from '../pages/admin/SuspiciousBookings';
 
 import TicketCheck from '../pages/admin/TicketCheck';  
 
@@ -143,11 +145,14 @@ export default function AppRouter() {
           <Route path="sales" element={<SalesStats />} />
           <Route path="performances" element={<PerformanceManage />} />
           <Route path="performances/:performanceId/schedules" element={<ScheduleManage />} />
+          <Route path="schedules/:scheduleId/seats" element={<ScheduleSeats />} />
           <Route path="bookings" element={<BookingManage />} />
           <Route path="tickets/check" element={<TicketCheck />} />
+          <Route path="monitoring/suspicious" element={<SuspiciousBookings />} />
           <Route path="notices" element={<NoticeManage />} />
           <Route path="faqs" element={<FaqManage />} />
           <Route path="inquiries" element={<InquiryManage />} />
+
 
           {/* /admin/ 아래 없는 주소 → 관리자 화면 안에서 404 안내 */}
           <Route path="*" element={<NotFound admin />} />
