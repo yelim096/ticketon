@@ -10,6 +10,11 @@ import "./Member.css";
 import AdminPointPanel from "../admin/AdminPointPanel";
 import AdminMemberSummary from "../admin/AdminMemberSummary";
 import AddressField from "./AddressField";
+import WithdrawalNotice from "./WithdrawalNotice";
+import ErrorPage from "../../components/common/ErrorPage";
+import { errorPageStatus, errorRequestId } from "../../components/common/errorPageStatus";
+import FieldError from "../../components/common/FieldError";
+import useFieldErrors from "../../hooks/useFieldErrors";
 
 /*
 <MemberEdit />       → 회원정보 수정 (일반 회원): 닉네임·이메일·휴대폰(변경 시 인증), 비밀번호 변경, 회원 탈퇴
@@ -43,6 +48,9 @@ const toForm = (m) => ({
 
 const ZIP_REGEX = /^\d{5}$/;
 
+// 내 정보 수정 폼에서 칸 아래에 서버 검증 메시지를 보여 줄 수 있는 항목
+const INFO_FIELDS = ["nickname", "email", "phone", "zipCode", "address", "addressDetail"];
+
 function MyEdit() {
     const update = useAuth((s) => s.update);
     const logout = useAuth((s) => s.logout);
@@ -51,7 +59,7 @@ function MyEdit() {
     const [form, setForm] = useState(null); // { id, nickname, email, originEmail, phone, originPhone }
     // 새로 등록·변경한 이메일/휴대폰의 인증 완료 여부
     const [verified, setVerified] = useState({ EMAIL: false, SMS: false });
-    const [loadError, setLoadError] = useState("");
+    const [loadError, setLoadError] = useState(null); // 불러오기 실패 (axios 오류) → 에러 화면
     const [busy, setBusy] = useState(false);
     // 입력 오류·진행 안내는 각 폼 아래에 표시 (완료·위험 동작만 알림창)
     const [message, setMessage] = useState("");
@@ -60,7 +68,12 @@ function MyEdit() {
     const [pwMessage, setPwMessage] = useState("");
 
     const [withdrawPw, setWithdrawPw] = useState("");
+    const [withdrawAgree, setWithdrawAgree] = useState(false); // 탈퇴 안내(1년 보관 등) 확인
     const [withdrawMessage, setWithdrawMessage] = useState("");
+    // 칸별 오류 (화면 검사 + 서버 INVALID_INPUT) — 폼마다 따로
+    const infoErrors = useFieldErrors();
+    const pwErrors = useFieldErrors();
+    const withdrawErrors = useFieldErrors();
 
     useEffect(() => {
         let live = true;
@@ -72,7 +85,7 @@ function MyEdit() {
             })
             .catch((e) => {
                 if (live) {
-                    setLoadError(errorText(e));
+                    setLoadError(e);
                 }
             });
         return () => {
@@ -81,9 +94,14 @@ function MyEdit() {
     }, []);
 
     if (!form) {
+        // 서버 오류·연결 실패면 에러 화면, 그 밖의 오류는 문구로
+        const failed = loadError && errorPageStatus(loadError);
+        if (failed) {
+            return <ErrorPage status={failed} requestId={errorRequestId(loadError)} />;
+        }
         return (
             <section className="panel member">
-                <Message text={loadError || notice.info("불러오는 중…")} />
+                <Message text={loadError ? errorText(loadError) : notice.info("불러오는 중…")} />
             </section>
         );
     }
@@ -94,11 +112,15 @@ function MyEdit() {
     const emailChanged = emailValue !== "" && emailValue !== form.originEmail;
     const phoneChanged = phoneDigits !== "" && phoneDigits !== form.originPhone;
 
-    const change = (e) =>
+    const change = (e) => {
+        infoErrors.clear(e.target.name);
         setForm({
             ...form,
             [e.target.name]: e.target.value,
         });
+    };
+    // 주소에서 첫 번째로 오류가 난 칸 (우편번호 → 기본 주소 → 상세 주소)
+    const addressErrorField = ["zipCode", "address", "addressDetail"].find((name) => infoErrors.errors[name]);
 
     /*
     PATCH /api/members/me { nickname, email, phone } — 빈 값은 삭제
@@ -112,26 +134,26 @@ function MyEdit() {
         setMessage("");
         const nickname = form.nickname.trim();
         if (nickname.length < 2 || nickname.length > 20) {
-            setMessage("닉네임은 2~20자로 입력해주세요.");
+            infoErrors.show("nickname", "닉네임은 2~20자로 입력해주세요.");
             return;
         }
         if (emailValue && !EMAIL_REGEX.test(emailValue)) {
-            setMessage("올바른 이메일 형식이 아닙니다.");
+            infoErrors.show("email", "올바른 이메일 형식이 아닙니다.");
             return;
         }
         if (phoneDigits && !PHONE_REGEX.test(phoneDigits)) {
-            setMessage("휴대폰 번호 형식이 올바르지 않습니다. (예: 010-1234-5678)");
+            infoErrors.show("phone", "휴대폰 번호 형식이 올바르지 않습니다. (예: 010-1234-5678)");
             return;
         }
         const zipCode = form.zipCode.trim();
         const address = form.address.trim();
         const addressDetail = form.addressDetail.trim();
         if (zipCode && !ZIP_REGEX.test(zipCode)) {
-            setMessage("우편번호는 숫자 5자리입니다. 주소 검색으로 입력해 주세요.");
+            infoErrors.show("zipCode", "우편번호는 숫자 5자리입니다. 주소 검색으로 입력해 주세요.");
             return;
         }
         if (!address && (zipCode || addressDetail)) {
-            setMessage("기본 주소를 입력해 주세요. 상세 주소만 저장할 수는 없습니다.");
+            infoErrors.show("address", "기본 주소를 입력해 주세요. 상세 주소만 저장할 수는 없습니다.");
             return;
         }
         // 마지막 남은 연락처 삭제 방지 (처음부터 둘 다 없는 관리자 계정은 예외)
@@ -168,9 +190,10 @@ function MyEdit() {
             setVerified({ EMAIL: false, SMS: false });
             update(data.data);
             setMessage("");
+            infoErrors.clear();
             alert("저장되었습니다.");
         } catch (e) {
-            setMessage(errorText(e));
+            setMessage(infoErrors.setFrom(e, INFO_FIELDS) ? "" : errorText(e));
         } finally {
             setBusy(false);
         }
@@ -181,15 +204,15 @@ function MyEdit() {
         e.preventDefault();
         setPwMessage("");
         if (!pw.currentPassword) {
-            setPwMessage("현재 비밀번호를 입력해주세요.");
+            pwErrors.show("currentPassword", "현재 비밀번호를 입력해주세요.");
             return;
         }
         if (!new RegExp(`^${PASSWORD_PATTERN}$`).test(pw.newPassword)) {
-            setPwMessage("새 비밀번호는 영문, 숫자, 특수문자를 모두 포함해 8~20자로 입력해주세요.");
+            pwErrors.show("newPassword", "새 비밀번호는 영문, 숫자, 특수문자를 모두 포함해 8~20자로 입력해주세요.");
             return;
         }
         if (pw.newPassword !== pw.newPasswordConfirm) {
-            setPwMessage("새 비밀번호 확인이 일치하지 않습니다.");
+            pwErrors.show("newPasswordConfirm", "새 비밀번호 확인이 일치하지 않습니다.");
             return;
         }
         setBusy(true);
@@ -202,7 +225,7 @@ function MyEdit() {
             setPwMessage("");
             alert("비밀번호를 변경했습니다. 다른 기기에서는 로그아웃됩니다.");
         } catch (e) {
-            setPwMessage(errorText(e));
+            setPwMessage(pwErrors.setFrom(e, ["currentPassword", "newPassword"]) ? "" : errorText(e));
         } finally {
             setBusy(false);
         }
@@ -212,23 +235,27 @@ function MyEdit() {
     async function withdraw(e) {
         e.preventDefault();
         setWithdrawMessage("");
-        if (!withdrawPw) {
-            setWithdrawMessage("탈퇴하려면 현재 비밀번호를 입력해주세요.");
+        if (!withdrawAgree) {
+            setWithdrawMessage("탈퇴 안내 사항을 확인하고 동의해 주세요.");
             return;
         }
-        if (!window.confirm("정말 탈퇴하시겠습니까? 포인트와 선호 장르 정보가 모두 사라집니다.")) {
+        if (!withdrawPw) {
+            withdrawErrors.show("password", "탈퇴하려면 현재 비밀번호를 입력해주세요.");
+            return;
+        }
+        if (!window.confirm("정말 탈퇴하시겠습니까?\n회원정보는 1년간 보관 후 파기되며, 보유 포인트는 사라지고 되돌릴 수 없습니다.")) {
             return;
         }
         setBusy(true);
         try {
             await api.post("/members/me/withdrawal", { password: withdrawPw });
-            alert("탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다.");
+            alert("탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다.\n회원정보는 1년간 보관 후 파기됩니다. 즉시 파기를 원하시면 고객센터 이메일로 요청해 주세요.");
             // 로그아웃 상태로 홈을 새로 연다.
             // (navigate 로 이동하면 로그아웃이 먼저 반영돼 로그인 필요 페이지 규칙에 따라 /login 으로 튕길 수 있음)
             logout();
             window.location.replace("/");
         } catch (e) {
-            setWithdrawMessage(errorText(e));
+            setWithdrawMessage(withdrawErrors.setFrom(e, ["password"]) ? "" : errorText(e));
             setBusy(false);
         }
     }
@@ -245,7 +272,9 @@ function MyEdit() {
                         </label>
                         <label>
                             닉네임
-                            <input name="nickname" value={form.nickname} onChange={change} required minLength={2} maxLength={20} />
+                            <input name="nickname" value={form.nickname} onChange={change} required minLength={2} maxLength={20}
+                                   aria-invalid={Boolean(infoErrors.errors.nickname)} />
+                            <FieldError message={infoErrors.errors.nickname} />
                         </label>
                         <ContactField
                             key={`EMAIL-${form.originEmail}`}
@@ -254,7 +283,9 @@ function MyEdit() {
                             onChange={(value) => {
                                 setForm({ ...form, email: value });
                                 setVerified({ ...verified, EMAIL: false });
+                                infoErrors.clear("email");
                             }}
+                            error={infoErrors.errors.email}
                             target={emailValue}
                             changed={emailChanged}
                             verified={verified.EMAIL}
@@ -268,7 +299,9 @@ function MyEdit() {
                             onChange={(value) => {
                                 setForm({ ...form, phone: formatPhone(value) });
                                 setVerified({ ...verified, SMS: false });
+                                infoErrors.clear("phone");
                             }}
+                            error={infoErrors.errors.phone}
                             target={phoneDigits}
                             changed={phoneChanged}
                             verified={verified.SMS}
@@ -279,8 +312,13 @@ function MyEdit() {
                             zipCode={form.zipCode}
                             address={form.address}
                             addressDetail={form.addressDetail}
-                            onChange={(next) => setForm({ ...form, ...next })}
+                            onChange={(next) => {
+                                setForm({ ...form, ...next });
+                                ["zipCode", "address", "addressDetail"].forEach((name) => infoErrors.clear(name));
+                            }}
                             onMessage={setMessage}
+                            error={addressErrorField && infoErrors.errors[addressErrorField]}
+                            errorField={addressErrorField}
                         />
                         <label className="member-check">
                             <input
@@ -310,32 +348,38 @@ function MyEdit() {
                             <input
                                 type="password"
                                 value={pw.currentPassword}
-                                onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })}
+                                onChange={(e) => { setPw({ ...pw, currentPassword: e.target.value }); pwErrors.clear("currentPassword"); }}
                                 required
                                 autoComplete="current-password"
+                                aria-invalid={Boolean(pwErrors.errors.currentPassword)}
                             />
+                            <FieldError message={pwErrors.errors.currentPassword} />
                         </label>
                         <label>
                             새 비밀번호
                             <input
                                 type="password"
                                 value={pw.newPassword}
-                                onChange={(e) => setPw({ ...pw, newPassword: e.target.value })}
+                                onChange={(e) => { setPw({ ...pw, newPassword: e.target.value }); pwErrors.clear("newPassword"); }}
                                 required
                                 pattern={PASSWORD_PATTERN}
                                 title="영문, 숫자, 특수문자를 모두 포함해 8~20자"
                                 autoComplete="new-password"
+                                aria-invalid={Boolean(pwErrors.errors.newPassword)}
                             />
+                            <FieldError message={pwErrors.errors.newPassword} />
                         </label>
                         <label>
                             새 비밀번호 확인
                             <input
                                 type="password"
                                 value={pw.newPasswordConfirm}
-                                onChange={(e) => setPw({ ...pw, newPasswordConfirm: e.target.value })}
+                                onChange={(e) => { setPw({ ...pw, newPasswordConfirm: e.target.value }); pwErrors.clear("newPasswordConfirm"); }}
                                 required
                                 autoComplete="new-password"
+                                aria-invalid={Boolean(pwErrors.errors.newPasswordConfirm)}
                             />
+                            <FieldError message={pwErrors.errors.newPasswordConfirm} />
                         </label>
                         <Message text={pwMessage} />
                         <button disabled={busy}>비밀번호 변경</button>
@@ -345,18 +389,30 @@ function MyEdit() {
                     {!isAdmin && (
                         <form className="withdraw" onSubmit={withdraw} noValidate>
                             <h2>회원 탈퇴</h2>
+                            <WithdrawalNotice withdraw />
+                            <label className="member-check withdraw-agree">
+                                <input
+                                    type="checkbox"
+                                    checked={withdrawAgree}
+                                    onChange={(e) => setWithdrawAgree(e.target.checked)}
+                                />
+                                <span>위 안내 사항을 확인했으며 탈퇴에 동의합니다.</span>
+                            </label>
                             <label>
                                 현재 비밀번호
                                 <input
                                     type="password"
                                     required
                                     value={withdrawPw}
-                                    onChange={(e) => setWithdrawPw(e.target.value)}
+                                    onChange={(e) => { setWithdrawPw(e.target.value); withdrawErrors.clear("password"); }}
                                     autoComplete="current-password"
+                                    aria-invalid={Boolean(withdrawErrors.errors.password)}
                                 />
                             </label>
+                            {/* 칸 안이 아니라 폼 바로 아래 줄에 둔다 (비밀번호 칸 옆 [탈퇴하기] 버튼 높이가 어긋나지 않게) */}
+                            <FieldError message={withdrawErrors.errors.password} />
                             <Message text={withdrawMessage} />
-                            <button className="danger" disabled={busy}>
+                            <button className="danger" disabled={busy || !withdrawAgree}>
                                 탈퇴하기
                             </button>
                         </form>
@@ -371,7 +427,7 @@ function MyEdit() {
 이메일 / 휴대폰 번호 입력 + (값이 바뀌었으면) 인증번호 받기 → 확인. 안내·오류는 onMessage 로 폼 아래에 표시
 type: "EMAIL" → email-change,  "SMS" → phone-change
 */
-function ContactField({ type, value, onChange, target, changed, verified, onVerified, onMessage }) {
+function ContactField({ type, value, onChange, target, changed, verified, onVerified, onMessage, error }) {
     const [sent, setSent] = useState(false);
     const [code, setCode] = useState("");
     const isEmail = type === "EMAIL";
@@ -425,6 +481,7 @@ function ContactField({ type, value, onChange, target, changed, verified, onVeri
                         title={isEmail ? undefined : "예) 010-1234-5678"}
                         placeholder={isEmail ? "name@example.com" : "010-1234-5678"}
                         autoComplete={isEmail ? "email" : "tel"}
+                        aria-invalid={Boolean(error)}
                     />
                     {changed && !verified && (
                         <button type="button" className="secondary" onClick={send}>
@@ -432,6 +489,7 @@ function ContactField({ type, value, onChange, target, changed, verified, onVeri
                         </button>
                     )}
                 </span>
+                <FieldError message={error} />
             </label>
             {sent && !verified && (
                 <label>
@@ -458,9 +516,23 @@ function ContactField({ type, value, onChange, target, changed, verified, onVeri
 
 // 최고 관리자 아이디 — 백엔드 app.admin.id(ADMIN_ID) 와 같게. 이 계정은 권한·상태 고정
 const SUPER_ADMIN_ID = "admin";
-const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", DORMANT: "휴면", WITHDRAWN: "탈퇴" };
+const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", WITHDRAWN: "탈퇴" };
 // 상태 → 뱃지 색 (Admin.css 공용 뱃지: 정상은 기본, 정지는 빨간 테두리, 탈퇴는 흐리게)
-const STATUS_BADGE = { SUSPENDED: "status-waiting", DORMANT: "status-expired", WITHDRAWN: "badge-hidden" };
+const STATUS_BADGE = { SUSPENDED: "status-waiting", WITHDRAWN: "badge-hidden" };
+
+// 탈퇴 회원 개인정보 파기 예정일 = 탈퇴일 + 1년 (백엔드 app.member.withdrawn-retention-days 와 같게)
+function purgeDueDate(withdrawnAt) {
+    if (!withdrawnAt) {
+        return null;
+    }
+    const d = new Date(withdrawnAt);
+    if (Number.isNaN(d.getTime())) {
+        return null;
+    }
+    d.setFullYear(d.getFullYear() + 1);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+}
 
 function AdminEdit() {
     const { memberId } = useParams();
@@ -472,6 +544,8 @@ function AdminEdit() {
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
     const [showTokens, setShowTokens] = useState(false); // 로그인 기기 목록 펼침 여부 (처음엔 접어 둠)
+    const [loadError, setLoadError] = useState(null); // 회원 조회 실패 → 없는 회원·서버 오류면 에러 화면
+    const fieldErrors = useFieldErrors(); // 저장할 때 서버 검증 오류(INVALID_INPUT) 칸별 메시지
 
     const path = `/admin/members/${encodeURIComponent(memberId)}`;
     useEffect(() => {
@@ -486,6 +560,7 @@ function AdminEdit() {
             })
             .catch((e) => {
                 if (live) {
+                    setLoadError(e);
                     setMessage(errorText(e));
                 }
             });
@@ -494,11 +569,13 @@ function AdminEdit() {
         };
     }, [path]);
 
-    const change = (e) =>
+    const change = (e) => {
+        fieldErrors.clear(e.target.name);
         setForm({
             ...form,
             [e.target.name]: e.target.value,
         });
+    };
 
     // PUT /api/admin/members/{id} { nickname, role, status } → 권한·상태가 바뀌면 그 회원은 강제 로그아웃
     async function save(e) {
@@ -517,9 +594,10 @@ function AdminEdit() {
             const t = await api.get(`${path}/tokens`);
             setTokens(t.data.data);
             setMessage("");
+            fieldErrors.clear();
             alert("저장되었습니다.");
         } catch (e) {
-            setMessage(errorText(e));
+            setMessage(fieldErrors.setFrom(e, ["nickname", "role", "status"]) ? "" : errorText(e));
         } finally {
             setBusy(false);
         }
@@ -547,7 +625,7 @@ function AdminEdit() {
     async function withdrawMember() {
         if (!window.confirm(
             `${form.nickname}(${form.id}) 회원을 탈퇴 처리할까요?\n` +
-            "이메일·휴대폰·선호 장르가 삭제되고 모든 기기에서 로그아웃되며, 되돌릴 수 없습니다.")) {
+            "모든 기기에서 로그아웃되고 되돌릴 수 없습니다. 회원정보는 1년간 보관 후 자동 파기됩니다.")) {
             return;
         }
         setBusy(true);
@@ -564,7 +642,40 @@ function AdminEdit() {
         }
     }
 
+    // POST /api/admin/members/{id}/purge → 탈퇴 회원 개인정보 즉시 파기 (회원의 파기 요청 처리, 되돌릴 수 없음)
+    async function purgeMember() {
+        if (!window.confirm(
+            `${form.nickname}(${form.id}) 회원의 개인정보를 지금 파기할까요?\n` +
+            "이메일·휴대폰·주소·닉네임·선호 장르가 삭제되며 되돌릴 수 없습니다. (예매·결제 기록은 법정 보관)")) {
+            return;
+        }
+        setBusy(true);
+        try {
+            const { data } = await api.post(`${path}/purge`);
+            setForm(data.data);
+            setMessage("");
+            alert("개인정보를 파기했습니다.");
+        } catch (e) {
+            setMessage(errorText(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
     if (!form) {
+        const failed = loadError && errorPageStatus(loadError);
+        if (failed) {
+            return (
+                <ErrorPage
+                    status={failed}
+                    admin
+                    title={failed === "404" ? "회원을 찾을 수 없어요" : undefined}
+                    description={failed === "404" ? "없는 회원 번호이거나 삭제된 회원이에요. 회원 목록에서 다시 찾아 주세요." : undefined}
+                    requestId={errorRequestId(loadError)}
+                    actions={failed === "404" ? [{ label: "회원 목록으로", to: "/admin/members" }] : undefined}
+                />
+            );
+        }
         return (
             <section className="admin-page">
                 <p className="admin-breadcrumb">관리자 › 회원 › 회원 관리</p>
@@ -654,7 +765,9 @@ function AdminEdit() {
                                 </label>
                                 <label>
                                     닉네임
-                                    <input name="nickname" value={form.nickname} onChange={change} readOnly={withdrawn} required minLength={2} maxLength={20} />
+                                    <input name="nickname" value={form.nickname} onChange={change} readOnly={withdrawn} required minLength={2} maxLength={20}
+                                           aria-invalid={Boolean(fieldErrors.errors.nickname)} />
+                                    <FieldError message={fieldErrors.errors.nickname} />
                                 </label>
                             </div>
                             <div className="admin-form-row">
@@ -663,11 +776,13 @@ function AdminEdit() {
                                     {roleFixed ? (
                                         <input value="관리자 (변경 불가)" readOnly />
                                     ) : (
-                                        <select name="role" value={form.role} onChange={change} disabled={withdrawn}>
+                                        <select name="role" value={form.role} onChange={change} disabled={withdrawn}
+                                                aria-invalid={Boolean(fieldErrors.errors.role)}>
                                             <option value="USER">회원</option>
                                             <option value="ADMIN">관리자</option>
                                         </select>
                                     )}
+                                    <FieldError message={fieldErrors.errors.role} />
                                 </label>
                                 <label>
                                     상태
@@ -676,13 +791,13 @@ function AdminEdit() {
                                     ) : roleFixed ? (
                                         <input value="정상 (변경 불가)" readOnly />
                                     ) : (
-                                        <select name="status" value={form.status} onChange={change}>
+                                        <select name="status" value={form.status} onChange={change}
+                                                aria-invalid={Boolean(fieldErrors.errors.status)}>
                                             <option value="ACTIVE">정상</option>
                                             <option value="SUSPENDED">정지</option>
-                                            {/* 휴면은 1년 미접속 시 자동 전환. 관리자가 정상으로 풀거나 직접 휴면 처리할 수 있다 */}
-                                            <option value="DORMANT">휴면</option>
                                         </select>
                                     )}
+                                    <FieldError message={fieldErrors.errors.status} />
                                 </label>
                             </div>
                             <p className="admin-form-help">권한이나 상태를 바꾸면 그 회원은 모든 기기에서 로그아웃됩니다.</p>
@@ -763,11 +878,38 @@ function AdminEdit() {
                             </div>
                             <div className="admin-card-body">
                                 <p className="admin-form-help">
-                                    이메일·휴대폰·선호 장르가 삭제되고 모든 기기에서 로그아웃되며, 되돌릴 수 없습니다.
+                                    모든 기기에서 로그아웃되고 되돌릴 수 없습니다. 회원정보는 탈퇴일로부터 1년간 보관한 뒤 자동 파기됩니다.
                                 </p>
                                 <button type="button" className="admin-btn admin-btn-lg member-admin-danger member-admin-withdraw" onClick={withdrawMember} disabled={busy}>
                                     탈퇴 처리
                                 </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 탈퇴 회원: 정보 보관 기간 · 개인정보 즉시 파기 (회원이 고객센터·이메일로 요청한 경우) */}
+                    {withdrawn && (
+                        <div className="admin-card">
+                            <div className="admin-card-header">
+                                <h2 className="admin-card-title">탈퇴 회원 정보 보관</h2>
+                            </div>
+                            <div className="admin-card-body">
+                                <dl className="admin-dl">
+                                    <dt>탈퇴일</dt>
+                                    <dd>{formatDateTime(form.withdrawnAt)}</dd>
+                                    <dt>개인정보</dt>
+                                    <dd>{form.personalInfoPurged ? "파기 완료" : `보관 중 (${purgeDueDate(form.withdrawnAt) ?? "탈퇴 1년 후"} 자동 파기)`}</dd>
+                                </dl>
+                                {!form.personalInfoPurged && (
+                                    <>
+                                        <p className="admin-form-help">
+                                            회원이 고객센터나 이메일로 즉시 파기를 요청했다면 아래 버튼으로 바로 파기합니다. 예매·결제 기록은 법정 보관 기간 동안 남습니다.
+                                        </p>
+                                        <button type="button" className="admin-btn admin-btn-lg member-admin-danger member-admin-withdraw" onClick={purgeMember} disabled={busy}>
+                                            개인정보 즉시 파기
+                                        </button>
+                                    </>
+                                )}
                             </div>
                         </div>
                     )}

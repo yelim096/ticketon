@@ -25,7 +25,7 @@ public class PaymentService {
     /** 1단계: 결제 준비. 금액은 클라이언트 값이 아니라 서버(booking)의 값을 사용한다. */
     @Transactional
     public PaymentResponse create(Long memberId, PaymentCreateRequest req) {
-        BigDecimal amount = bookingPort.preparePaymentAmount(req.bookingId(), memberId, req.usePoints());
+        BigDecimal amount = bookingPort.preparePaymentAmount(req.bookingId(), memberId, req.requestedPoints());
         // preparePaymentAmount locks the pending booking row. Reuse its active READY payment,
         // so parallel/repeated create calls cannot create multiple payable orders.
         var existingReady = paymentRepository.findFirstByBookingIdAndStatusOrderByIdDesc(

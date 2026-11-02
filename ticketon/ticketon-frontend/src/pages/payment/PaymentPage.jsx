@@ -26,7 +26,8 @@ export default function PaymentPage() {
   const [method, setMethod] = useState('CARD');
   const [buyerTel, setBuyerTel] = useState('');
   const [agreed, setAgreed] = useState([false, false, false]);
-  const [usePoints, setUsePoints] = useState(false);
+  const [pointInput, setPointInput] = useState(''); // 사용할 포인트 (직접 입력, 숫자만)
+  const [pointNotice, setPointNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [remaining, setRemaining] = useState(5 * 60 + 12);
@@ -37,7 +38,7 @@ export default function PaymentPage() {
       .then((res) => {
         if (!active) return;
         setSummary(res.data);
-        setUsePoints(Number(res.data.appliedPoints || 0) > 0);
+        setPointInput(Number(res.data.appliedPoints || 0) > 0 ? String(res.data.appliedPoints) : '');
         // 서버가 내려준 결제 마감 시각 기준으로 남은 시간을 맞춘다. (목업은 값이 없어 기본값 유지)
         if (res.data.paymentDueAt) {
           const left = Math.floor((new Date(res.data.paymentDueAt).getTime() - Date.now()) / 1000);
@@ -57,10 +58,28 @@ export default function PaymentPage() {
   const total = Number(summary?.totalAmount ?? 0);
   const discount = Number(summary?.discountAmount ?? 0);
   const availablePoints = Number(summary?.availablePoints ?? 0);
-  const appliedPoints = usePoints ? Math.min(availablePoints, Math.max(0, total - discount)) : 0;
+  // 쓸 수 있는 최대 포인트 = 보유 포인트와 결제할 금액(할인 후) 중 작은 값
+  const maxPoints = Math.min(availablePoints, Math.max(0, total - discount));
+  const appliedPoints = Math.min(Number(pointInput || 0), maxPoints);
   const finalAmount = Math.max(0, total - discount - appliedPoints + Number(summary?.bookingFee ?? 0));
   const timeLabel = useMemo(() => `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`, [remaining]);
   const allAgreed = agreed.every(Boolean);
+
+  // 숫자만 받고, 최대보다 크게 입력하면 최대로 맞춘 뒤 안내
+  const changePoints = (text) => {
+    const digits = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    if (digits && Number(digits) > maxPoints) {
+      setPointInput(String(maxPoints));
+      setPointNotice(`최대 ${maxPoints.toLocaleString()}P까지 사용할 수 있어요.`);
+      return;
+    }
+    setPointInput(digits);
+    setPointNotice('');
+  };
+  const useAllPoints = () => {
+    setPointNotice('');
+    setPointInput(appliedPoints === maxPoints && maxPoints > 0 ? '' : String(maxPoints));
+  };
 
   const toggleAll = (checked) => setAgreed(REQUIRED_TERMS.map(() => checked));
   const toggleTerm = (index) => setAgreed((values) => values.map((value, i) => i === index ? !value : value));
@@ -70,7 +89,12 @@ export default function PaymentPage() {
     setSubmitting(true);
     setError('');
     try {
-      const { data: payment } = await createPayment({ bookingId: Number(bookingId), paymentMethod: method, usePoints }, finalAmount);
+      const { data: payment } = await createPayment({ bookingId: Number(bookingId), paymentMethod: method, usePoints: appliedPoints > 0, pointAmount: appliedPoints }, finalAmount);
+      // 서버가 정한 결제 금액이 화면 금액과 다르면 멈춘다.
+      // (예: 서버가 포인트를 화면과 다르게 적용 → 금액 0원으로 결제 없이 예매가 확정되는 일을 막는다)
+      if (!USE_MOCK && Number(payment.amount) !== finalAmount) {
+        throw new Error(`결제 금액이 화면(${money(finalAmount)})과 서버(${money(payment.amount)})가 다릅니다. 새로고침한 뒤 다시 시도해 주세요.`);
+      }
       const snapshot = { ...summary, finalAmount: Number(payment.amount), paymentMethod: method, paymentId: payment.paymentId, orderId: payment.orderId, isMock: USE_MOCK };
       sessionStorage.setItem(`ticketon-payment-${payment.paymentId}`, JSON.stringify(snapshot));
 
@@ -168,9 +192,26 @@ export default function PaymentPage() {
               </select>
             </label>
             <div className="checkout-row">포인트
-              <div className="points-control"><span>{availablePoints.toLocaleString()} P</span><button type="button" disabled={!availablePoints} onClick={() => setUsePoints((value) => !value)}>{usePoints ? '사용 취소' : '전액 사용'}</button></div>
+              <div className="points-control">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={pointInput}
+                  onChange={(e) => changePoints(e.target.value)}
+                  disabled={!maxPoints}
+                  placeholder="0"
+                  aria-label="사용할 포인트"
+                />
+                <span className="points-unit">P</span>
+                <button type="button" disabled={!maxPoints} onClick={useAllPoints}>
+                  {appliedPoints === maxPoints && maxPoints > 0 ? '사용 취소' : '전액 사용'}
+                </button>
+              </div>
             </div>
-            <p className="checkout-hint">보유 포인트 {availablePoints.toLocaleString()}P · 사용 가능 포인트만 적용됩니다.</p>
+            <p className="checkout-hint">
+              보유 포인트 {availablePoints.toLocaleString()}P · 최대 {maxPoints.toLocaleString()}P 사용 가능
+              {pointNotice && <strong className="points-notice"> · {pointNotice}</strong>}
+            </p>
           </section>
 
           <section className="checkout-panel">

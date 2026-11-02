@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import kr.co.ticketon.member.dto.MemberPointResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -14,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.member.dto.MemberPointResponse;
 import kr.co.ticketon.member.dto.MemberPointResponse.PointHistoryItem;
 import lombok.RequiredArgsConstructor;
 
@@ -86,6 +86,18 @@ public class MemberPointService {
         long after = balanceOf(memberId);
         insertHistory(memberId, bookingId, TYPE_USE, -amount, after, description);
         return after;
+    }
+
+    /**
+     * 잔액은 호출한 쪽이 이미 차감했을 때 사용 이력만 남긴다. (결제 확정 JdbcBookingAdapter.markPaid)
+     * 같은 트랜잭션 안에서 차감 직후 호출하므로, 지금 잔액이 곧 사용 후 잔액이다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordUse(Long memberId, Long bookingId, long amount, String description) {
+        if (amount <= 0) {
+            return;
+        }
+        insertHistory(memberId, bookingId, TYPE_USE, -amount, balanceOf(memberId), description);
     }
 
     /**

@@ -9,6 +9,7 @@ import java.util.List;
 
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.member.service.MemberPointService;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -21,9 +22,12 @@ public class JdbcBookingAdapter implements BookingPort {
             DateTimeFormatter.ofPattern("yyyy.MM.dd (E) HH:mm", Locale.KOREAN);
 
     private final JdbcTemplate jdbcTemplate;
+    // 포인트 사용·복구 이력(point_history) — 마이페이지 포인트 내역에 보이도록
+    private final MemberPointService memberPointService;
 
-    public JdbcBookingAdapter(JdbcTemplate jdbcTemplate) {
+    public JdbcBookingAdapter(JdbcTemplate jdbcTemplate, MemberPointService memberPointService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.memberPointService = memberPointService;
     }
 
     @Override
@@ -40,7 +44,7 @@ public class JdbcBookingAdapter implements BookingPort {
     }
 
     @Override
-    public BigDecimal preparePaymentAmount(Long bookingId, Long memberId, boolean usePoints) {
+    public BigDecimal preparePaymentAmount(Long bookingId, Long memberId, Long requestedPoints) {
         var rows = jdbcTemplate.query("""
                 SELECT b.total_amount, b.coupon_discount, m.point_balance
                 FROM booking b
@@ -61,9 +65,18 @@ public class JdbcBookingAdapter implements BookingPort {
         BigDecimal couponDiscount = (BigDecimal) row[1];
         long balance = Math.max(0L, (Long) row[2]);
         BigDecimal beforePoints = total.subtract(couponDiscount).max(BigDecimal.ZERO);
-        long points = usePoints
-                ? Math.min(balance, beforePoints.longValue())
-                : 0L;
+        long points;
+        if (requestedPoints == null) {
+            points = Math.min(balance, beforePoints.longValue()); // 전액 사용
+        } else {
+            if (requestedPoints < 0) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+            if (requestedPoints > balance) {
+                throw new BusinessException(ErrorCode.POINT_NOT_ENOUGH);
+            }
+            points = Math.min(requestedPoints, beforePoints.longValue()); // 결제할 금액보다 많이 쓰지 않는다
+        }
         BigDecimal finalAmount = beforePoints.subtract(BigDecimal.valueOf(points)).max(BigDecimal.ZERO);
 
         int updated = jdbcTemplate.update("""
@@ -165,6 +178,7 @@ public class JdbcBookingAdapter implements BookingPort {
                     WHERE member_id = ? AND point_balance >= ?
                     """, points, memberId, points);
             if (deducted != 1) return false;
+            memberPointService.recordUse(memberId, bookingId, points, "예매 결제 포인트 사용");
         }
 
         int updated = jdbcTemplate.update(
@@ -183,13 +197,16 @@ public class JdbcBookingAdapter implements BookingPort {
 
     @Override
     public void restoreUsedPoints(Long bookingId) {
-        jdbcTemplate.update("""
-                UPDATE member m
-                JOIN booking b ON b.member_id = m.member_id
-                SET m.point_balance = m.point_balance + b.point_used,
-                    m.updated_at = NOW()
-                WHERE b.booking_id = ? AND b.status = 'CONFIRMED' AND b.point_used > 0
-                """, bookingId);
+        var rows = jdbcTemplate.query("""
+                SELECT member_id, point_used
+                FROM booking
+                WHERE booking_id = ? AND status = 'CONFIRMED' AND point_used > 0
+                """, (rs, rowNum) -> new long[] {
+                rs.getLong("member_id"), nz(rs.getBigDecimal("point_used")).longValue()
+        }, bookingId);
+        if (rows.isEmpty()) return;
+        // 잔액 복구 + 이력(REFUND)을 함께 남긴다. 같은 예매는 두 번 복구하지 않는다 (재시도·중복 호출 안전)
+        memberPointService.restore(rows.get(0)[0], bookingId, rows.get(0)[1], "예매 취소 포인트 복구");
     }
 
     @Override

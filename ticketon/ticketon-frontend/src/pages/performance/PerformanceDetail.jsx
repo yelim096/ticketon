@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { performanceService } from '../../services/performanceService';
 import scheduleService from '../../services/scheduleService';
+import { useAuth } from '../../api/store';
 import './Performance.css';
 
 export default function PerformanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const isAdmin = useAuth((s) => s.user?.role === 'ADMIN');
 
   const [detail, setDetail] = useState(null);
   const [schedules, setSchedules] = useState([]);
@@ -117,6 +119,11 @@ export default function PerformanceDetail() {
   };
 
   const handleBooking = () => {
+    // 관리자 계정은 예매할 수 없다 (예매 화면은 일반 회원 전용) → 메인으로 보내지 않고 이 자리에서 안내
+    if (isAdmin) {
+      alert('관리자 계정으로는 예매할 수 없습니다.\n예매는 일반 회원 계정으로 로그인해 주세요.');
+      return;
+    }
     if (!selectedSchedule) {
       alert('관람하실 회차를 선택해주세요.');
       return;

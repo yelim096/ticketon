@@ -584,7 +584,7 @@ section.panel:not(.auth) {
 }
 
 .member:has(form.section) form.withdraw h2::after {
-    content: "탈퇴하면 포인트와 선호 장르 정보가 모두 사라지고 되돌릴 수 없습니다.";
+    content: "아래 안내를 확인한 뒤 비밀번호를 입력해 주세요.";
     display: block;
     margin-top: 4px;
     color: var(--to-sub);
@@ -592,8 +592,22 @@ section.panel:not(.auth) {
     font-weight: 400;
 }
 
-.member:has(form.section) form.withdraw > label {
+/* 탈퇴 안내(1년 보관 · 즉시 파기 요청) → 동의 체크 → 비밀번호 + 탈퇴하기 */
+.member:has(form.section) form.withdraw > .withdrawal-notice {
     grid-row: 2;
+    grid-column: 1 / -1;
+    margin-top: 14px;
+    background: #ffffff;
+}
+
+.member:has(form.section) form.withdraw > label.withdraw-agree {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    margin-top: 12px;
+}
+
+.member:has(form.section) form.withdraw > label:not(.withdraw-agree) {
+    grid-row: 4;
     grid-column: 1;
     margin-top: 14px;
 }
@@ -603,15 +617,21 @@ section.panel:not(.auth) {
 }
 
 .member:has(form.section) form.withdraw > button {
-    grid-row: 2;
+    grid-row: 4;
     grid-column: 2;
     width: auto;
     height: 50px;
     margin: 0;
 }
 
+/* 비밀번호 칸 오류 → 비밀번호 칸 바로 아래 줄 */
+.member:has(form.section) form.withdraw > .form-field-error {
+    grid-row: 5;
+    grid-column: 1 / -1;
+}
+
 .member:has(form.section) form.withdraw > .message {
-    grid-row: 3;
+    grid-row: 6;
     grid-column: 1 / -1;
 }
 
@@ -649,6 +669,24 @@ section.panel:not(.auth) {
     .member:has(form.section) form.withdraw > button {
         width: 100%;
         margin-top: 12px;
+    }
+
+    /* 한 열: 안내 → 동의 → 비밀번호 → 비밀번호 오류 → 탈퇴하기 → 오류 문구 */
+    .member:has(form.section) form.withdraw > label:not(.withdraw-agree) {
+        grid-column: 1 / -1;
+        grid-row: 4;
+    }
+
+    .member:has(form.section) form.withdraw > .form-field-error {
+        grid-row: 5;
+    }
+
+    .member:has(form.section) form.withdraw > button {
+        grid-row: 6;
+    }
+
+    .member:has(form.section) form.withdraw > .message {
+        grid-row: 7;
     }
 }
 
@@ -902,10 +940,19 @@ section.panel:not(.auth) {
 }
 
 /* 선호 장르: 두 카드 아래 전체 폭 */
+/* 선호 장르: 내 정보 카드 안, 정보 상자 아래 */
 .member .mypage-prefs {
-    margin-top: 40px;
-    padding-top: 32px;
+    margin-top: 28px;
+    padding-top: 24px;
     border-top: 1px solid var(--to-line);
+}
+
+.member .mypage-prefs h2 {
+    margin: 0;
+}
+
+.member .mypage-prefs .chips {
+    gap: 8px;
 }
 
 /* 내 정보: 주소는 두 칸을 다 쓴다 */
@@ -1003,7 +1050,7 @@ section.panel:not(.auth) {
 }
 
 .member .mypage-prefs .save {
-    max-width: 320px;
+    max-width: none;
 }
 
 /* ===== 예매 상세 / 예매 취소 ===== */

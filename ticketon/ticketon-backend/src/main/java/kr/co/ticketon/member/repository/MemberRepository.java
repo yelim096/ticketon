@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
 import kr.co.ticketon.member.entity.Member;
 import kr.co.ticketon.member.entity.MemberStatus;
 
@@ -22,6 +24,18 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     Optional<Member> findByEmail(String email);
 
     boolean existsByEmail(String email);
+
+    /**
+     * 가입·이메일 변경 전 이메일 사용 가능 여부 확인.
+     * 탈퇴 회원 정보는 1년간 보관하므로, 그 이메일이면 "탈퇴 후 보관 중"으로 따로 안내한다 (즉시 파기 요청 시 바로 사용 가능).
+     */
+    default void checkEmailAvailable(String email) {
+        findByEmail(email).ifPresent(found -> {
+            throw new BusinessException(found.isWithdrawn()
+                    ? ErrorCode.WITHDRAWN_EMAIL_RETAINED
+                    : ErrorCode.DUPLICATE_EMAIL);
+        });
+    }
 
     /** 비밀번호 찾기 문자 인증: 이 번호를 쓰는 정상 회원이 있는지 */
     boolean existsByPhoneAndStatus(String phone, MemberStatus status);

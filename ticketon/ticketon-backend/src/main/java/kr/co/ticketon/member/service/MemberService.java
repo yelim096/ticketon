@@ -98,9 +98,7 @@ public class MemberService {
             throw new BusinessException(ErrorCode.LAST_CONTACT_REQUIRED);
         }
         if (newEmail != null && !Objects.equals(newEmail, member.getEmail())) {
-            if (memberRepository.existsByEmail(newEmail)) {
-                throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
-            }
+            memberRepository.checkEmailAvailable(newEmail);
             verificationService.consumeVerified(VerificationType.EMAIL, newEmail);
         }
         if (newPhone != null && !Objects.equals(newPhone, member.getPhone())) {
@@ -159,7 +157,8 @@ public class MemberService {
     }
 
     /**
-     * 탈퇴: 비밀번호 확인 → 선호 장르·토큰 삭제 → 회원 익명화(소프트 삭제) → 쿠키 삭제.
+     * 탈퇴: 비밀번호 확인 → 모든 기기 로그아웃 → WITHDRAWN (회원정보는 1년간 보관) → 쿠키 삭제.
+     * 1년이 지나면 MemberLifecycleService 가 개인정보·선호 장르를 파기한다. 즉시 파기는 고객센터 요청 → 관리자 처리.
      *
      * @param request password(현재 비밀번호)
      */
@@ -174,7 +173,6 @@ public class MemberService {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
 
-        preferenceService.deleteAll(memberId);
         tokenService.revokeAll(memberId);
         member.withdraw(LocalDateTime.now());
         tokenService.clearCookies(response);
@@ -238,7 +236,7 @@ public class MemberService {
 
     /**
      * 관리자 탈퇴 처리 (강제 탈퇴). 회원 본인 탈퇴와 같은 처리를 비밀번호 확인 없이 한다.
-     * - 선호 장르 삭제, 모든 기기 로그아웃, 이메일·휴대폰 삭제 후 WITHDRAWN (되돌릴 수 없음)
+     * - 모든 기기 로그아웃 후 WITHDRAWN (되돌릴 수 없음). 회원정보는 1년간 보관 후 파기
      * - 로그인한 관리자 본인, 다른 관리자 계정은 탈퇴 처리할 수 없다 (먼저 권한을 회원으로 변경)
      *
      * @param actorId 요청한 관리자 ID
@@ -256,10 +254,27 @@ public class MemberService {
             throw new BusinessException(ErrorCode.ADMIN_WITHDRAW_NOT_ALLOWED);
         }
 
-        preferenceService.deleteAll(memberId);
         tokenService.revokeAll(memberId);
         member.withdraw(LocalDateTime.now());
         log.info("관리자 탈퇴 처리: actorId={}, memberId={}", actorId, memberId);
+        return MemberDto.from(member);
+    }
+
+    /**
+     * 탈퇴 회원 개인정보 즉시 파기 (회원이 고객센터·이메일로 요청한 경우 관리자가 처리).
+     * 보관 기간(1년)을 기다리지 않고 MemberLifecycleService 와 같은 파기를 바로 한다. 되돌릴 수 없다.
+     */
+    @Transactional
+    public MemberDto purgeWithdrawnByAdmin(Long actorId, Long memberId) {
+        Member member = findMember(memberId);
+        if (!member.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.MEMBER_NOT_WITHDRAWN); // 탈퇴한 회원만 파기할 수 있다
+        }
+        if (!member.isPersonalInfoPurged()) {
+            preferenceService.deleteAll(memberId);
+            member.purgePersonalInfo();
+            log.info("탈퇴 회원 개인정보 즉시 파기: actorId={}, memberId={}", actorId, memberId);
+        }
         return MemberDto.from(member);
     }
 

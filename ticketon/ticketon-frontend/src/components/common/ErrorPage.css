@@ -1,0 +1,207 @@
+/* 에러 화면 공통 (404 · 403 · 500 · 서버 연결 실패 · 화면 오류) — 사이트 공통 레드(#fb0929) 티켓 모양
+   왼쪽 본권(안내) + 오른쪽 절취선 조각. ErrorPage.jsx 하나만 이 스타일을 쓴다. */
+.error-page {
+  --ep-red: #fb0929;
+  --ep-ink: #111111;
+  --ep-sub: #777777;
+  --ep-page: #fafafa;
+  --ep-stub: 150px;
+
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  padding: 72px 24px 96px;
+}
+
+.error-page *,
+.error-page *::before,
+.error-page *::after {
+  box-sizing: border-box;
+}
+
+/* 헤더·푸터 없이 화면 전체 (앱 시작 때 서버 연결 실패) */
+.error-page--standalone {
+  align-items: center;
+  min-height: 100vh;
+  background: var(--ep-page);
+}
+
+.error-page--admin {
+  --ep-page: #f4f4f4;
+  padding: 48px 0 64px;
+}
+
+.error-page__ticket {
+  display: flex;
+  width: 100%;
+  max-width: 760px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at calc(100% - var(--ep-stub)) 0, var(--ep-page) 14px, transparent 15px),
+    radial-gradient(circle at calc(100% - var(--ep-stub)) 100%, var(--ep-page) 14px, transparent 15px),
+    #ffffff;
+  box-shadow: 0 0 0 1px rgba(17, 17, 17, 0.08), 0 24px 50px rgba(17, 17, 17, 0.1);
+}
+
+.error-page__main {
+  flex: 1;
+  min-width: 0;
+  padding: 48px 48px 44px;
+}
+
+.error-page__code {
+  margin: 0;
+  color: var(--ep-red);
+  font-size: 64px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+/* 숫자가 아닌 코드(OFF, ERR)는 조금 작게 */
+.error-page__code--word {
+  font-size: 52px;
+  letter-spacing: 0.02em;
+}
+
+.error-page__title {
+  margin: 14px 0 0;
+  color: var(--ep-ink);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.error-page__desc {
+  margin: 10px 0 0;
+  color: var(--ep-sub);
+  font-size: 15px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.error-page__meta {
+  margin: 18px 0 0;
+  color: var(--ep-sub);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.error-page__meta + .error-page__meta {
+  margin-top: 8px;
+}
+
+.error-page__meta code {
+  margin-left: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f3f1ee;
+  color: var(--ep-ink);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.error-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.error-page__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--ep-ink);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ep-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.error-page__btn:hover {
+  background: #f6f4f1;
+}
+
+.error-page__btn--primary {
+  border-color: var(--ep-red);
+  background: var(--ep-red);
+  color: #ffffff;
+}
+
+.error-page__btn--primary:hover {
+  background: #d9001f;
+}
+
+.error-page__btn--text {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ep-sub);
+}
+
+.error-page__btn--text:hover {
+  background: transparent;
+  color: var(--ep-ink);
+}
+
+.error-page__btn:focus-visible {
+  outline: 2px solid var(--ep-red);
+  outline-offset: 2px;
+}
+
+/* 오른쪽 조각: 점선 절취선 + 세로 글자 */
+.error-page__stub {
+  display: flex;
+  flex: 0 0 var(--ep-stub);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-left: 2px dashed #c5c0b9;
+  border-radius: 0 20px 20px 0;
+  color: #c5c0b9;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+@media (max-width: 650px) {
+  .error-page {
+    padding: 32px 16px 56px;
+  }
+
+  .error-page__ticket {
+    background: #ffffff;
+  }
+
+  .error-page__main {
+    padding: 32px 22px 28px;
+  }
+
+  .error-page__code {
+    font-size: 48px;
+  }
+
+  .error-page__code--word {
+    font-size: 40px;
+  }
+
+  .error-page__title {
+    font-size: 22px;
+  }
+
+  .error-page__stub {
+    display: none;
+  }
+
+  .error-page__actions .error-page__btn {
+    flex: 1 1 auto;
+  }
+}

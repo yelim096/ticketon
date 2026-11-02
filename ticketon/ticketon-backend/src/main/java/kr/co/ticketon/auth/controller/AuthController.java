@@ -79,15 +79,18 @@ public class AuthController {
      * access 토큰 재발급 (refresh_token 쿠키 사용). 응답 data: { refreshed: true | false }
      * - 쿠키가 아예 없으면(로그인 전) 오류 대신 200 + refreshed=false → 브라우저 콘솔에 401 이 찍히지 않는다
      * - 쿠키가 있는데 만료·위조·강제 로그아웃이면 401 REFRESH_TOKEN_INVALID + 쿠키 삭제
+     * - access 토큰이 5분 넘게 남았으면 토큰을 바꾸지 않고 refreshed=true (쿠키 그대로)
      */
     @PostMapping("/refresh")
     public ApiResponse<Map<String, Boolean>> refresh(
             @CookieValue(value = TokenService.REFRESH_TOKEN_COOKIE, required = false) String refreshToken,
+            @CookieValue(value = TokenService.ACCESS_TOKEN_COOKIE, required = false) String accessToken,
             HttpServletResponse response) {
         if (refreshToken == null || refreshToken.isBlank()) {
             return ApiResponse.ok(Map.of("refreshed", false));
         }
-        tokenService.refresh(refreshToken, response);
+        // access 토큰이 넉넉히 남았으면 교체 없이 통과 (새로고침 연타로 로그아웃되는 문제 방지 — TokenService 주석 참고)
+        tokenService.refresh(refreshToken, accessToken, response);
         return ApiResponse.ok(Map.of("refreshed", true));
     }
 
@@ -98,18 +101,6 @@ public class AuthController {
             HttpServletResponse response) {
         tokenService.logout(refreshToken, response);
         return ApiResponse.ok();
-    }
-
-    /**
-     * 휴면 해제 (로그인에서 ACCOUNT_DORMANT 를 받은 뒤). 요청: { id, password, email 또는 phone }
-     * 먼저 POST /api/auth/verifications/dormant-release?id=아이디 로 등록된 연락처에 인증번호를 받아 확인해야 한다.
-     * 성공하면 바로 로그인된다 (토큰 쿠키 발급, 응답은 로그인과 같은 회원 정보).
-     */
-    @PostMapping("/dormant/release")
-    public ApiResponse<MemberDto> releaseDormant(
-            @Validated(MemberDto.DormantRelease.class) @RequestBody MemberDto request,
-            HttpServletResponse response) {
-        return ApiResponse.ok(authService.releaseDormant(request, response));
     }
 
     /** 비밀번호 찾기 (이메일 또는 문자 인증 후). 요청: { id, password(새 비밀번호), email 또는 phone } */

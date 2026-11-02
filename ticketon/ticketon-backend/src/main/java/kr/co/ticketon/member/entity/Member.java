@@ -38,7 +38,11 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member {
 
-    private static final String WITHDRAWN_NICKNAME = "탈퇴회원";
+    /** 개인정보를 파기한 탈퇴 회원의 닉네임 */
+    public static final String WITHDRAWN_NICKNAME = "탈퇴회원";
+
+    /** 개인정보를 파기한 탈퇴 회원의 비밀번호 칸 값. BCrypt 형식이 아니라 어떤 비밀번호와도 일치하지 않는다 */
+    public static final String PURGED_PASSWORD = "{purged}";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -92,10 +96,6 @@ public class Member {
     @Column(name = "withdrawn_at")
     private LocalDateTime withdrawnAt;
 
-    /** 휴면 전환 일시 (휴면이 아니면 null) */
-    @Column(name = "dormant_at")
-    private LocalDateTime dormantAt;
-
     /** 마케팅 정보 수신 동의 일시 (선택, null = 미동의). 필수 약관 동의는 가입할 때 확인만 하고 따로 저장하지 않는다 */
     @Column(name = "marketing_agreed_at")
     private LocalDateTime marketingAgreedAt;
@@ -135,10 +135,6 @@ public class Member {
         return status == MemberStatus.SUSPENDED;
     }
 
-    public boolean isDormant() {
-        return status == MemberStatus.DORMANT;
-    }
-
     /** 가입할 때 마케팅 정보 수신 동의 기록 (필수 동의는 AuthService 에서 확인) */
     public void agreeOnSignup(LocalDateTime agreedAt, boolean marketing) {
         this.marketingAgreedAt = marketing ? agreedAt : null;
@@ -151,12 +147,6 @@ public class Member {
         } else if (!agree) {
             this.marketingAgreedAt = null;
         }
-    }
-
-    /** 휴면 해제 (본인 인증을 마친 뒤) */
-    public void releaseDormant() {
-        this.status = MemberStatus.ACTIVE;
-        this.dormantAt = null;
     }
 
     public boolean isWithdrawn() {
@@ -196,11 +186,6 @@ public class Member {
     public void changeByAdmin(String nickname, Role role, MemberStatus status) {
         this.nickname = nickname;
         this.role = role;
-        if (status == MemberStatus.DORMANT && this.status != MemberStatus.DORMANT) {
-            this.dormantAt = LocalDateTime.now();
-        } else if (status != MemberStatus.DORMANT) {
-            this.dormantAt = null;
-        }
         this.status = status;
     }
 
@@ -209,21 +194,39 @@ public class Member {
     }
 
     /**
-     * 탈퇴 처리 (소프트 삭제).
-     * 개인정보(이메일·닉네임·전화번호)를 지워 같은 이메일로 다시 가입할 수 있게 한다.
-     * 아이디는 남겨 두어 다른 사람이 같은 아이디로 가입하지 못하게 한다.
+     * 탈퇴 처리. 상태만 WITHDRAWN 으로 바꾸고 회원정보는 1년간 그대로 보관한다.
+     * (분쟁·환불 문의 대응, 부정 이용 방지 — 회원가입 개인정보 동의·탈퇴 안내에 고지)
+     * - 로그인·비밀번호 찾기는 막힌다 (정상 회원만 허용)
+     * - 마케팅 정보 수신 동의는 바로 철회한다
+     * - 1년이 지나면 MemberLifecycleService 가 개인정보를 파기한다(purgePersonalInfo 와 같은 처리)
+     * - 회원이 즉시 파기를 요청하면 관리자가 회원 상세에서 바로 파기할 수 있다
      */
     public void withdraw(LocalDateTime withdrawnAt) {
+        this.marketingAgreedAt = null;
+        this.status = MemberStatus.WITHDRAWN;
+        this.withdrawnAt = withdrawnAt;
+    }
+
+    /**
+     * 탈퇴 회원 개인정보 파기 (소프트 삭제). 행은 남기고 개인을 알아볼 수 있는 값만 지운다.
+     * - 아이디는 남겨 같은 아이디로 다른 사람이 가입하지 못하게 한다
+     * - 예매·결제 기록은 전자상거래법상 보관 의무가 있어 그대로 둔다
+     */
+    public void purgePersonalInfo() {
         this.email = null;
         this.nickname = WITHDRAWN_NICKNAME;
         this.phone = null;
         this.zipCode = null;
         this.address = null;
         this.addressDetail = null;
+        this.password = PURGED_PASSWORD;
+        this.lastLoginAt = null;
         this.marketingAgreedAt = null;
-        this.dormantAt = null;
-        this.status = MemberStatus.WITHDRAWN;
-        this.withdrawnAt = withdrawnAt;
+    }
+
+    /** 탈퇴 후 개인정보까지 파기된 회원인지 */
+    public boolean isPersonalInfoPurged() {
+        return isWithdrawn() && PURGED_PASSWORD.equals(password);
     }
 
 

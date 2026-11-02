@@ -52,8 +52,7 @@ public class VerificationService {
         SIGNUP("signup"),
         PASSWORD_RESET("password-reset"),
         PHONE_CHANGE("phone-change"),
-        EMAIL_CHANGE("email-change"),
-        DORMANT_RELEASE("dormant-release");
+        EMAIL_CHANGE("email-change");
 
         private final String path;
 
@@ -76,7 +75,6 @@ public class VerificationService {
                 case PASSWORD_RESET -> true;
                 case PHONE_CHANGE -> type == VerificationType.SMS;
                 case EMAIL_CHANGE -> type == VerificationType.EMAIL;
-                case DORMANT_RELEASE -> true;
             };
         }
     }
@@ -281,12 +279,8 @@ public class VerificationService {
             throw new BusinessException(ErrorCode.VERIFICATION_PURPOSE_MISMATCH);
         }
         if ((purpose == Purpose.SIGNUP || purpose == Purpose.EMAIL_CHANGE)
-                && type == VerificationType.EMAIL && memberRepository.existsByEmail(target)) {
-            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
-        }
-        if (purpose == Purpose.DORMANT_RELEASE) {
-            validateDormantTarget(loginId, type, target);
-            return;
+                && type == VerificationType.EMAIL) {
+            memberRepository.checkEmailAvailable(target); // 탈퇴 후 1년 보관 중인 이메일이면 따로 안내
         }
         if (purpose == Purpose.PASSWORD_RESET) {
             if (loginId != null && !loginId.isBlank()) {
@@ -309,28 +303,8 @@ public class VerificationService {
      * - 아이디가 없거나, 등록된 값과 다름                           → RESET_INFO_MISMATCH
      */
     private void validateResetTarget(String loginId, VerificationType type, String target) {
-        // 휴면 회원도 비밀번호를 찾을 수 있다 (등록된 연락처로 인증하므로 휴면도 함께 풀린다 — AuthService.resetPassword)
         Member member = memberRepository.findByLoginId(loginId)
-                .filter(found -> found.isActive() || found.isDormant())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESET_INFO_MISMATCH));
-        String registered = type == VerificationType.EMAIL ? member.getEmail() : member.getPhone();
-        if (registered == null) {
-            throw new BusinessException(type == VerificationType.EMAIL
-                    ? ErrorCode.RESET_USE_PHONE
-                    : ErrorCode.RESET_USE_EMAIL);
-        }
-        if (!registered.equals(target)) {
-            throw new BusinessException(ErrorCode.RESET_INFO_MISMATCH);
-        }
-    }
-
-    /** 휴면 해제: 그 아이디가 휴면 계정이고, 입력한 이메일·휴대폰이 등록된 값과 같아야 한다 (안내 문구는 비밀번호 찾기와 같음) */
-    private void validateDormantTarget(String loginId, VerificationType type, String target) {
-        if (loginId == null || loginId.isBlank()) {
-            throw new BusinessException(ErrorCode.RESET_INFO_MISMATCH);
-        }
-        Member member = memberRepository.findByLoginId(NormalizeUtil.loginId(loginId))
-                .filter(Member::isDormant)
+                .filter(Member::isActive)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESET_INFO_MISMATCH));
         String registered = type == VerificationType.EMAIL ? member.getEmail() : member.getPhone();
         if (registered == null) {

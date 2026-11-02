@@ -49,7 +49,6 @@ import lombok.Setter;
  *   PasswordReset 비밀번호 찾기 id, password(새 비밀번호) + email 또는 phone (인증한 쪽 하나)
  *   Withdraw      탈퇴          password(현재 비밀번호)
  *   AdminEdit     관리자 수정   nickname, role, status
- *   DormantRelease 휴면 해제    id, password + email 또는 phone (등록된 연락처로 인증한 쪽 하나)
  *
  * 가입 동의 (Signup): agreeTerms·agreePrivacy·agreeAge 는 반드시 true, marketingAgreed 는 선택
  * marketingAgreed 는 정보 수정(Update)에서도 받고, 응답에서는 현재 동의 여부로 나간다.
@@ -80,23 +79,20 @@ public class MemberDto {
     public interface AdminEdit {
     }
 
-    public interface DormantRelease {
-    }
-
     private Long memberId;
 
     /** 로그인 아이디 (id 컬럼) */
-    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class, DormantRelease.class}, message = "{validation.id.required}")
+    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class}, message = "{validation.id.required}")
     @Pattern(regexp = ValidationPatterns.LOGIN_ID, groups = Signup.class, message = "{validation.id.pattern}")
     private String id;
 
     /** 선택: 이메일 인증으로 가입·비밀번호 찾기·회원정보 수정에서 등록/변경할 때 */
-    @Email(groups = {Signup.class, PasswordReset.class, Update.class, DormantRelease.class}, message = "{validation.email.invalid}")
+    @Email(groups = {Signup.class, PasswordReset.class, Update.class}, message = "{validation.email.invalid}")
     @Size(max = 100, groups = {Signup.class, Update.class}, message = "{validation.email.size}")
     private String email;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class, Withdraw.class, DormantRelease.class},
+    @NotBlank(groups = {Signup.class, Login.class, PasswordReset.class, Withdraw.class},
             message = "{validation.password.required}")
     @Pattern(regexp = ValidationPatterns.PASSWORD, groups = {Signup.class, PasswordReset.class},
             message = "{validation.password.pattern}")
@@ -108,7 +104,7 @@ public class MemberDto {
     private String nickname;
 
     /** 선택: 문자 인증으로 가입·비밀번호 찾기할 때, 정보 수정에서 변경할 때 */
-    @Pattern(regexp = ValidationPatterns.PHONE_OR_EMPTY, groups = {Signup.class, Update.class, PasswordReset.class, DormantRelease.class},
+    @Pattern(regexp = ValidationPatterns.PHONE_OR_EMPTY, groups = {Signup.class, Update.class, PasswordReset.class},
             message = "{validation.phone.pattern}")
     private String phone;
 
@@ -149,10 +145,15 @@ public class MemberDto {
 
     private LocalDateTime withdrawnAt;
 
-    /** 응답 전용: 휴면 전환 일시, 마케팅 동의 일시 */
-    private LocalDateTime dormantAt;
-
+    /** 응답 전용: 마케팅 동의 일시 */
     private LocalDateTime marketingAgreedAt;
+
+    /**
+     * 응답 전용: 탈퇴 회원의 개인정보가 파기되었는지 (탈퇴 1년 후 또는 즉시 파기 요청 처리)
+     * 요청 본문에는 없는 값이라 기본형(boolean) 대신 Boolean 으로 둔다 — Jackson 3 은 기본형 칸이 비면 요청을 거절한다.
+     */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Boolean personalInfoPurged;
 
     private LocalDateTime createdAt;
 
@@ -174,7 +175,7 @@ public class MemberDto {
                 .pointBalance(member.getPointBalance())
                 .lastLoginAt(member.getLastLoginAt())
                 .withdrawnAt(member.getWithdrawnAt())
-                .dormantAt(member.getDormantAt())
+                .personalInfoPurged(member.isPersonalInfoPurged())
                 .marketingAgreedAt(member.getMarketingAgreedAt())
                 .marketingAgreed(member.getMarketingAgreedAt() != null)
                 .createdAt(member.getCreatedAt())

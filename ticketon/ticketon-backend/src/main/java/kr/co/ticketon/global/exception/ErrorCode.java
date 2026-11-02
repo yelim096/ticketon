@@ -36,11 +36,11 @@ public enum ErrorCode {
     // 회원
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
     MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),
-    ACCOUNT_DORMANT(HttpStatus.FORBIDDEN),           // 휴면 계정: 비밀번호는 맞음 → 본인 인증 후 휴면 해제 (응답 data 에 가린 연락처)
-    NOT_DORMANT(HttpStatus.BAD_REQUEST),             // 휴면 해제 요청인데 휴면 계정이 아님
     TERMS_AGREEMENT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입: 필수 약관(이용약관·개인정보·만 14세)에 동의하지 않음
     DUPLICATE_ID(HttpStatus.CONFLICT),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),
+    WITHDRAWN_EMAIL_RETAINED(HttpStatus.CONFLICT),   // 탈퇴 후 1년 보관 중인 회원의 이메일 → 즉시 파기 요청 안내
+    MEMBER_NOT_WITHDRAWN(HttpStatus.BAD_REQUEST),    // 개인정보 즉시 파기: 탈퇴한 회원만 가능
     CONTACT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
     LAST_CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),   // 이메일이 없는 회원이 휴대폰 번호를 지우려 함
     ADDRESS_REQUIRED(HttpStatus.BAD_REQUEST),        // 우편번호·상세 주소만 있고 기본 주소가 없음
@@ -93,6 +93,15 @@ public enum ErrorCode {
     FAQ_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_NOT_FOUND(HttpStatus.NOT_FOUND),
     INQUIRY_ACCESS_DENIED(HttpStatus.FORBIDDEN),
+
+    // 예매
+    PENDING_BOOKING_EXISTS(HttpStatus.CONFLICT),   // 결제 대기 상태인 기존 예매가 존재함
+    SEAT_NOT_HOLDABLE(HttpStatus.CONFLICT),        // 이미 선점·예매된 좌석이 포함됨
+    SEAT_HOLD_EXPIRED(HttpStatus.CONFLICT),        // 임시 선점 시간이 끝났거나 선점 상태가 아님
+    SEAT_HELD_BY_OTHER(HttpStatus.FORBIDDEN),      // 다른 회원이 선점한 좌석
+    SEAT_CAPTCHA_REQUIRED(HttpStatus.FORBIDDEN),   // 좌석 보안문자 인증 없음·세션 만료 → 보안문자 재인증
+    SEAT_CAPTCHA_EXPIRED(HttpStatus.GONE),         // 보안문자 시간 만료·오답 횟수 초과
+    BOOKING_CANCEL_NOT_ALLOWED(HttpStatus.CONFLICT), // 취소할 수 있는 예매 상태가 아님 (회원)
 
     // 결제
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT),
