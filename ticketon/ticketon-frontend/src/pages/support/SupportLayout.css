@@ -9,7 +9,10 @@
   margin: 0 auto;
   padding: 36px 32px 80px;
   box-sizing: border-box;
-  color: #171717;
+  color: #292929;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.7;
 }
 
 .support-sidebar {
@@ -18,9 +21,9 @@
 
 .support-sidebar-title {
   margin: 0 0 28px;
-  font-size: 23px;
+  font-size: 26px;
   font-weight: 700;
-  letter-spacing: -0.7px;
+  letter-spacing: -0.6px;
 }
 
 .support-menu-group {
@@ -31,7 +34,8 @@
   margin: 0 0 8px;
   padding: 0 12px;
   color: #a5a0a0;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .support-menu-link {
@@ -43,7 +47,9 @@
   padding: 0 12px;
   border-radius: 11px;
   color: #292929;
+  font-family: inherit;
   font-size: 14px;
+  font-weight: 400;
   text-decoration: none;
   transition:
     background-color 0.2s ease,
@@ -80,9 +86,9 @@
 
 .support-content-title {
   margin: 0 0 28px;
-  font-size: 23px;
+  font-size: 26px;
   font-weight: 700;
-  letter-spacing: -0.7px;
+  letter-spacing: -0.6px;
 }
 
 .support-content-body {
@@ -96,7 +102,7 @@
   display: none;
 }
 
-@media (max-width: 900px) {support-content-body
+@media (max-width: 900px) {
   .support-layout {
     grid-template-columns: 210px minmax(0, 1fr);
     gap: 32px;
@@ -113,7 +119,7 @@
 
   .support-sidebar-title {
     margin-bottom: 18px;
-    font-size: 21px;
+    font-size: 22px;
   }
 
   .support-menu-group {
@@ -143,6 +149,6 @@
 
   .support-content-title {
     margin-bottom: 22px;
-    font-size: 21px;
+    font-size: 22px;
   }
 }

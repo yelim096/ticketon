@@ -1,3 +1,4 @@
+
 package kr.co.ticketon.payment.service;
 
 import kr.co.ticketon.payment.dto.PaymentSummaryResponse;
@@ -12,8 +13,14 @@ public interface BookingPort {
     /** 예매 소유자 검증 + 최종 결제금액(final_amount) 반환. PENDING 상태가 아니면 예외 */
     BigDecimal getPayableAmount(Long bookingId, Long memberId);
 
+
     /** Validates requested points against the member balance and stores the payable amount on the pending booking. */
-    BigDecimal preparePaymentAmount(Long bookingId, Long memberId, boolean usePoints);
+    BigDecimal preparePaymentAmount(
+            Long bookingId,
+            Long memberId,
+            Long memberCouponId,
+            boolean usePoints
+    );
 
     /** 결제 화면용 예매 요약. 본인 예매가 아니거나 PENDING 이 아니면 예외 */
     PaymentSummaryResponse getPaymentSummary(Long bookingId, Long memberId);
@@ -27,6 +34,8 @@ public interface BookingPort {
 
     /** Restores points used by a successfully refunded booking. */
     void restoreUsedPoints(Long bookingId);
+
+    void releaseReservedCoupon(Long bookingId);
 
     /** 환불/취소 시 예매 상태 복구는 booking 쪽에서 처리 */
     List<Long> getBookingSeatIds(Long bookingId);
