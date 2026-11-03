@@ -21,4 +21,8 @@ public record PaymentSummaryResponse(
         long appliedPoints,
         List<Object> availableCoupons,
         String buyerName,
-        String buyerEmail) {}
+        String buyerEmail,
+        String poster,
+        Long scheduleId,
+        List<PaymentSummarySeat> seatDetails,
+        String buyerPhone) {}

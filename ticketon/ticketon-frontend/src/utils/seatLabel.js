@@ -35,4 +35,4 @@ export const formatWheelchairTitle = (grade) =>
     : `${String(grade).trim()} · 휠체어석`;
     
 
-export const WHEELCHAIR_TICKET_LABEL = "장애인 우대";
+export const WHEELCHAIR_TICKET_LABEL = "휠체어석";

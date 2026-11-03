@@ -26,11 +26,11 @@
 .ticket-issued { width: fit-content; padding: 3px 6px; border: 1px solid #aaa; border-radius: 4px; font-size: 10px; font-weight: 700; }
 .complete-actions { display: flex; justify-content: center; gap: 10px; margin-top: 26px; }
 .complete-actions a, .result-secondary { display: grid; min-width: 118px; min-height: 48px; place-items: center; padding: 0 18px; border: 1px solid #ccc; border-radius: 9px; color: #222; text-decoration: none; font-size: 13px; }
-.complete-actions a.complete-primary { border-color: var(--to-primary); color: #fff; background: var(--to-primary); font-weight: 700; }
+.complete-actions a.complete-primary { border-color: #fb0929; color: #fff; background: #fb0929; font-weight: 700; }
 .complete-notice { margin-top: 26px; color: #999; text-align: center; font-size: 12px; }
 .result-state { display: flex; min-height: 60vh; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
 .result-state > span { display: grid; width: 64px; height: 64px; place-items: center; border: 2px solid #999; border-radius: 50%; color: #777; font-size: 30px; }
 .result-state h1 { margin: 18px 0 8px; font-size: 26px; }
 .result-state p { color: #777; }
 .result-failed > span { border-color: #d33; color: #d33; }
-@media (max-width: 620px) { .booking-complete { padding-top: 12px; } .complete-ticket-grid { grid-template-columns: 1fr; } .complete-heading h1 { font-size: 24px; } .complete-card { padding: 18px; } .complete-card dl div { font-size: 12px; } }
+@media (max-width: 620px) { .booking-complete { padding-top: 12px; } .complete-ticket-grid { grid-template-columns: 1fr; } .complete-heading h1 { font-size: 24px; } .complete-card { padding: 18px; } .complete-card dl div { font-size: 12px; } .complete-actions { width: min(100%, 360px); flex-direction: column; margin-right: auto; margin-left: auto; } .complete-actions a { width: 100%; box-sizing: border-box; } }

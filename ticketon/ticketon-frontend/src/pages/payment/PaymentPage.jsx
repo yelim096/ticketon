@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   confirmPayment,
   createPayment,
@@ -23,6 +23,16 @@ const REQUIRED_TERMS = [
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 const money = (value) => `${Number(value || 0).toLocaleString('ko-KR')}원`;
+const paymentSeatLabel = (seat) => {
+  const location = String(seat.label || '').replace(/^(?:일반석|휠체어석)\s*/, '');
+  const ticketTypeLabel = {
+    GENERAL: '일반',
+    STUDENT: '학생',
+    DISABLED_VETERAN: '장애인·국가유공자',
+  }[seat.ticketType];
+  const label = seat.wheelchair ? '휠체어석' : (ticketTypeLabel || '일반석');
+  return `${label} ${location}`.trim();
+};
 
 const calculateCouponDiscount = (coupon, orderAmount) => {
   if (!coupon) return 0;
@@ -66,17 +76,26 @@ const formatDateTime = (value) => {
 
 export default function PaymentPage() {
   const { bookingId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const buyerTelInputRef = useRef(null);
 
   const [summary, setSummary] = useState(null);
+  const [posterFailed, setPosterFailed] = useState(false);
   const [method, setMethod] = useState('CARD');
   const [buyerTel, setBuyerTel] = useState('');
   const [agreed, setAgreed] = useState([false, false, false]);
-  const [usePoints, setUsePoints] = useState(false);
+  const [pointAmount, setPointAmount] = useState('0');
   const [selectedCouponId, setSelectedCouponId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [remaining, setRemaining] = useState(5 * 60 + 12);
+
+  useEffect(() => {
+    if (summary && !USE_MOCK && !buyerTel.trim()) {
+      buyerTelInputRef.current?.focus();
+    }
+  }, [summary, buyerTel]);
 
   useEffect(() => {
     let active = true;
@@ -89,7 +108,11 @@ export default function PaymentPage() {
         const coupons = data.availableCoupons || [];
 
         setSummary(data);
-        setUsePoints(Number(data.appliedPoints || 0) > 0);
+        setPosterFailed(false);
+        setBuyerTel(data.buyerPhone || '');
+        // Start with no points applied so loading a prior booking summary cannot
+        // silently turn the payment into a zero amount points-only checkout.
+        setPointAmount('0');
 
         // 현재 예매에 예약된 쿠폰이 있다면 선택 상태를 복구한다.
         const currentReservedCoupon = coupons.find((coupon) => (
@@ -137,6 +160,15 @@ export default function PaymentPage() {
   }, [summary, remaining]);
 
   const total = Number(summary?.totalAmount ?? 0);
+  const paymentSeats = summary?.seatDetails?.length
+    ? summary.seatDetails
+    : (summary?.seats || []).map((label) => ({
+        label,
+        amount: Number(summary?.totalAmount || 0) / (summary?.seats?.length || 1),
+        wheelchair: false,
+      }));
+  const regularSeats = paymentSeats.filter((seat) => !seat.wheelchair);
+  const wheelchairSeats = paymentSeats.filter((seat) => seat.wheelchair);
   const availablePoints = Number(summary?.availablePoints ?? 0);
   const availableCoupons = summary?.availableCoupons || [];
 
@@ -176,12 +208,8 @@ export default function PaymentPage() {
     ? calculateCouponDiscount(selectedCoupon, total)
     : 0;
 
-  const appliedPoints = usePoints
-    ? Math.min(
-        availablePoints,
-        Math.max(0, total - couponDiscount)
-      )
-    : 0;
+  const maxUsablePoints = Math.min(availablePoints, Math.max(0, total - couponDiscount));
+  const appliedPoints = Math.min(maxUsablePoints, Math.max(0, Number(pointAmount) || 0));
 
   const totalDiscount = couponDiscount + appliedPoints;
 
@@ -203,7 +231,7 @@ export default function PaymentPage() {
 
   const toggleTerm = (index) => {
     setAgreed((values) =>
-      values.map((value, i) => value === (i === index) ? !value : value)
+      values.map((value, i) => (i === index ? !value : value))
     );
   };
 
@@ -219,10 +247,11 @@ export default function PaymentPage() {
       const { data: payment } = await createPayment({
         bookingId: Number(bookingId),
         paymentMethod: method,
-        usePoints,
+        usePoints: appliedPoints > 0,
         memberCouponId: selectedCouponId
           ? Number(selectedCouponId)
           : null,
+        pointAmount: appliedPoints,
       }, finalAmount);
 
       const snapshot = {
@@ -305,16 +334,19 @@ export default function PaymentPage() {
           buyer_name: summary.buyerName || 'TicketOn 예매자',
           buyer_email: summary.buyerEmail || undefined,
           buyer_tel: buyerTel,
-          m_redirect_url: `${window.location.origin}/payment/result?paymentId=${payment.paymentId}`,
+          m_redirect_url: `${window.location.origin}/payment/result?paymentId=${payment.paymentId}&bookingId=${bookingId}`,
         }, (response) => {
           if (response?.success === true && response?.imp_uid) {
             resolve(response);
           } else {
             console.warn('[PortOne] 결제 미승인', response);
+              const userCancelled = response?.error_code === 'F000'
+                || /사용자(?:가|에 의해).{0,12}취소/.test(response?.error_msg || '');
             reject(
-              new Error(
-                response?.error_msg || '결제가 취소되었거나 실패했습니다.'
-              )
+                Object.assign(
+                  new Error(response?.error_msg || '결제가 취소되었거나 실패했습니다.'),
+                  { userCancelled }
+                )
             );
           }
         });
@@ -336,6 +368,11 @@ export default function PaymentPage() {
         { replace: true }
       );
     } catch (e) {
+      if (e.userCancelled) {
+        navigate(`/mypage/bookings/${bookingId}`, { replace: true });
+        return;
+      }
+
       const msg =
         e.response?.data?.message ||
         e.message ||
@@ -404,12 +441,21 @@ export default function PaymentPage() {
               {!USE_MOCK && (
                 <label>
                   연락처
-                  <input
-                    type="tel"
-                    value={buyerTel}
-                    onChange={(event) => setBuyerTel(event.target.value)}
-                    placeholder="010-1234-5678"
-                  />
+                  <span className="buyer-contact-control">
+                    <input
+                      ref={buyerTelInputRef}
+                      type="tel"
+                      autoComplete="tel"
+                      value={buyerTel}
+                      onChange={(event) => setBuyerTel(event.target.value)}
+                      placeholder="010-1234-5678"
+                    />
+                    {!buyerTel.trim() && (
+                      <span className="checkout-required" role="status">
+                        연락처 입력은 필수입니다.
+                      </span>
+                    )}
+                  </span>
                 </label>
               )}
             </div>
@@ -555,14 +601,23 @@ export default function PaymentPage() {
               포인트
 
               <div className="points-control">
-                <span>{availablePoints.toLocaleString()} P</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="사용할 포인트"
+                  value={pointAmount}
+                  onChange={(event) => setPointAmount(event.target.value.replace(/\D/g, ''))}
+                  onBlur={() => setPointAmount(String(appliedPoints))}
+                  disabled={!availablePoints}
+                />
+                <span>P</span>
 
                 <button
                   type="button"
                   disabled={!availablePoints}
-                  onClick={() => setUsePoints((value) => !value)}
+                  onClick={() => setPointAmount(String(appliedPoints >= maxUsablePoints ? 0 : maxUsablePoints))}
                 >
-                  {usePoints ? '사용 취소' : '전액 사용'}
+                  {appliedPoints >= maxUsablePoints && appliedPoints > 0 ? '사용 취소' : '전액 사용'}
                 </button>
               </div>
             </div>
@@ -649,7 +704,16 @@ export default function PaymentPage() {
 
         <aside className="checkout-aside">
           <div className="checkout-performance">
-            <div className="poster-placeholder" />
+            {summary.poster && !posterFailed ? (
+              <img
+                className="poster-image"
+                src={summary.poster}
+                alt={`${summary.performanceTitle} 포스터`}
+                onError={() => setPosterFailed(true)}
+              />
+            ) : (
+              <div className="poster-placeholder" aria-hidden="true" />
+            )}
 
             <div>
               <strong>{summary.performanceTitle}</strong>
@@ -659,14 +723,26 @@ export default function PaymentPage() {
           </div>
 
           <div className="checkout-price-seats">
-            {summary.seats.map((seat) => (
-              <p key={seat}>
-                {seat}
-                <strong>
-                  {money(Number(summary.totalAmount) / summary.seats.length)}
-                </strong>
-              </p>
-            ))}
+            {regularSeats.length > 0 && (
+              <section className="checkout-seat-group">
+                <h3>일반석</h3>
+                {regularSeats.map((seat, index) => (
+                  <p key={`regular-${seat.label}-${index}`}>
+                    {paymentSeatLabel(seat)}<strong>{money(seat.amount)}</strong>
+                  </p>
+                ))}
+              </section>
+            )}
+            {wheelchairSeats.length > 0 && (
+              <section className="checkout-seat-group checkout-seat-group--wheelchair">
+                <h3>휠체어석</h3>
+                {wheelchairSeats.map((seat, index) => (
+                  <p key={`wheelchair-${seat.label}-${index}`}>
+                    {paymentSeatLabel(seat)}<strong>{money(seat.amount)}</strong>
+                  </p>
+                ))}
+              </section>
+            )}
           </div>
 
           <dl className="checkout-price-list">
@@ -726,7 +802,14 @@ export default function PaymentPage() {
           <button
             className="checkout-back"
             type="button"
-            onClick={() => navigate(-1)}
+            onClick={() => {
+              const scheduleId = summary.scheduleId ?? location.state?.scheduleId;
+              if (scheduleId) {
+                navigate(`/schedules/${scheduleId}/seats`);
+              } else {
+                window.alert('좌석 선택 정보를 찾지 못했습니다. 예매 상세에서 다시 시도해 주세요.');
+              }
+            }}
           >
             ‹ 좌석 다시 선택
           </button>

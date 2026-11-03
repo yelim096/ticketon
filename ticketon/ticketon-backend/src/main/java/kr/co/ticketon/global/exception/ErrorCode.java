@@ -105,6 +105,8 @@ public enum ErrorCode {
     SEAT_CAPTCHA_EXPIRED(HttpStatus.GONE),         // 보안문자 시간 만료·오답 횟수 초과
     BOOKING_CANCEL_NOT_ALLOWED(HttpStatus.CONFLICT), // 취소할 수 있는 예매 상태가 아님 (회원)
     SEAT_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST),   // 한 번에 처리할 수 있는 좌석 수 초과 ({0} = 최대 개수)
+    BOOKING_NOT_OPEN(HttpStatus.CONFLICT),   // 예매 오픈 전
+    BOOKING_CLOSED(HttpStatus.CONFLICT),     // 예매 종료
 
     // 결제
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT),

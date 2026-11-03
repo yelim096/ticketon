@@ -3,11 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../api/store';
 import { performanceService } from '../../services/performanceService';
 import scheduleService from '../../services/scheduleService';
+import wishlistService from '../../services/wishlistService';
 import './Performance.css';
 
 export default function PerformanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const user = useAuth((state) => state.user);
 
   const [detail, setDetail] = useState(null);
   const [schedules, setSchedules] = useState([]);

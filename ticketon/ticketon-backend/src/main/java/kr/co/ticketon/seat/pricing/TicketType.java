@@ -5,8 +5,8 @@ import java.math.RoundingMode;
 
 public enum TicketType {
     GENERAL("일반", 0),
-    STUDENT("학생 할인", 30),
-    DISABLED_VETERAN("장애인 및 국가유공자", 50);
+    STUDENT("학생용", 30),
+    DISABLED_VETERAN("장애인·국가유공자용", 50);
 
     private final String label;
     private final int discountPercent;

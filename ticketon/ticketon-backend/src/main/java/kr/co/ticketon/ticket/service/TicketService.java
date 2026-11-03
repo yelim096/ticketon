@@ -32,7 +32,8 @@ public class TicketService {
                    CONCAT_WS(' ', NULLIF(vs.section, ''),
                        CASE WHEN vs.row_label = '' THEN NULL ELSE CONCAT(vs.row_label, '열') END,
                        CONCAT(vs.seat_number, '번')) AS seat_label,
-                   bs.seat_grade, b.status AS booking_status
+                   bs.seat_grade, b.status AS booking_status, vs.is_wheelchair,
+                   bs.ticket_type
             FROM ticket t
             JOIN booking_seat bs ON bs.booking_seat_id = t.booking_seat_id
             JOIN booking b ON b.booking_id = bs.booking_id
@@ -83,7 +84,8 @@ public class TicketService {
                 rs.getTimestamp("used_at") == null ? null : rs.getTimestamp("used_at").toLocalDateTime(),
                 rs.getString("booking_number"), rs.getString("performance_title"),
                 rs.getTimestamp("start_at").toLocalDateTime(), rs.getString("venue_name"),
-                rs.getString("seat_label"), rs.getString("seat_grade"), rs.getString("booking_status"));
+                rs.getString("seat_label"), rs.getString("seat_grade"), rs.getString("booking_status"),
+                rs.getBoolean("is_wheelchair"), rs.getString("ticket_type"));
     }
 
     /** 현장 입장 처리(관리자/스태프용, 5번과 협의) */

@@ -1,6 +1,7 @@
 package kr.co.ticketon.payment.service;
 
 import kr.co.ticketon.payment.dto.PaymentSummaryResponse;
+import kr.co.ticketon.payment.dto.PaymentSummarySeat;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Timestamp;
@@ -54,7 +55,7 @@ public class JdbcBookingAdapter implements BookingPort {
             Long bookingId,
             Long memberId,
             Long memberCouponId,
-            boolean usePoints
+            Long requestedPoints
     ) {
         var rows = jdbcTemplate.query("""
                 SELECT b.total_amount, b.coupon_discount, m.point_balance
@@ -241,9 +242,10 @@ public class JdbcBookingAdapter implements BookingPort {
         BigDecimal beforePoints = total.subtract(couponDiscount)
                 .max(BigDecimal.ZERO);
 
-        long points = usePoints
-                ? Math.min(balance, beforePoints.longValue())
-                : 0L;
+        long maxPoints = Math.min(balance, beforePoints.longValue());
+        long points = requestedPoints == null
+                ? maxPoints
+                : Math.min(Math.max(0L, requestedPoints), maxPoints);
 
         BigDecimal finalAmount = beforePoints
                 .subtract(BigDecimal.valueOf(points))
@@ -272,8 +274,12 @@ public class JdbcBookingAdapter implements BookingPort {
 
         var header = jdbcTemplate.query("""
                 SELECT b.booking_number, b.total_amount, b.coupon_discount, b.point_used, b.final_amount,
-                       b.payment_due_at, p.prfnm, v.fcltynm, ps.start_at, m.nickname, m.email,
-                       m.point_balance
+                       b.payment_due_at, p.prfnm, v.fcltynm, ps.start_at, m.nickname, m.email, m.phone,
+                       m.point_balance,
+                       (SELECT pi.image_url FROM performance_image pi
+                         WHERE pi.mt20id = p.mt20id AND pi.image_type = 'POSTER'
+                         ORDER BY pi.display_order LIMIT 1) AS poster,
+                       b.schedule_id
                 FROM booking b
                 JOIN performance_schedule ps ON ps.schedule_id = b.schedule_id
                 JOIN performance p ON p.mt20id = ps.performance_id
@@ -296,7 +302,10 @@ public class JdbcBookingAdapter implements BookingPort {
                     rs.getString("nickname"),
                     rs.getString("email"),
                     rs.getLong("point_balance"),
-                    nz(rs.getBigDecimal("point_used")).longValue()
+                    nz(rs.getBigDecimal("point_used")).longValue(),
+                    rs.getString("poster"),
+                    rs.getLong("schedule_id"),
+                    rs.getString("phone")
             };
         }, bookingId, memberId);
 
@@ -430,6 +439,27 @@ public class JdbcBookingAdapter implements BookingPort {
                 ORDER BY vs.section, vs.row_label, LENGTH(vs.seat_number), vs.seat_number
                 """, String.class, bookingId);
 
+        List<PaymentSummarySeat> seatDetails = jdbcTemplate.query("""
+                SELECT CONCAT_WS(' ',
+                           vs.seat_grade,
+                           NULLIF(vs.section, ''),
+                           CASE WHEN vs.row_label = '' THEN NULL ELSE CONCAT(vs.row_label, '열') END,
+                           CONCAT(vs.seat_number, '번')) AS seat_label,
+                       bs.seat_price,
+                       vs.is_wheelchair,
+                       bs.ticket_type
+                FROM booking_seat bs
+                JOIN schedule_seat ss ON ss.schedule_seat_id = bs.schedule_seat_id
+                JOIN venue_seat vs ON vs.venue_seat_id = ss.venue_seat_id
+                WHERE bs.booking_id = ?
+                ORDER BY vs.section, vs.row_label, LENGTH(vs.seat_number), vs.seat_number
+                """, (rs, rowNum) -> new PaymentSummarySeat(
+                rs.getString("seat_label"),
+                nz(rs.getBigDecimal("seat_price")),
+                rs.getBoolean("is_wheelchair"),
+                rs.getString("ticket_type")
+        ), bookingId);
+
         return new PaymentSummaryResponse(
                 bookingId,
                 (String) h[0],
@@ -446,7 +476,11 @@ public class JdbcBookingAdapter implements BookingPort {
                 (Long) h[11],
                 availableCoupons,
                 (String) h[8],
-                (String) h[9]);
+                (String) h[9],
+                (String) h[12],
+                (Long) h[13],
+                seatDetails,
+                (String) h[14]);
     }
 
     private static BigDecimal nz(BigDecimal value) {

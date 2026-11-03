@@ -33,7 +33,7 @@ public class PaymentService {
                 req.bookingId(),
                 memberId,
                 req.memberCouponId(),
-                req.usePoints()
+                req.requestedPoints()
         );
 
         // 기존 READY 결제가 있으면 재사용
@@ -45,11 +45,13 @@ public class PaymentService {
         if (existingReady.isPresent()) {
             Payment payment = existingReady.get();
 
-            if (payment.getAmount().compareTo(amount) != 0) {
-                throw new BusinessException(ErrorCode.INVALID_PAYMENT_STATUS);
+            if (payment.getAmount().compareTo(amount) == 0) {
+                return PaymentResponse.from(payment);
             }
 
-            return PaymentResponse.from(payment);
+            // 포인트·쿠폰 적용 변경으로 금액이 달라졌으면 이전 결제 시도를 종료하고
+            // 새 금액으로 결제를 준비한다. 특히 포인트 전액 결제는 금액이 0원이 된다.
+            payment.markCancelled();
         }
 
         String orderId = "ORDER-" + UUID.randomUUID().toString().replace("-", "");

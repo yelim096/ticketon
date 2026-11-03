@@ -5,6 +5,15 @@ import Loading from '../../components/common/Loading';
 import './TicketList.css';
 
 const STATUS_LABEL = { ISSUED: '사용 가능', USED: '사용 완료', CANCELLED: '취소됨' };
+const ticketSeatLabel = (ticket) => {
+  const parts = [];
+  if (ticket.wheelchair) parts.push('휠체어석');
+  const type = { GENERAL: '일반', STUDENT: '학생', DISABLED_VETERAN: '장애인·국가유공자' }[ticket.ticketType];
+  if (type) parts.push(type);
+  if (ticket.seatGrade && ticket.seatGrade !== '일반석' && !parts.includes(ticket.seatGrade)) parts.push(ticket.seatGrade);
+  if (ticket.seatLabel) parts.push(ticket.seatLabel);
+  return parts.join(' · ') || '좌석 정보 준비 중';
+};
 const formatStartAt = (value) => {
   if (!value) return '공연 일시 정보 없음';
   const date = new Date(value);
@@ -40,7 +49,7 @@ export default function TicketList() {
                   <div className="to-ticket__performance">{t.performanceTitle || '공연 정보 준비 중'}</div>
                   <div className="to-ticket__meta">{formatStartAt(t.startAt)}{t.venueName ? ` · ${t.venueName}` : ''}</div>
                   <div className="to-ticket__seat">
-                    {t.seatGrade ? `${t.seatGrade} · ` : ''}{t.seatLabel || '좌석 정보 준비 중'}
+                    {ticketSeatLabel(t)}
                   </div>
                   <div className="to-ticket__number">티켓번호 {t.ticketNumber}</div>
                   <span className={`to-ticket__status is-${status.toLowerCase()}`}>{STATUS_LABEL[status]}</span>

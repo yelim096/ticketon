@@ -8,10 +8,11 @@ public record TicketResponse(
         Long ticketId, String ticketNumber, String qrToken, String status,
         LocalDateTime issuedAt, LocalDateTime usedAt,
         String bookingNumber, String performanceTitle, LocalDateTime startAt,
-        String venueName, String seatLabel, String seatGrade, String bookingStatus) {
+        String venueName, String seatLabel, String seatGrade, String bookingStatus,
+        boolean wheelchair, String ticketType) {
 
     public static TicketResponse from(Ticket t) {
         return new TicketResponse(t.getId(), t.getTicketNumber(), t.getQrToken(),
-                t.getStatus().name(), t.getIssuedAt(), t.getUsedAt(), null, null, null, null, null, null, null);
+                t.getStatus().name(), t.getIssuedAt(), t.getUsedAt(), null, null, null, null, null, null, null, false, null);
     }
 }
