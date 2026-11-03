@@ -5,7 +5,7 @@ import { restoreLogin } from '../api/api';
 // Main Layout
 import MainLayout from '../components/layout/MainLayout';
 import SupportLayout from '../pages/support/SupportLayout';
-
+import WishlistPage from '../pages/member/WishlistPage';
 
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
@@ -16,7 +16,6 @@ import TermsPage from '../pages/info/TermsPage';
 import PrivacyPage from '../pages/info/PrivacyPage';
 import YouthPolicyPage from '../pages/info/YouthPolicyPage';
 import TicketSalesPage from '../pages/info/TicketSalesPage';
-import NotFound from '../components/common/NotFound';
 
 // 접근 제한 (로그인 회원 / 관리자)
 import PrivateRoute from './PrivateRoute';
@@ -56,7 +55,6 @@ import BookingManage from '../pages/admin/BookingManage';
 import NoticeManage from '../pages/admin/NoticeManage';
 import FaqManage from '../pages/admin/FaqManage';
 import InquiryManage from '../pages/admin/InquiryManage';
-import TicketCheck from '../pages/admin/TicketCheck';
 
 import NoticePage from '../pages/support/NoticePage';
 import NoticeDetail from '../pages/support/NoticeDetail';
@@ -64,7 +62,6 @@ import InquiryPage from '../pages/support/InquiryPage';
 import FaqPage from '../pages/support/FaqPage'
 import ScheduleSeats from '../pages/admin/ScheduleSeats';
 import SuspiciousBookings from '../pages/admin/SuspiciousBookings';
-
 import TicketCheck from '../pages/admin/TicketCheck';  
 
 
@@ -133,11 +130,11 @@ export default function AppRouter() {
           <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
           <Route path="/mypage/bookings/:bookingId" element={<PrivateRoute><MyPage booking /></PrivateRoute>} />
           <Route path="/mypage/edit" element={<PrivateRoute allowAdmin><MemberEdit /></PrivateRoute>} />
+          <Route path="/mypage/wishlist" element={<PrivateRoute><WishlistPage /></PrivateRoute>} />
 
           {/* 예매 및 결제 (3번 박지민, 4번 연승혁) */}
           <Route path="/schedules/:scheduleId/seats" element={<PrivateRoute><SeatSelect /></PrivateRoute>} />
-          <Route path="/booking/confirm" element={<BookingConfirm />} />
-          <Route path="/booking/:bookingId" element={<PrivateRoute><BookingConfirm /></PrivateRoute>} />
+          <Route path="/booking/confirm" element={<PrivateRoute><BookingConfirm /></PrivateRoute>} />
           <Route path="/payments/:bookingId" element={<PrivateRoute><PaymentPage /></PrivateRoute>} />
           <Route path="/payment/result" element={<PrivateRoute><PaymentResult /></PrivateRoute>} />
 

@@ -41,6 +41,8 @@ export default function BookingConfirm() {
   const proceedingRef = useRef(false);
   const holdIdsRef = useRef([]);
 
+  const [pendingConfirmOpen, setPendingConfirmOpen] = useState(false);
+
   // 이 페이지를 정상 이동 없이 벗어나면 선점을 해제한다.
   useReleaseOnLeave(() => holdIdsRef.current, proceedingRef);
 
@@ -245,30 +247,40 @@ export default function BookingConfirm() {
     }
   };
 
+  const goToSeats = () => {
+    proceedingRef.current = true;
+    navigate(scheduleId ? `/schedules/${scheduleId}/seats` : "/");
+  };
+
   const handleBackToSeats = async () => {
-  setError("");
-  if (!expired && holdIdsRef.current.length > 0) {
-    try {
-      await releaseSeats(holdIdsRef.current);
-    } catch (err) {
-      const message = getErrorMessage(err);
-      if (message.includes("결제 대기")) {
-        const ok = window.confirm(
-          "결제 대기 중인 예매가 있습니다. 예매를 취소하고 좌석을 다시 선택할까요?"
-        );
-        if (!ok) return;
-        try {
-          await cancelPendingBySeats(holdIdsRef.current); // 예매 취소 + 좌석 선점 해제
-        } catch (cancelErr) {
-          setError(getErrorMessage(cancelErr));
+    setError("");
+    if (!expired && holdIdsRef.current.length > 0) {
+      try {
+        await releaseSeats(holdIdsRef.current);
+      } catch (err) {
+        if (getErrorMessage(err).includes("결제 대기")) {
+          setPendingConfirmOpen(true); // window.confirm 대신 모달
           return;
         }
       }
     }
-  }
-  proceedingRef.current = true;
-  navigate(scheduleId ? `/schedules/${scheduleId}/seats` : "/");
-};
+    goToSeats();
+  };
+
+  const handleCancelPendingAndBack = async () => {
+    setSubmitting(true);
+    try {
+      await cancelPendingBySeats(holdIdsRef.current); // 예매 취소 + 좌석 선점 해제
+    } catch (cancelErr) {
+      setPendingConfirmOpen(false);
+      setError(getErrorMessage(cancelErr));
+      return;
+    } finally {
+      setSubmitting(false);
+    }
+    setPendingConfirmOpen(false);
+    goToSeats();
+  };
 
     // 우측 요약용 금액 내역 (서버가 준 권종별 가격 기준)
   const summaryLines = [
@@ -318,23 +330,19 @@ export default function BookingConfirm() {
 
   if (holds.length === 0) {
     return (
-      <main className="to-booking-page">
-        {stepBar}
-        <section className="to-booking__panel">
-          <p role="alert">
-            선점한 좌석이 없거나 선점 시간이 만료되었습니다.
-          </p>
-          <button
-            type="button"
-            className="to-booking__button to-booking__button--secondary"
-            onClick={() =>
-              navigate(scheduleId ? `/schedules/${scheduleId}/seats` : "/")
-            }
-          >
-            좌석 선택으로 돌아가기
-          </button>
-        </section>
-      </main>
+      <ErrorPage
+        status="403"
+        title="선점한 좌석이 없어요"
+        description="선점 시간이 만료되었거나 선택한 좌석이 없습니다."
+        actions={[
+          {
+            label: "좌석 다시 선택",
+            onClick: () =>
+              navigate(scheduleId ? `/schedules/${scheduleId}/seats` : "/"),
+          },
+          { label: "홈으로", to: "/" },
+        ]}
+      />
     );
   }
 
@@ -512,6 +520,31 @@ export default function BookingConfirm() {
           </button>
         </aside>
       </div>
+      {pendingConfirmOpen && (
+        <div className="to-booking__modal-backdrop">
+          <div className="to-booking__modal" role="dialog" aria-modal="true">
+            <h3>결제 대기 중인 예매가 있습니다.</h3>
+            <p>예매를 취소하고 좌석을 다시 선택할까요?</p>
+            <div className="to-booking__modal-actions">
+              <button
+                type="button"
+                onClick={() => setPendingConfirmOpen(false)}
+                disabled={submitting}
+              >
+                닫기
+              </button>
+              <button
+                type="button"
+                className="is-primary"
+                onClick={handleCancelPendingAndBack}
+                disabled={submitting}
+              >
+                {submitting ? "취소 중..." : "취소 후 좌석 다시 선택"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
