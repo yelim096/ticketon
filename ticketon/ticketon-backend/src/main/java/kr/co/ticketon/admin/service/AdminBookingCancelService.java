@@ -51,9 +51,20 @@ public class AdminBookingCancelService {
     private final ScheduleSeatRepository scheduleSeatRepository;   // 박지민 님 Repository (잠금 조회만 사용)
     private final TicketRepository ticketRepository;               // 연승혁 님 Repository (조회만)
     private final PaymentService paymentService;                   // 연승혁 님 환불 로직
+    private final AdminNotificationPublisher notificationPublisher; // 회원 알림 (커밋 뒤 저장)
 
+    /* 관리자 개별 취소 (예매 관리 화면) */
     @Transactional
     public void cancel(Long bookingId, AdminBookingCancelRequest request) {
+        cancel(bookingId, request, null);
+    }
+
+    /*
+     * @param scheduleReason 회차 취소(AdminScheduleCancelService)에서 부르면 회원에게 보여 줄 사유, 개별 취소면 null
+     *                       → 알림 종류(회차 취소 / 예매 취소)와 문구만 달라지고 취소 처리는 같다
+     */
+    @Transactional
+    public void cancel(Long bookingId, AdminBookingCancelRequest request, String scheduleReason) {
 
         // 1) 예매를 잠그고 조회 → 회원이 같은 순간 취소해도 한쪽만 처리된다
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
@@ -115,5 +126,8 @@ public class AdminBookingCancelService {
 
         // 8) 예매 취소 (취소 주체 ADMIN, 수수료 기록)
         booking.cancel(CANCELLED_BY_ADMIN, cancelFee);
+
+        // 9) 회원 알림 (이 트랜잭션이 커밋된 뒤에 저장됨 → 위에서 실패하면 알림도 안 감)
+        notificationPublisher.bookingCancelled(booking, paidAmount.subtract(cancelFee), scheduleReason);
     }
 }

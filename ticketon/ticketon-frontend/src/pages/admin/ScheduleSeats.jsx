@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { errorText, formatDateTime } from '../../api/api';
 import { getScheduleSeats, blockScheduleSeats, unblockScheduleSeats } from '../../services/adminService';
 import './Admin.css';
@@ -44,6 +44,21 @@ export default function ScheduleSeats() {
   // 예매 상세 [배치도에서 보기] → ?seats=12,13&booking=TO-... : 그 예매의 좌석을 강조
   const [searchParams, setSearchParams] = useSearchParams();
   const highlightBooking = searchParams.get('booking') ?? '';
+  // 예매 상세에서 들어왔으면 그 예매 ID (‹ 예매 상세로 버튼이 그 상세를 다시 열 수 있게)
+  const fromBookingId = /^\d+$/.test(searchParams.get('bookingId') ?? '') ? searchParams.get('bookingId') : '';
+
+  // 돌아갈 주소 (들어온 화면이 state 로 넘겨 줌, 없으면 처음 목록)
+  // - performanceListUrl: [공연 관리] → 보던 공연 목록 (검색어·페이지)
+  // - bookingListUrl    : [‹ 예매 상세로] → 보던 예매 목록 + 그 예매 상세 (예매 관리의 [배치도에서 보기])
+  const { state: navState } = useLocation();
+  const performanceListUrl = typeof navState?.performanceListUrl === 'string'
+    && navState.performanceListUrl.startsWith('/admin/performances')
+    ? navState.performanceListUrl
+    : '/admin/performances';
+  const bookingListUrl = typeof navState?.bookingListUrl === 'string'
+    && navState.bookingListUrl.startsWith('/admin/bookings')
+    ? navState.bookingListUrl
+    : '';
   const highlight = useMemo(
     () => new Set((searchParams.get('seats') ?? '').split(',').filter((v) => /^\d+$/.test(v)).map(Number)),
     [searchParams]
@@ -100,7 +115,8 @@ export default function ScheduleSeats() {
     });
   }, [highlight, highlightSeats]);
 
-  const clearHighlight = () => setSearchParams({});
+  // 강조 해제: 주소의 좌석 정보만 지우고, 돌아갈 주소(state)는 그대로 둔다
+  const clearHighlight = () => setSearchParams({}, { replace: true, state: navState });
 
   // ----- 집계 (상태별 · 등급별) -----
   const summary = useMemo(() => {
@@ -320,11 +336,11 @@ export default function ScheduleSeats() {
   return (
     <section className="admin-page">
       <p className="admin-breadcrumb">
-        <Link to="/admin/performances">관리자 › 공연 관리</Link>
+        <Link to={performanceListUrl}>관리자 › 공연 관리</Link>
         {performanceId && (
           <>
             {' › '}
-            <Link to={`/admin/performances/${performanceId}/schedules`}>회차 관리</Link>
+            <Link to={`/admin/performances/${performanceId}/schedules`} state={{ performanceListUrl }}>회차 관리</Link>
           </>
         )}
         {' › 좌석 현황'}
@@ -363,7 +379,15 @@ export default function ScheduleSeats() {
                 {highlightSeats.length > 0 && ` (${highlightSeats.map(seatLabel).join(', ')})`}
                 {highlightSeats.length === 0 && ' — 이 회차에서 좌석을 찾지 못했습니다.'}
               </span>
-              <button type="button" className="admin-btn admin-btn-text" onClick={() => navigate(-1)}>
+              <button
+                type="button"
+                className="admin-btn admin-btn-text"
+                onClick={() => {
+                  if (bookingListUrl) navigate(bookingListUrl);                                  // 보던 예매 목록 + 상세
+                  else if (fromBookingId) navigate(`/admin/bookings?bookingId=${fromBookingId}`); // 상세만
+                  else navigate(-1);
+                }}
+              >
                 ‹ 예매 상세로
               </button>
               <button type="button" className="admin-btn admin-btn-outline" onClick={clearHighlight}>
@@ -583,7 +607,10 @@ export default function ScheduleSeats() {
                         <>
                           <dt>예매</dt>
                           <dd>
-                            <Link to="/admin/bookings">예매 #{focusSeat.bookingId}</Link>
+                             {/* 누르면 예매 관리로 이동하면서 이 예매 상세를 바로 연다 */}
+                            <Link to={`/admin/bookings?bookingId=${focusSeat.bookingId}`}>
+                              예매 #{focusSeat.bookingId} ›
+                            </Link>
                           </dd>
                         </>
                       )}

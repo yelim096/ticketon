@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { getNotice } from '../../services/supportService';
 import { errorText } from '../../api/api';
 import './NoticeDetail.css';
@@ -10,10 +10,13 @@ const formatDateTime = (v) => (v ? `${v.slice(0, 10).replaceAll('-', '.')} ${v.s
 /*
 공지사항 상세 (로그인 불필요). 볼 때마다 조회수 +1 (서버에서)
 - 없는 공지이거나 숨긴 공지면 서버가 404 NOTICE_NOT_FOUND → 안내 문구
-※ 사용자 화면 CSS 는 통합 후 진행 → 지금은 기능 코드만
+- [목록으로]: 목록에서 들어왔으면 그때 보던 페이지로 (목록이 state 로 listPage 를 넘겨 줌), 아니면 1페이지
 */
 export default function NoticeDetail() {
   const { id } = useParams();
+  const { state } = useLocation();
+  const listPage = Number(state?.listPage);
+  const listUrl = Number.isInteger(listPage) && listPage > 1 ? `/support/notices?page=${listPage}` : '/support/notices';
   const [notice, setNotice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -39,7 +42,7 @@ export default function NoticeDetail() {
     return (
       <section className="notice-detail">
         <p>{error}</p>
-        <Link to="/support/notices">목록으로</Link>
+        <Link to={listUrl}>목록으로</Link>
       </section>
     );
   }
@@ -59,7 +62,7 @@ export default function NoticeDetail() {
         {notice.content}
       </div>
 
-      <Link to="/support/notices">목록으로</Link>
+      <Link to={listUrl}>목록으로</Link>
     </section>
   );
 }

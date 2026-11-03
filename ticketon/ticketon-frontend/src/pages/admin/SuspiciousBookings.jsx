@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getSuspiciousMembers } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
+import useListParams from './useListParams';
 import './Admin.css';
 
 /*
@@ -9,6 +10,8 @@ import './Admin.css';
 - 기간 안에 매크로·되팔이로 의심되는 회원을 보여준다 (판단은 서버, 기준값도 서버가 내려줌)
 - 정지는 이 화면에서 하지 않고 [회원 상세](곽예림 님 화면)로 이동해서 한다
 - 사유 탭은 서버를 다시 부르지 않고, 받아 온 목록을 화면에서만 거른다
+- 기간·사유 탭은 주소에 저장 (?preset=30d&reason=BURST / 직접 고른 기간은 ?preset=custom&from=…&to=…)
+  → 회원 상세·예매 내역에 갔다가 뒤로 가기해도 보던 기간·탭 그대로
 */
 
 const MAX_DAYS = 31;   // 서버 AdminSuspiciousService.MAX_DAYS 와 같게
@@ -39,14 +42,26 @@ const dayCount = (from, to) => Math.round((new Date(to) - new Date(from)) / 86_4
 const MEMBER_STATUS = { ACTIVE: '정상', SUSPENDED: '정지', WITHDRAWN: '탈퇴' };
 
 export default function SuspiciousBookings() {
-  const [preset, setPreset] = useState('7d');               // 날짜를 직접 고르면 '' (탭 선택 해제)
-  const [form, setForm] = useState(() => presetRange('7d')); // 입력 중인 기간
-  const [search, setSearch] = useState(form);                // 실제로 조회에 쓰는 기간
+  // 주소에 저장된 조건: preset(빠른 선택 '7d' 등, 직접 고르면 'custom') · from/to(직접 고른 기간) · reason(사유 탭)
+  const { search: params, update } = useListParams({ preset: '7d', from: '', to: '', reason: '' });
+  const savedPreset = PRESETS.some((p) => p.key === params.preset) ? params.preset
+    : params.preset === 'custom' && params.from && params.to ? 'custom' : '7d';   // 이상한 값이면 최근 7일
+
+  // 실제로 조회에 쓰는 기간 (빠른 선택이면 오늘 기준으로 계산, 직접 고른 기간이면 주소 값 그대로)
+  const search = useMemo(
+    () => (savedPreset === 'custom' ? { from: params.from, to: params.to } : presetRange(savedPreset)),
+    [savedPreset, params.from, params.to],
+  );
+
+  const [preset, setPreset] = useState(savedPreset === 'custom' ? '' : savedPreset); // 탭 표시 (날짜를 직접 고르면 '')
+  const [form, setForm] = useState(search);                  // 입력 중인 기간
+  const [reloadKey, setReloadKey] = useState(0);             // 같은 기간으로 다시 눌러도 다시 조회되게
 
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [reasonTab, setReasonTab] = useState('');            // '' = 전체, 아니면 사유 코드
+  const reasonTab = params.reason;                           // '' = 전체, 아니면 사유 코드
+  const setReasonTab = (value) => update({ reason: value });
 
   // 조회 기간이 바뀔 때마다 서버에서 다시 받기
   useEffect(() => {
@@ -57,12 +72,11 @@ export default function SuspiciousBookings() {
       .then((data) => {
         if (ignore) return;
         setResult(data);
-        setReasonTab('');
       })
       .catch((e) => !ignore && setError(errorText(e)))
       .finally(() => !ignore && setLoading(false));
     return () => { ignore = true; };
-  }, [search]);
+  }, [search, reloadKey]);
 
   // 사유 코드 → 이름 ('MANY_BOOKINGS' → '다량 예매')
   const ruleLabel = useMemo(
@@ -80,10 +94,10 @@ export default function SuspiciousBookings() {
   const members = (result?.members ?? []).filter((m) => !reasonTab || m.reasons.includes(reasonTab));
 
   const choosePreset = (key) => {
-    const range = presetRange(key);
     setPreset(key);
-    setForm(range);
-    setSearch(range);
+    setForm(presetRange(key));
+    update({ preset: key, from: '', to: '', reason: '' });   // 기간이 바뀌면 사유 탭은 전체로
+    setReloadKey((k) => k + 1);
   };
 
   const changeDate = (name, value) => {
@@ -101,7 +115,8 @@ export default function SuspiciousBookings() {
       alert(`조회 기간은 최대 ${MAX_DAYS}일까지 선택할 수 있습니다.`);
       return;
     }
-    setSearch({ ...form });   // 새 객체 → 같은 기간으로 다시 눌러도 다시 조회됨
+    update({ preset: 'custom', from: form.from, to: form.to, reason: '' });
+    setReloadKey((k) => k + 1);   // 같은 기간으로 다시 눌러도 다시 조회됨
   };
 
   return (

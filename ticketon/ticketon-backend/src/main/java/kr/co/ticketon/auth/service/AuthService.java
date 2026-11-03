@@ -13,17 +13,20 @@ import kr.co.ticketon.auth.captcha.CaptchaService;
 import kr.co.ticketon.auth.token.TokenService;
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.global.util.ClientIpUtil;
 import kr.co.ticketon.global.util.NormalizeUtil;
 import kr.co.ticketon.member.dto.MemberDto;
 import kr.co.ticketon.member.entity.Member;
 import kr.co.ticketon.member.entity.VerificationType;
 import kr.co.ticketon.member.repository.MemberRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 회원가입 · 로그인 · 비밀번호 재설정.
  * 요청 DTO 에서 role, status, pointBalance 등 회원이 바꾸면 안 되는 필드는 읽지 않는다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -70,6 +73,7 @@ public class AuthService {
             verificationService.consumeVerified(VerificationType.EMAIL, email);
         }
         if (phone != null) {
+            memberRepository.checkPhoneAvailable(phone); // 인증 후 그사이 다른 사람이 같은 번호로 가입했을 수 있어 한 번 더
             verificationService.consumeVerified(VerificationType.SMS, phone);
         }
 
@@ -143,12 +147,18 @@ public class AuthService {
                 .filter(found -> !found.isWithdrawn())
                 .orElse(null);
 
-        if (member == null || !passwordEncoder.matches(request.getPassword(), member.getPassword())) {
+ 		// 없는 아이디도 비밀번호 비교(bcrypt)를 한 번 해서 응답 시간을 맞춘다
+        // (없는 아이디만 빨리 실패하면 응답 시간으로 아이디가 있는지 알아낼 수 있다)
+        String storedHash = member != null ? member.getPassword() : dummyHash();
+        boolean passwordOk = passwordEncoder.matches(request.getPassword(), storedHash);
+        if (member == null || !passwordOk) {
             int failures = loginAttemptService.recordFailure(loginId);
             boolean captchaRequired = failures >= loginAttemptService.getCaptchaThreshold();
+            log.info("[AUDIT] 로그인 실패: id={}, failures={}, ip={}", loginId, failures, ClientIpUtil.current());
             throw BusinessException.withData(ErrorCode.LOGIN_FAILED, Map.of(CAPTCHA_REQUIRED_KEY, captchaRequired));
         }
         if (member.isSuspended()) {
+            log.info("[AUDIT] 정지 회원 로그인 시도: memberId={}, ip={}", member.getId(), ClientIpUtil.current());
             throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
         }
 
@@ -192,5 +202,18 @@ public class AuthService {
         member.changePassword(passwordEncoder.encode(request.getPassword()));
         tokenService.revokeAll(member.getId());
         loginAttemptService.reset(loginId);
+        log.info("[AUDIT] 비밀번호 재설정(찾기): memberId={}, via={}, ip={}", member.getId(), type, ClientIpUtil.current());
+    }
+
+    /** 응답 시간 맞추기용 bcrypt 해시 (처음 한 번만 만든다) */
+    private volatile String dummyHash;
+
+    private String dummyHash() {
+        String hash = dummyHash;
+        if (hash == null) {
+            hash = passwordEncoder.encode("ticketon-timing-dummy");
+            dummyHash = hash;
+        }
+        return hash;
     }
 }

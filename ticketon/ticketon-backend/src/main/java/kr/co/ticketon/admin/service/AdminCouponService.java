@@ -1,8 +1,10 @@
+
 package kr.co.ticketon.admin.service;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+
 import kr.co.ticketon.admin.dto.request.CouponRequest;
 import kr.co.ticketon.admin.dto.response.CouponResponse;
 import kr.co.ticketon.coupon.entity.Coupon;
@@ -12,7 +14,9 @@ import kr.co.ticketon.event.entity.Event;
 import kr.co.ticketon.event.repository.EventRepository;
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
+
 import lombok.RequiredArgsConstructor;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,13 +29,17 @@ public class AdminCouponService {
     private final MemberCouponRepository memberCouponRepository;
     private final EventRepository eventRepository;
 
-    /**
+    /*
      * 쿠폰 등록
      */
     @Transactional
     public CouponResponse createCoupon(CouponRequest request) {
 
-        validateRequest(request);
+        String discountType = validateRequest(request);
+
+        BigDecimal minOrderAmount = request.minOrderAmount() == null
+                ? BigDecimal.ZERO
+                : request.minOrderAmount();
 
         Event event = findEvent(request.eventId());
 
@@ -43,56 +51,52 @@ public class AdminCouponService {
 
         Coupon coupon = new Coupon(
                 event,
-                request.name(),
+                request.name().trim(),
                 request.description(),
-                request.discountType(),
+                discountType,
                 request.discountValue(),
-                request.minOrderAmount(),
+                minOrderAmount,
                 request.maxDiscountAmount(),
                 request.validFrom(),
                 request.validUntil(),
                 request.totalQuantity()
         );
 
-        return CouponResponse.from(couponRepository.save(coupon));
+        return toResponse(couponRepository.save(coupon));
     }
 
-    /**
+    /*
      * 쿠폰 전체 조회
      */
     public List<CouponResponse> getCoupons() {
 
         return couponRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
-                .map(CouponResponse::from)
+                .map(this::toResponse)
                 .toList();
     }
 
-    /**
+    /*
      * 쿠폰 상세 조회
      */
     public CouponResponse getCoupon(Long couponId) {
 
-        return CouponResponse.from(findCoupon(couponId));
+        return toResponse(findCoupon(couponId));
     }
 
-    /**
+    /*
      * 이벤트별 쿠폰 조회
      */
     public CouponResponse getCouponByEvent(Long eventId) {
-
-        if (eventId == null) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
 
         Coupon coupon = couponRepository.findByEvent_EventId(eventId)
                 .orElseThrow(() ->
                         new BusinessException(ErrorCode.NOT_FOUND));
 
-        return CouponResponse.from(coupon);
+        return toResponse(coupon);
     }
 
-    /**
+    /*
      * 쿠폰 수정
      */
     @Transactional
@@ -101,22 +105,38 @@ public class AdminCouponService {
             CouponRequest request
     ) {
 
-        validateRequest(request);
+        if (couponId == null || couponId <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        String discountType = validateRequest(request);
+
+        BigDecimal minOrderAmount = request.minOrderAmount() == null
+                ? BigDecimal.ZERO
+                : request.minOrderAmount();
 
         Coupon coupon = couponRepository.findByCouponIdForUpdate(couponId)
                 .orElseThrow(() ->
                         new BusinessException(ErrorCode.NOT_FOUND));
 
-        long issuedCount =
+        Long issuedCount =
                 memberCouponRepository.countByCoupon_CouponId(couponId);
 
-        validateIssuedCouponChanges(coupon, request, issuedCount);
+        validateIssuedCouponChanges(
+                coupon,
+                request,
+                discountType,
+                minOrderAmount,
+                issuedCount
+        );
+
         validateQuantity(request.totalQuantity(), issuedCount);
 
         Event event = findEvent(request.eventId());
 
         // 다른 쿠폰이 이미 해당 이벤트에 연결되어 있는지 확인
         if (event != null) {
+
             Coupon existingCoupon = couponRepository
                     .findByEvent_EventId(event.getEventId())
                     .orElse(null);
@@ -129,25 +149,29 @@ public class AdminCouponService {
 
         coupon.update(
                 event,
-                request.name(),
+                request.name().trim(),
                 request.description(),
-                request.discountType(),
+                discountType,
                 request.discountValue(),
-                request.minOrderAmount(),
+                minOrderAmount,
                 request.maxDiscountAmount(),
                 request.validFrom(),
                 request.validUntil(),
                 request.totalQuantity()
         );
 
-        return CouponResponse.from(coupon);
+        return toResponse(coupon);
     }
 
-    /**
+    /*
      * 쿠폰 비활성화
      */
     @Transactional
     public CouponResponse deactivateCoupon(Long couponId) {
+
+        if (couponId == null || couponId <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
 
         Coupon coupon = couponRepository.findByCouponIdForUpdate(couponId)
                 .orElseThrow(() ->
@@ -155,15 +179,15 @@ public class AdminCouponService {
 
         coupon.deactivate();
 
-        return CouponResponse.from(coupon);
+        return toResponse(coupon);
     }
 
-    /**
+    /*
      * 쿠폰 조회
      */
     private Coupon findCoupon(Long couponId) {
 
-        if (couponId == null) {
+        if (couponId == null || couponId <= 0) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
@@ -172,7 +196,7 @@ public class AdminCouponService {
                         new BusinessException(ErrorCode.NOT_FOUND));
     }
 
-    /**
+    /*
      * 이벤트 조회
      */
     private Event findEvent(Long eventId) {
@@ -181,61 +205,126 @@ public class AdminCouponService {
             return null;
         }
 
+        if (eventId <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
         return eventRepository.findById(eventId)
                 .orElseThrow(() ->
                         new BusinessException(ErrorCode.NOT_FOUND));
     }
 
-    /**
-     * 요청 데이터 검증
+    /*
+     * 쿠폰 요청 데이터 검증
+     *
+     * FIXED와 RATE의 할인 조건을 명확하게 구분한다.
      */
-    private void validateRequest(CouponRequest request) {
+    private String validateRequest(CouponRequest request) {
 
-        if (request.validFrom() == null
-                || request.validUntil() == null
-                || !request.validFrom().isBefore(request.validUntil())) {
+        // 할인 값 검증
+        if (request.discountValue() == null
+                || request.discountValue().compareTo(BigDecimal.ZERO) <= 0
+                || request.discountValue().scale() > 0) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
-        if (request.discountType() == null) {
+        if (request == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
-        String discountType = request.discountType().toUpperCase();
+        // 이벤트 ID 검증
+        if (request.eventId() != null && request.eventId() <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        // 쿠폰 이름 검증
+        if (request.name() == null
+                || request.name().isBlank()
+                || request.name().length() > 100) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        // 쿠폰 설명 검증
+        if (request.description() != null
+                && request.description().length() > 500) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        // 할인 유형 검증
+        if (request.discountType() == null
+                || request.discountType().isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        String discountType =
+                request.discountType().trim().toUpperCase(Locale.ROOT);
 
         if (!discountType.equals("FIXED")
                 && !discountType.equals("RATE")) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
+        // 할인 값 검증
         if (request.discountValue() == null
                 || request.discountValue().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
+        // 정률 할인은 100% 초과 불가
         if (discountType.equals("RATE")
                 && request.discountValue().compareTo(new BigDecimal("100")) > 0) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
-        if (request.minOrderAmount() == null
-                || request.minOrderAmount().compareTo(BigDecimal.ZERO) < 0) {
+        // 정률 할인은 최대 할인 금액이 반드시 필요하다.
+        if (discountType.equals("RATE")
+                && (request.maxDiscountAmount() == null
+                || request.maxDiscountAmount().compareTo(BigDecimal.ZERO) <= 0
+                || request.maxDiscountAmount().scale() > 0)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
-        if (request.maxDiscountAmount() != null
-                && request.maxDiscountAmount().compareTo(BigDecimal.ZERO) <= 0) {
+        // 정액 할인은 최대 할인 금액을 사용하지 않는다.
+        if (discountType.equals("FIXED")
+                && request.maxDiscountAmount() != null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
+
+        // 최소 주문 금액 검증
+        if (request.minOrderAmount() != null
+                && (request.minOrderAmount().compareTo(BigDecimal.ZERO) < 0
+                || request.minOrderAmount().scale() > 0)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        // 쿠폰 유효기간 검증
+        if (request.validFrom() == null
+                || request.validUntil() == null
+                || !request.validFrom().isBefore(request.validUntil())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        // 발급 수량 검증
+        if (request.totalQuantity() == null
+                || request.totalQuantity() < 1) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        return discountType;
     }
 
-    /**
+    /*
      * 발급된 쿠폰의 핵심 조건 변경 제한
+     *
+     * 이름과 설명은 수정 가능하지만
+     * 할인 조건, 유효기간, 연결 이벤트는 변경할 수 없다.
      */
     private void validateIssuedCouponChanges(
             Coupon coupon,
             CouponRequest request,
-            long issuedCount
+            String discountType,
+            BigDecimal minOrderAmount,
+            Long issuedCount
     ) {
 
         if (issuedCount == 0) {
@@ -243,12 +332,10 @@ public class AdminCouponService {
         }
 
         boolean termsChanged =
-                !coupon.getDiscountType().equalsIgnoreCase(request.discountType())
+                !coupon.getDiscountType().equalsIgnoreCase(discountType)
                         || coupon.getDiscountValue().compareTo(request.discountValue()) != 0
-                        || coupon.getMinOrderAmount().compareTo(request.minOrderAmount()) != 0
-                        || !sameAmount(
-                        coupon.getMaxDiscountAmount(),
-                        request.maxDiscountAmount())
+                        || coupon.getMinOrderAmount().compareTo(minOrderAmount) != 0
+                        || !sameAmount(coupon.getMaxDiscountAmount(), request.maxDiscountAmount())
                         || !coupon.getValidFrom().equals(request.validFrom())
                         || !coupon.getValidUntil().equals(request.validUntil())
                         || !sameEvent(coupon.getEvent(), request.eventId());
@@ -258,17 +345,25 @@ public class AdminCouponService {
         }
     }
 
-    /**
-     * 발급 수량이 기존 발급 수량보다 적은지 확인
+    /*
+     * 발급 수량은 기존 발급 수량보다 작게 설정할 수 없다.
      */
-    private void validateQuantity(Integer totalQuantity, long issuedCount) {
+    private void validateQuantity(
+            Integer totalQuantity,
+            long issuedCount
+    ) {
 
-        if (totalQuantity != null && totalQuantity < issuedCount) {
+        if (totalQuantity == null
+                || totalQuantity < 1
+                || totalQuantity < issuedCount) {
             throw new BusinessException(ErrorCode.DATA_CONFLICT);
         }
     }
 
-    private boolean sameAmount(BigDecimal first, BigDecimal second) {
+    private boolean sameAmount(
+            BigDecimal first,
+            BigDecimal second
+    ) {
 
         if (first == null || second == null) {
             return first == second;
@@ -277,12 +372,29 @@ public class AdminCouponService {
         return first.compareTo(second) == 0;
     }
 
-    private boolean sameEvent(Event event, Long eventId) {
+    private boolean sameEvent(
+            Event event,
+            Long eventId
+    ) {
 
         if (event == null || eventId == null) {
             return event == null && eventId == null;
         }
 
         return event.getEventId().equals(eventId);
+    }
+
+    /*
+     * 쿠폰 응답 변환
+     *
+     * 모든 관리자 쿠폰 응답에 실제 발급 수량을 포함한다.
+     */
+    private CouponResponse toResponse(Coupon coupon) {
+
+        Long issuedCount = memberCouponRepository.countByCoupon_CouponId(
+                coupon.getCouponId()
+        );
+
+        return CouponResponse.from(coupon, issuedCount);
     }
 }

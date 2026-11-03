@@ -5,6 +5,7 @@ import { performanceService } from '../../services/performanceService';
 import scheduleService from '../../services/scheduleService';
 import wishlistService from '../../services/wishlistService';
 import './Performance.css';
+import wishlistService from '../../services/wishlistService';
 
 export default function PerformanceDetail() {
   const { id } = useParams();
@@ -13,6 +14,8 @@ export default function PerformanceDetail() {
   // 로그인한 사용자 정보 조회
   const user = useAuth((s) => s.user);
   const [detail, setDetail] = useState(null);
+  // 로그인한 사용자 정보 조회
+  const user = useAuth((s) => s.user);
   const [schedules, setSchedules] = useState([]);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [posterFailed, setPosterFailed] = useState(null);
@@ -21,6 +24,8 @@ export default function PerformanceDetail() {
 
   const [isWished, setIsWished] = useState(false);
   const [wishlistLoading, setWishlistLoading] = useState(false);
+
+  const [activeTab, setActiveTab] = useState('DETAIL');
 
   // 공연 상세 정보 및 회차 조회
   useEffect(() => {
@@ -245,9 +250,8 @@ export default function PerformanceDetail() {
 
           <button
             type="button"
-            className={`wishlist-heart-btn detail-wishlist-btn ${
-              isWished ? 'active' : ''
-            }`}
+            className={`wishlist-heart-btn detail-wishlist-btn ${isWished ? 'active' : ''
+              }`}
             onClick={handleWishlistToggle}
             disabled={wishlistLoading}
             aria-pressed={isWished}
@@ -313,11 +317,10 @@ export default function PerformanceDetail() {
                 <button
                   key={sch.scheduleId}
                   type="button"
-                  className={`schedule-btn ${
-                    selectedSchedule?.scheduleId === sch.scheduleId
-                      ? 'active'
-                      : ''
-                  }`}
+                  className={`schedule-btn ${selectedSchedule?.scheduleId === sch.scheduleId
+                    ? 'active'
+                    : ''
+                    }`}
                   onClick={() => setSelectedSchedule(sch)}
                 >
                   <span>{formatDate(sch.startAt)}</span>
@@ -339,6 +342,87 @@ export default function PerformanceDetail() {
           </button>
         </div>
       </div>
+
+      {/* 공연 상세 하단 탭 */}
+      <section className="performance-bottom-section">
+        <div className="performance-detail-tabs">
+          <button
+            type="button"
+            className={activeTab === 'DETAIL' ? 'active' : ''}
+            onClick={() => setActiveTab('DETAIL')}
+          >
+            상세정보
+          </button>
+
+          <button
+            type="button"
+            className={activeTab === 'CANCEL' ? 'active' : ''}
+            onClick={() => setActiveTab('CANCEL')}
+          >
+            예매취소안내
+          </button>
+        </div>
+
+        <div className="performance-tab-content">
+          {activeTab === 'DETAIL' ? (
+            <div className="performance-intro-images">
+              {detail.introImages?.length > 0 ? (
+                detail.introImages.map((imageUrl, index) => (
+                  <img
+                    key={`${imageUrl}-${index}`}
+                    src={imageUrl}
+                    alt={`${detail.prfnm} 상세정보 ${index + 1}`}
+                    className="performance-intro-image"
+                  />
+                ))
+              ) : (
+                <p className="performance-empty-message">
+                  등록된 상세정보 이미지가 없습니다.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="performance-cancel-guide">
+              <h3>예매 취소 수수료 안내</h3>
+              <p className="cancel-guide-description">
+                관람일을 기준으로 취소 시점에 따라 수수료가 적용됩니다.
+              </p>
+
+              <table className="cancel-fee-table">
+                <thead>
+                  <tr>
+                    <th>관람일 기준</th>
+                    <th>취소 수수료</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  <tr>
+                    <td>8일 전 이상</td>
+                    <td>없음 (전액 환불)</td>
+                  </tr>
+                  <tr>
+                    <td>7일 전 ~ 4일 전</td>
+                    <td>카드 결제 금액의 20%</td>
+                  </tr>
+                  <tr>
+                    <td>3일 전 ~ 1일 전 (전날)</td>
+                    <td>카드 결제 금액의 30%</td>
+                  </tr>
+                  <tr>
+                    <td>공연 당일, 공연 이후</td>
+                    <td>취소 불가</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <p className="cancel-guide-notice">
+                ※ 취소 수수료는 관람일을 기준으로 적용됩니다.
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

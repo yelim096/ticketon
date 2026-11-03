@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { getAdminBookings, getAdminBooking, cancelAdminBooking, downloadBookingsCsv } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import AdminPagination from './AdminPagination';
+import useListParams from './useListParams';
 import BookingCompensation from './BookingCompensation';
 import { gradeLabel } from './gradeLabel';
 import './Admin.css';
@@ -39,15 +40,26 @@ const seatText = (s) =>
   [s.section, s.rowLabel && `${s.rowLabel}열`, s.seatNumber && `${s.seatNumber}번`].filter(Boolean).join(' ');
 
 const EMPTY_SEARCH = { from: '', to: '', status: '', paymentStatus: '', q: '' };
+/*
+ * 수수료 직접 입력값 정리: 숫자만 남기고(-, +, 소수점, e 는 지움) 최대값을 넘으면 최대값으로
+ * '-1000' 을 붙여 넣어도 '1000', '00500' → '500', 빈칸은 그대로 빈칸
+ */
+const feeInputOf = (raw, max) => {
+  const digits = String(raw).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  if (digits === '') return '';
+  return String(Math.min(Number(digits), max));
+};
 
-const EMPTY_CANCEL = { reason: '', cancelFee: '' };
+// feeMode: full(전액 환불) / policy(회원 정책 수수료) / custom(직접 입력)
+const EMPTY_CANCEL = { reason: '', cancelFee: '', feeMode: 'full' };
 
 // ===== 회원 취소 정책 (백엔드 BookingCancellationPolicy 와 같게 유지) =====
-//  관람일 8일 전 이전 0% / 7~4일 전 20% / 3~1일 전 30% (원 단위 버림) / 당일·이후 회원은 취소 불가
-//  ※ 관리자 취소는 날짜 제한이 없고 수수료도 직접 입력 → 여기 값은 "안내 + 버튼으로 넣기" 용도
-const policyRateOf = (days) => (days <= 3 ? 0.3 : days <= 7 ? 0.2 : 0);
+//  관람일 8일 전 이상 0% / 7~4일 전 20% / 3~1일 전 30% / 당일·이후 회원은 취소 불가
+//  수수료 = 결제 금액 × 수수료율(%) ÷ 100, 원 단위 반올림 (백엔드 HALF_UP 과 같음)
+//  ※ 관리자 취소는 날짜 제한이 없고 수수료도 직접 정함 → 여기 값은 "선택지로 보여 주기" 용도
+const policyRateOf = (days) => (days >= 8 ? 0 : days >= 4 ? 20 : 30);   // 퍼센트(정수)
 
-// 관람일까지 남은 날 수 · 수수료율 · 수수료 (closed: 회원 정책상 취소 불가 기간)
+// 관람일까지 남은 날 수 · 수수료율(%) · 수수료 (closed: 회원 정책상 취소 불가 기간)
 const policyFeeOf = (startAt, paidAmount) => {
   if (!startAt) return null;
   const showDay = new Date(`${startAt.slice(0, 10)}T00:00:00`);   // 관람일 0시
@@ -57,14 +69,16 @@ const policyFeeOf = (startAt, paidAmount) => {
 
   if (days <= 0) return { days, rate: 0, fee: 0, closed: true };
   const rate = policyRateOf(days);
-  return { days, rate, fee: Math.floor(Number(paidAmount ?? 0) * rate), closed: false };
+  // 정수끼리 곱한 뒤 100 으로 나눠 반올림 → 0.3 같은 소수 곱셈 오차 없이 백엔드와 1원까지 같게
+  const fee = Math.round((Number(paidAmount ?? 0) * rate) / 100);
+  return { days, rate, fee, closed: false };
 };
 
 // 정책 한 줄 설명: '관람 5일 전 · 수수료 20% (2,000원)'
 const policyText = (policy) => {
   if (policy.closed) return '관람일 당일·이후 — 회원은 직접 취소할 수 없음';
   if (policy.rate === 0) return `관람 ${policy.days}일 전 · 수수료 없음 (전액 환불)`;
-  return `관람 ${policy.days}일 전 · 수수료 ${Math.round(policy.rate * 100)}% (${won(policy.fee)})`;
+  return `관람 ${policy.days}일 전 · 수수료 ${policy.rate}% (${won(policy.fee)})`;
 };
 
 const CANCELLED_BY_LABEL = { MEMBER: '회원', ADMIN: '관리자', SYSTEM: '자동' };
@@ -78,22 +92,33 @@ const canCancel = (d) =>
 
 /*
  * 주소의 ?memberId=3&member=user01 → 그 회원의 예매만 (회원 상세의 [예매 내역] 버튼)
+ * 주소의 ?bookingId=83 → 들어오자마자 그 예매 상세를 연다 (좌석 현황의 [예매 #83] 링크)
  * memberId 가 바뀌면(뒤로 가기 등) key 로 화면을 새로 그려서 페이지·상세·검색 조건이 섞이지 않게 한다
  */
 export default function BookingManage() {
   const [searchParams] = useSearchParams();
-  const raw = searchParams.get('memberId') ?? '';
-  const memberId = /^\d+$/.test(raw) ? raw : '';   // 숫자가 아니면 무시 (전체 예매)
-  return <BookingManageView key={memberId} memberId={memberId} memberLabel={searchParams.get('member') ?? ''} />;
+  const onlyDigits = (v) => (/^\d+$/.test(v ?? '') ? v : '');   // 숫자가 아니면 무시
+  const memberId = onlyDigits(searchParams.get('memberId'));
+  const bookingId = onlyDigits(searchParams.get('bookingId'));
+  return (
+    <BookingManageView
+      key={memberId}
+      memberId={memberId}
+      memberLabel={searchParams.get('member') ?? ''}
+      initialBookingId={bookingId}
+    />
+  );
 }
 
-function BookingManageView({ memberId, memberLabel }) {
+function BookingManageView({ memberId, memberLabel, initialBookingId }) {
   const [, setSearchParams] = useSearchParams();
 
-  // 검색 조건: 입력 중인 값(form)과 실제로 조회에 쓰는 값(search)을 나눔
-  const [form, setForm] = useState(EMPTY_SEARCH);
-  const [search, setSearch] = useState(EMPTY_SEARCH);
-  const [page, setPage] = useState(0);
+  // 검색 조건·페이지는 주소에 저장 (?status=CONFIRMED&from=2026-11-01&page=2)
+  // → 회원 상세·배치도에 갔다 오거나 새로고침해도 보던 목록 그대로 (?memberId=·?bookingId= 는 그대로 둠)
+  // 입력 중인 값(form)과 실제로 조회에 쓰는 값(search)을 나눔 (form 은 주소의 값으로 시작)
+  const { search, page, update, urlWith } = useListParams(EMPTY_SEARCH);
+  const [form, setForm] = useState(search);
+  const setPage = (next) => update({ page: next });
 
   const [result, setResult] = useState({ content: [], page: { totalPages: 0, totalElements: 0 } });
   const [loading, setLoading] = useState(true);
@@ -138,23 +163,20 @@ function BookingManageView({ memberId, memberLabel }) {
   // 조회 버튼: 검색어까지 확정
   const handleSearch = (e) => {
     e.preventDefault();
-    setSearch({ ...form, q: form.q.trim() });
-    setPage(0);
+    update({ ...form, q: form.q.trim(), page: 0 });
     setDetail(null);
   };
 
   // 날짜·상태는 고르는 즉시 조회 (검색어는 마지막으로 '조회'한 값 그대로)
   const changeFilter = (name, value) => {
     setForm((prev) => ({ ...prev, [name]: value }));
-    setSearch((prev) => ({ ...prev, [name]: value }));
-    setPage(0);
+    update({ [name]: value, page: 0 });
     setDetail(null);
   };
 
   const handleReset = () => {
     setForm(EMPTY_SEARCH);
-    setSearch(EMPTY_SEARCH);
-    setPage(0);
+    update({ ...EMPTY_SEARCH, page: 0 });
     setDetail(null);
   };
 
@@ -172,6 +194,25 @@ function BookingManageView({ memberId, memberLabel }) {
       alert(errorText(e));
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  // ?bookingId=83 이 주소에 있으면 그 예매 상세를 연다 (들어올 때 + 주소의 bookingId 가 바뀔 때)
+  useEffect(() => {
+    if (initialBookingId) openDetail(Number(initialBookingId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBookingId]);
+
+  // 상세 닫기: 주소의 ?bookingId 도 지운다 (안 지우면 새로고침할 때 닫은 상세가 다시 열림)
+  const closeDetail = () => {
+    setDetail(null);
+    closeCancelForm();
+    if (initialBookingId) {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('bookingId');
+        return next;
+      }, { replace: true });
     }
   };
 
@@ -400,7 +441,7 @@ function BookingManageView({ memberId, memberLabel }) {
           <aside className="admin-side-panel" aria-busy={detailLoading}>
             <div className="side-panel-head">
               <h2>예매 상세</h2>
-              <button type="button" className="admin-btn admin-btn-text" onClick={() => { setDetail(null); closeCancelForm(); }} aria-label="닫기">
+              <button type="button" className="admin-btn admin-btn-text" onClick={closeDetail} aria-label="닫기">
                 ✕
               </button>
             </div>
@@ -467,7 +508,9 @@ function BookingManageView({ memberId, memberLabel }) {
                   className="admin-link booking-seat-map-link"
                   to={`/admin/schedules/${detail.scheduleId}/seats?seats=${detail.seats
                     .map((s) => s.scheduleSeatId)
-                    .join(',')}&booking=${encodeURIComponent(detail.bookingNumber)}`}
+                    .join(',')}&booking=${encodeURIComponent(detail.bookingNumber)}&bookingId=${detail.bookingId}`}
+                  /* 배치도의 [‹ 예매 상세로]가 "보던 목록(조건·페이지) + 이 예매 상세"로 돌아오게 */
+                  state={{ bookingListUrl: urlWith({ bookingId: detail.bookingId }) }}
                 >
                   배치도에서 보기 ›
                 </Link>
@@ -587,46 +630,88 @@ function BookingManageView({ memberId, memberLabel }) {
                       {cancelForm.reason.length} / {REASON_MAX}자
                     </p>
 
-                    <label>
-                      취소 수수료 (원)
-                      <input
-                        type="number"
-                        min={0}
-                        max={Math.max(Number(detail.payment.amount) - 1, 0)}
-                        step={1}
-                        value={cancelForm.cancelFee}
-                        onChange={(e) => setCancelForm({ ...cancelForm, cancelFee: e.target.value })}
-                        placeholder="0"
-                      />
-                    </label>
-                    <p className="admin-form-help">비우면 0원 (전액 환불)</p>
-                    {/* 회원 취소 정책 기준 수수료 안내 + 버튼으로 넣기 (자동으로 넣지 않음: 주최 측 사정이면 전액 환불이 맞음) */}
+                    {/*
+                      취소 수수료: 카드 3개 중 하나를 고른다 (입력칸 하나만 있으면 눈에 잘 안 띄어서)
+                      - 전액 환불: 주최 측 사정 등 (기본값)
+                      - 회원 정책: 관람일까지 남은 날로 계산한 20%/30% (수수료가 있는 기간에만 보임)
+                      - 직접 입력: 협의한 금액
+                    */}
                     {(() => {
                       const policy = policyFeeOf(detail.startAt, detail.payment.amount);
-                      if (!policy) return null;
+                      const showPolicy = policy && !policy.closed && policy.fee > 0;
+                      const choose = (feeMode, cancelFee) => setCancelForm({ ...cancelForm, feeMode, cancelFee });
+                      // 직접 입력 최대값: 결제 금액 - 1원 (환불액이 0원이 되면 안 됨)
+                      const maxFee = Math.max(Number(detail.payment.amount) - 1, 0);
                       return (
-                        <p className="admin-form-help admin-policy-fee">
-                          <span>회원 정책 기준: {policyText(policy)}</span>
-                          {!policy.closed && policy.fee > 0 && (
+                        <fieldset className="booking-fee" disabled={cancelling}>
+                          <legend>취소 수수료</legend>
+                          <div className="booking-fee-choices">
                             <button
                               type="button"
-                              className="admin-btn admin-btn-text"
-                              onClick={() => setCancelForm({ ...cancelForm, cancelFee: String(policy.fee) })}
-                              disabled={cancelling}
+                              className={`booking-fee-choice${cancelForm.feeMode === 'full' ? ' is-active' : ''}`}
+                              aria-pressed={cancelForm.feeMode === 'full'}
+                              onClick={() => choose('full', '')}
                             >
-                              정책대로 넣기
+                              <strong>전액 환불</strong>
+                              <span>수수료 0원</span>
                             </button>
+                            {showPolicy && (
+                              <button
+                                type="button"
+                                className={`booking-fee-choice${cancelForm.feeMode === 'policy' ? ' is-active' : ''}`}
+                                aria-pressed={cancelForm.feeMode === 'policy'}
+                                onClick={() => choose('policy', String(policy.fee))}
+                              >
+                                <strong>회원 정책 {policy.rate}%</strong>
+                                <span>관람 {policy.days}일 전 · {won(policy.fee)}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className={`booking-fee-choice${cancelForm.feeMode === 'custom' ? ' is-active' : ''}`}
+                              aria-pressed={cancelForm.feeMode === 'custom'}
+                              onClick={() => choose('custom', cancelForm.cancelFee)}
+                            >
+                              <strong>직접 입력</strong>
+                              <span>협의한 금액</span>
+                            </button>
+                          </div>
+
+                          {cancelForm.feeMode === 'custom' && (
+                            <label className="booking-fee-input">
+                              수수료 (원)
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={cancelForm.cancelFee}
+                                onChange={(e) =>
+                                  setCancelForm({ ...cancelForm, cancelFee: feeInputOf(e.target.value, maxFee) })
+                                }
+                                placeholder="0"
+                                autoFocus
+                              />
+                              <small className="booking-fee-max">최대 {won(maxFee)}</small>
+                            </label>
                           )}
-                        </p>
+
+                          {/* 회원 정책 안내: 수수료 없는 기간·당일 이후일 때도 상황을 알려 줌 */}
+                          {policy && (
+                            <p className={`booking-fee-policy${policy.closed ? ' is-closed' : ''}`}>
+                              회원 정책 기준: {policyText(policy)}
+                              {policy.closed && ' · 관리자 취소는 가능합니다'}
+                            </p>
+                          )}
+                        </fieldset>
                       );
                     })()}
+
                     {/* 환불 예정 금액: 수수료를 입력하면 바로 바뀌고, 크게 보여서 잘못 입력했는지 한눈에 확인 */}
                     <div className="booking-refund-box">
                       <div className="booking-refund-row">
                         <span>카드 결제</span>
                         <span>{won(detail.payment.amount)}</span>
                       </div>
-                      <div className="booking-refund-row">
+                      <div className={`booking-refund-row${Number(cancelForm.cancelFee || 0) > 0 ? ' is-fee' : ''}`}>
                         <span>취소 수수료</span>
                         <span>- {won(cancelForm.cancelFee || 0)}</span>
                       </div>

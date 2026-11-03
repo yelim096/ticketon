@@ -123,10 +123,14 @@ export const getScheduleCancelPreview = async (scheduleId) => {
   return data.data;
 };
 
-// 예매가 있는 회차 취소 + 확정 예매 전액 환불 (이미 취소된 회차면 남은 예매만 다시 환불)
-// → { scheduleId, pendingCancelled, refunded, failures: [{ bookingId, message }] }
+// 회차 취소 + 일괄 환불: 예매마다 PG 환불을 차례로 요청해서 오래 걸릴 수 있음
+// → 기본 10초 대신 이 요청만 5분까지 기다린다
 export const cancelScheduleWithRefund = async (scheduleId, reason) => {
-  const { data } = await api.post(`/admin/schedules/${scheduleId}/cancel-with-refund`, { reason });
+  const { data } = await api.post(
+    `/admin/schedules/${scheduleId}/cancel-with-refund`,
+    { reason },
+    { timeout: 300000 },
+  );
   return data.data;
 };
 
@@ -384,4 +388,67 @@ export const getSuspiciousMembers = async ({ from = '', to = '' } = {}) => {
   if (to) params.to = to;
   const { data } = await api.get('/admin/monitoring/suspicious', { params });
   return data.data;
+};
+
+
+/*
+ * 관리자 쿠폰 관리
+ */
+
+// 쿠폰 전체 조회
+export const getAdminCoupons = async () => {
+  const { data } = await api.get('/admin/coupons');
+  return data.data;
+};
+
+// 쿠폰 상세 조회
+export const getAdminCoupon = async (couponId) => {
+  const { data } = await api.get(`/admin/coupons/${couponId}`);
+  return data.data;
+};
+
+// 이벤트별 쿠폰 조회
+export const getAdminCouponByEvent = async (eventId) => {
+  const { data } = await api.get(`/admin/coupons/event/${eventId}`);
+  return data.data;
+};
+
+// 쿠폰 등록
+export const createAdminCoupon = async (couponData) => {
+  const { data } = await api.post('/admin/coupons', couponData);
+  return data.data;
+};
+
+// 쿠폰 수정
+export const updateAdminCoupon = async (couponId, couponData) => {
+  const { data } = await api.put(`/admin/coupons/${couponId}`, couponData);
+  return data.data;
+};
+
+// 쿠폰 비활성화
+export const deactivateAdminCoupon = async (couponId) => {
+  const { data } = await api.patch(`/admin/coupons/${couponId}/deactivate`);
+  return data.data;
+};
+
+// ==================== 이벤트 관리 ====================
+
+export const getAdminEvents = async () => {
+    const { data } = await api.get('/admin/events');
+    return data.data;
+};
+
+export const getAdminEvent = async (eventId) => {
+    const { data } = await api.get(`/admin/events/${eventId}`);
+    return data.data;
+};
+
+export const createAdminEvent = async (eventData) => {
+    const { data } = await api.post('/admin/events', eventData);
+    return data.data;
+};
+
+export const updateAdminEvent = async (eventId, eventData) => {
+    const { data } = await api.put(`/admin/events/${eventId}`, eventData);
+    return data.data;
 };

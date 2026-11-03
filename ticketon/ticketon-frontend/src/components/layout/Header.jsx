@@ -5,7 +5,8 @@ import { useAuth } from '../../api/store';
 import { logout as serverLogout, errorText } from '../../api/api';
 import ticketonLogoDark from '../../assets/logo/ticketon-logo-dark.png';
 import ticketonLogoWhite from '../../assets/logo/ticketon-logo.png';
-
+import NotificationBell from './NotificationBell';
+import GenreOpenPopup from './GenreOpenPopup';
 import './Header.css';
 
 export default function Header() {
@@ -88,9 +89,8 @@ export default function Header() {
   return (
     <>
       <header
-        className={`site-header ${
-          isHome ? 'home-header' : ''
-        } ${isHome && isScrolled ? 'is-scrolled' : ''}`}
+        className={`site-header ${isHome ? 'home-header' : ''
+          } ${isHome && isScrolled ? 'is-scrolled' : ''}`}
       >
         <div className="header-inner">
           {/* 로고 */}
@@ -103,10 +103,18 @@ export default function Header() {
 
           {/* 우측 유저 메뉴 */}
           <nav className="header-nav-menu" aria-label="사용자 메뉴">
+
             {isLoggedIn ? (
               <>
                 <span className="header-user">{user.nickname} 님</span>
-
+                {/* 회원 알림 (관리자 계정은 회원 알림이 없어서 숨김)
+                    - 종 아이콘: 일반 알림 / 왼쪽 아래 팝업: 선호 장르 새 공연 */}
+                {user.role !== 'ADMIN' && (
+                  <>
+                    <NotificationBell />
+                    <GenreOpenPopup />
+                  </>
+                )}
                 {user.role === 'ADMIN' ? (
                   <>
                     <Link to="/admin">대시보드</Link>
@@ -135,6 +143,8 @@ export default function Header() {
                 </Link>
               </>
             )}
+            {/* 모든 방문자에게 공통 노출 */}
+            <Link to="/events">이벤트</Link>
           </nav>
 
           {/* 통합 검색바 */}
