@@ -100,9 +100,9 @@ export default function PaymentPage() {
         setSelectedCouponId(
           currentReservedCoupon
             ? String(
-                currentReservedCoupon.memberCouponId
-                ?? currentReservedCoupon.id
-              )
+              currentReservedCoupon.memberCouponId
+              ?? currentReservedCoupon.id
+            )
             : ''
         );
 
@@ -178,9 +178,9 @@ export default function PaymentPage() {
 
   const appliedPoints = usePoints
     ? Math.min(
-        availablePoints,
-        Math.max(0, total - couponDiscount)
-      )
+      availablePoints,
+      Math.max(0, total - couponDiscount)
+    )
     : 0;
 
   const totalDiscount = couponDiscount + appliedPoints;
@@ -649,7 +649,19 @@ export default function PaymentPage() {
 
         <aside className="checkout-aside">
           <div className="checkout-performance">
-            <div className="poster-placeholder" />
+            <div className="poster-placeholder">
+              {summary.posterUrl ? (
+                <img
+                  src={summary.posterUrl}
+                  alt={`${summary.performanceTitle} 포스터`}
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              ) : (
+                <span>포스터 없음</span>
+              )}
+            </div>
 
             <div>
               <strong>{summary.performanceTitle}</strong>

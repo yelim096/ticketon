@@ -1,10 +1,16 @@
 import { useState, useEffect } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link,  useNavigate, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
 import {
-    api, errorText, sendCode, confirmCode, formatPhone, formatDateTime, notice, contactFormatError,
+    errorText, formatPhone, formatDateTime, notice, contactFormatError,
     PASSWORD_PATTERN, PHONE_PATTERN,
 } from "../../api/api";
+import { confirmCode, sendCode } from "../../services/authService";
+import {
+    changePassword as changePasswordRequest, getMember, getMemberTokens, getMyInfo, purgeMember as purgeMemberRequest,
+    revokeMemberTokens, updateMember, updateMyInfo, withdraw as withdrawRequest,
+    withdrawMember as withdrawMemberRequest,
+} from "../../services/memberService";
 import "../admin/Admin.css";
 import "./Member.css";
 import AdminPointPanel from "../admin/AdminPointPanel";
@@ -15,14 +21,24 @@ import ErrorPage from "../../components/common/ErrorPage";
 import { errorPageStatus, errorRequestId } from "../../components/common/errorPageStatus";
 import FieldError from "../../components/common/FieldError";
 import useFieldErrors from "../../hooks/useFieldErrors";
+import ClearableInput from "../../components/common/ClearableInput";
+import PasswordCheck from "./PasswordCheck";
 
 /*
 <MemberEdit />       → 회원정보 수정 (일반 회원): 닉네임·이메일·휴대폰(변경 시 인증), 비밀번호 변경, 회원 탈퇴
+                       들어갈 때마다 비밀번호를 한 번 더 확인한다 (PasswordCheck)
                        입력 오류·진행 안내는 폼 아래에, 완료(저장·변경·탈퇴 처리)는 알림창, 위험 동작 전에는 확인창
 <MemberEdit admin /> → 회원 상세 / 수정 (관리자): 닉네임·권한·상태, 로그인 기기, 강제 로그아웃, 탈퇴 처리
 */
 export default function MemberEdit({ admin = false }) {
-    return admin ? <AdminEdit /> : <MyEdit />;
+    return admin ? <AdminEdit /> : <VerifiedMyEdit />;
+}
+
+// 비밀번호를 다시 확인한 뒤에만 회원정보 수정 화면을 보여 준다
+// 확인 결과는 이 화면에 있는 동안만 기억한다 → 다른 곳에 갔다가 다시 들어오거나 새로고침하면 다시 묻는다
+function VerifiedMyEdit() {
+    const [verified, setVerified] = useState(false);
+    return verified ? <MyEdit /> : <PasswordCheck onVerified={() => setVerified(true)} />;
 }
 
 /* ===================== 일반 회원 ===================== */
@@ -53,6 +69,7 @@ const INFO_FIELDS = ["nickname", "email", "phone", "zipCode", "address", "addres
 
 function MyEdit() {
     const update = useAuth((s) => s.update);
+    const navigate = useNavigate();
     const logout = useAuth((s) => s.logout);
     const isAdmin = useAuth((s) => s.user?.role === "ADMIN");
 
@@ -77,7 +94,7 @@ function MyEdit() {
 
     useEffect(() => {
         let live = true;
-        api.get("/members/me")
+        getMyInfo()
             .then((r) => {
                 if (live) {
                     setForm(toForm(r.data.data));
@@ -175,7 +192,7 @@ function MyEdit() {
         }
         setBusy(true);
         try {
-            const { data } = await api.patch("/members/me", {
+            const { data } = await updateMyInfo({
                 nickname: form.nickname,
                 email: emailValue,
                 phone: phoneDigits,
@@ -192,6 +209,7 @@ function MyEdit() {
             setMessage("");
             infoErrors.clear();
             alert("저장되었습니다.");
+            navigate("/mypage");
         } catch (e) {
             setMessage(infoErrors.setFrom(e, INFO_FIELDS) ? "" : errorText(e));
         } finally {
@@ -217,13 +235,14 @@ function MyEdit() {
         }
         setBusy(true);
         try {
-            await api.patch("/members/me/password", {
+            await changePasswordRequest({
                 currentPassword: pw.currentPassword,
                 newPassword: pw.newPassword,
             });
             setPw({ currentPassword: "", newPassword: "", newPasswordConfirm: "" });
             setPwMessage("");
             alert("비밀번호를 변경했습니다. 다른 기기에서는 로그아웃됩니다.");
+            navigate("/mypage");
         } catch (e) {
             setPwMessage(pwErrors.setFrom(e, ["currentPassword", "newPassword"]) ? "" : errorText(e));
         } finally {
@@ -248,7 +267,7 @@ function MyEdit() {
         }
         setBusy(true);
         try {
-            await api.post("/members/me/withdrawal", { password: withdrawPw });
+            await withdrawRequest(withdrawPw);
             alert("탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다.\n회원정보는 1년간 보관 후 파기됩니다. 즉시 파기를 원하시면 고객센터 이메일로 요청해 주세요.");
             // 로그아웃 상태로 홈을 새로 연다.
             // (navigate 로 이동하면 로그아웃이 먼저 반영돼 로그인 필요 페이지 규칙에 따라 /login 으로 튕길 수 있음)
@@ -272,7 +291,7 @@ function MyEdit() {
                         </label>
                         <label>
                             닉네임
-                            <input name="nickname" value={form.nickname} onChange={change} required minLength={2} maxLength={20}
+                            <ClearableInput name="nickname" value={form.nickname} onChange={change} required minLength={2} maxLength={20}
                                    aria-invalid={Boolean(infoErrors.errors.nickname)} />
                             <FieldError message={infoErrors.errors.nickname} />
                         </label>
@@ -345,7 +364,7 @@ function MyEdit() {
                         <h2>비밀번호 변경</h2>
                         <label>
                             현재 비밀번호
-                            <input
+                            <ClearableInput
                                 type="password"
                                 value={pw.currentPassword}
                                 onChange={(e) => { setPw({ ...pw, currentPassword: e.target.value }); pwErrors.clear("currentPassword"); }}
@@ -357,7 +376,7 @@ function MyEdit() {
                         </label>
                         <label>
                             새 비밀번호
-                            <input
+                            <ClearableInput
                                 type="password"
                                 value={pw.newPassword}
                                 onChange={(e) => { setPw({ ...pw, newPassword: e.target.value }); pwErrors.clear("newPassword"); }}
@@ -371,7 +390,7 @@ function MyEdit() {
                         </label>
                         <label>
                             새 비밀번호 확인
-                            <input
+                            <ClearableInput
                                 type="password"
                                 value={pw.newPasswordConfirm}
                                 onChange={(e) => { setPw({ ...pw, newPasswordConfirm: e.target.value }); pwErrors.clear("newPasswordConfirm"); }}
@@ -400,7 +419,7 @@ function MyEdit() {
                             </label>
                             <label>
                                 현재 비밀번호
-                                <input
+                                <ClearableInput
                                     type="password"
                                     required
                                     value={withdrawPw}
@@ -466,7 +485,7 @@ function ContactField({ type, value, onChange, target, changed, verified, onVeri
             <label>
                 {isEmail ? "이메일" : "휴대폰 번호"}
                 <span className="row">
-                    <input
+                    <ClearableInput
                         name={isEmail ? "email" : "phone"}
                         type={isEmail ? "email" : "tel"}
                         value={value}
@@ -552,10 +571,9 @@ function AdminEdit() {
     const [loadError, setLoadError] = useState(null); // 회원 조회 실패 → 없는 회원·서버 오류면 에러 화면
     const fieldErrors = useFieldErrors(); // 저장할 때 서버 검증 오류(INVALID_INPUT) 칸별 메시지
 
-    const path = `/admin/members/${encodeURIComponent(memberId)}`;
     useEffect(() => {
         let live = true;
-        Promise.all([api.get(path), api.get(`${path}/tokens`)])
+        Promise.all([getMember(memberId), getMemberTokens(memberId)])
             .then(([m, t]) => {
                 if (live) {
                     setForm(m.data.data);
@@ -572,7 +590,7 @@ function AdminEdit() {
         return () => {
             live = false;
         };
-    }, [path]);
+    }, [memberId]);
 
     const change = (e) => {
         fieldErrors.clear(e.target.name);
@@ -587,7 +605,7 @@ function AdminEdit() {
         e.preventDefault();
         setBusy(true);
         try {
-            const { data } = await api.put(path, {
+            const { data } = await updateMember(memberId, {
                 nickname: form.nickname,
                 role: form.role,
                 status: form.status,
@@ -596,7 +614,7 @@ function AdminEdit() {
             if (data.data.memberId === user.memberId) {
                 update(data.data);
             }
-            const t = await api.get(`${path}/tokens`);
+            const t = await getMemberTokens(memberId);
             setTokens(t.data.data);
             setMessage("");
             fieldErrors.clear();
@@ -615,7 +633,7 @@ function AdminEdit() {
         }
         setBusy(true);
         try {
-            await api.delete(`${path}/tokens`);
+            await revokeMemberTokens(memberId);
             setTokens([]);
             setMessage("");
             alert("모든 기기에서 로그아웃시켰습니다.");
@@ -635,7 +653,7 @@ function AdminEdit() {
         }
         setBusy(true);
         try {
-            const { data } = await api.post(`${path}/withdrawal`);
+            const { data } = await withdrawMemberRequest(memberId);
             setForm(data.data);
             setTokens([]);
             setMessage("");
@@ -656,7 +674,7 @@ function AdminEdit() {
         }
         setBusy(true);
         try {
-            const { data } = await api.post(`${path}/purge`);
+            const { data } = await purgeMemberRequest(memberId);
             setForm(data.data);
             setMessage("");
             alert("개인정보를 파기했습니다.");
@@ -732,7 +750,15 @@ function AdminEdit() {
                             {form.nickname}
                             <small>{form.id}</small>
                         </h2>
-                        <span className={`admin-badge ${STATUS_BADGE[form.status] ?? ""}`}>{STATUS_TEXT[form.status]}</span>
+                        <div className="member-admin-status">
+                            {/* 관리자가 마지막으로 상태를 바꾼 기록 (시각 · 관리자 아이디) */}
+                            {form.statusChangedAt && (
+                                <span className="member-admin-status__log">
+                                    {formatDateTime(form.statusChangedAt)} · {form.statusChangedBy ?? "관리자"} 변경
+                                </span>
+                            )}
+                            <span className={`admin-badge ${STATUS_BADGE[form.status] ?? ""}`}>{STATUS_TEXT[form.status]}</span>
+                        </div>
                     </div>
                     <div className="admin-card-body">
                         <dl className="admin-dl member-admin-summary">

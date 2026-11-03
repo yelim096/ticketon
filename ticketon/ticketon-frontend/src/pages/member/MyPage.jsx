@@ -1,7 +1,11 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
-import { api, errorText, formatPhone, formatDateTime, notice } from "../../api/api";
+import { errorText, formatPhone, formatDateTime, notice } from "../../api/api";
+import {
+    cancelBooking as cancelBookingRequest, getBooking, getBookings, getMyBookingSeats, getMyBookingSummary,
+    getMyBookings, getMyInfo, getMyPoints, getMyPreferences, saveMyPreferences, searchMembers,
+} from "../../services/memberService";
 import AdminPagination from "../admin/AdminPagination";
 import ErrorPage from "../../components/common/ErrorPage";
 import { errorPageStatus, errorRequestId } from "../../components/common/errorPageStatus";
@@ -105,8 +109,8 @@ function MyInfo() {
     useEffect(() => {
         let live = true;
         // 공연 정보가 붙은 마이페이지 API 를 먼저 쓰고, 실패하면(아직 없는 서버 등) 예매 API 로 대신한다
-        api.get("/members/me/bookings")
-            .catch((e) => (e.response?.status === 401 ? Promise.reject(e) : api.get("/bookings")))
+        getMyBookings()
+            .catch((e) => (e.response?.status === 401 ? Promise.reject(e) : getBookings()))
             .then((r) => {
                 if (live) {
                     const list = bodyOf(r) ?? [];
@@ -125,7 +129,7 @@ function MyInfo() {
 
     useEffect(() => {
         let live = true;
-        Promise.all([api.get("/members/me"), api.get("/members/me/preferences")])
+        Promise.all([getMyInfo(), getMyPreferences()])
             .then(([me, prefs]) => {
                 if (live) {
                     setInfo(me.data.data);
@@ -152,10 +156,7 @@ function MyInfo() {
     async function savePreferences() {
         setBusy(true);
         try {
-            const { data } = await api.put(
-                "/members/me/preferences",
-                selected.map((category) => ({ category }))
-            );
+            const { data } = await saveMyPreferences(selected);
             setSelected(data.data.map((p) => p.category));
             setMessage("");
             alert("선호 장르를 저장했습니다.");
@@ -312,7 +313,8 @@ function MyInfo() {
                     )}
                 </div>
             </div>
-
+            {/* ===== 쿠폰함 ===== */}
+            <CouponHistory />
             {/* ===== 포인트 내역 (GET /api/members/me/points) — 예매 취소 후 포인트가 돌아왔는지 여기서 확인 ===== */}
             <PointHistory />
         </section>
@@ -333,7 +335,7 @@ function BookingDetail() {
 
     useEffect(() => {
         let live = true;
-        api.get(`/bookings/${encodeURIComponent(bookingId)}`)
+        getBooking(bookingId)
             .then((r) => {
                 if (live) {
                     setDetail(bodyOf(r));
@@ -354,7 +356,7 @@ function BookingDetail() {
     // 공연 정보는 따로 불러온다 (실패해도 예매 상세·취소는 그대로 쓸 수 있게 조용히 넘어간다)
     useEffect(() => {
         let live = true;
-        api.get(`/members/me/bookings/${encodeURIComponent(bookingId)}`)
+        getMyBookingSummary(bookingId)
             .then((r) => {
                 if (live) {
                     setSummary(bodyOf(r));
@@ -388,9 +390,7 @@ function BookingDetail() {
         }
         setBusy(true);
         try {
-            const r = await api.post(`/bookings/${encodeURIComponent(bookingId)}/cancel`, {
-                reason: reason.trim() || null,
-            });
+            const r = await cancelBookingRequest(bookingId, reason.trim());
             const updated = bodyOf(r);
             setDetail((prev) => ({ ...prev, booking: updated ?? prev.booking }));
             setMessage("");
@@ -687,13 +687,11 @@ function MemberList() {
 
     useEffect(() => {
         let live = true;
-        api.get("/admin/members", {
-            params: {
-                q,
-                status: status || undefined,
-                page,
-                size: PAGE_SIZE,
-            },
+        searchMembers({
+            q,
+            status: status || undefined,
+            page,
+            size: PAGE_SIZE,
         })
             .then((r) => {
                 if (live) {
@@ -889,6 +887,177 @@ function MemberList() {
     );
 }
 
+
+/* 쿠폰함 (GET /api/coupons/my) */
+function CouponHistory() {
+    const [coupons, setCoupons] = useState(null);
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        let live = true;
+
+        api.get("/coupons/my")
+            .then((r) => {
+                if (live) {
+                    setCoupons(bodyOf(r) ?? []);
+                }
+            })
+            .catch((e) => {
+                if (live) {
+                    setError(errorText(e));
+                }
+            });
+
+        return () => {
+            live = false;
+        };
+    }, []);
+
+    // 할인 유형에 따라 표시 문구 구성
+    const discountText = (coupon) => {
+        const value = Number(coupon.discountValue ?? 0);
+        const type = String(coupon.discountType ?? "").toUpperCase();
+
+        if (type.includes("PERCENT") || type.includes("RATE")) {
+            return `${value.toLocaleString()}% 할인`;
+        }
+
+        return `${value.toLocaleString()}원 할인`;
+    };
+
+    // 쿠폰 상태: 사용 상태를 우선하고, 사용 가능한 쿠폰만 유효기간 확인
+    const getCouponStatus = (coupon) => {
+        const status = String(coupon.status ?? "").toUpperCase();
+
+        if (status === "USED") {
+            return { label: "사용 완료", className: "is-used" };
+        }
+
+        if (status === "CANCELLED") {
+            return { label: "취소됨", className: "is-cancelled" };
+        }
+
+        if (status === "EXPIRED") {
+            return { label: "기간 만료", className: "is-expired" };
+        }
+
+        if (
+            status === "AVAILABLE" &&
+            coupon.validUntil &&
+            new Date(coupon.validUntil).getTime() < Date.now()
+        ) {
+            return { label: "기간 만료", className: "is-expired" };
+        }
+
+        if (status === "AVAILABLE") {
+            return { label: "사용 가능", className: "is-available" };
+        }
+
+        return { label: status || "상태 확인 필요", className: "is-unknown" };
+    };
+
+    return (
+        <section className="mypage-coupons">
+            <div className="mypage-head">
+                <h2>
+                    쿠폰함
+                    {coupons && <small>{coupons.length}장</small>}
+                </h2>
+                <Link className="mypage-more" to="/events">
+                    이벤트 보기 ›
+                </Link>
+            </div>
+
+            {!coupons && !error && (
+                <p className="muted">쿠폰을 불러오는 중…</p>
+            )}
+
+            {error && <Message text={error} />}
+
+            {coupons && coupons.length === 0 && (
+                <div className="mypage-empty">
+                    <p className="muted">아직 발급받은 쿠폰이 없어요.</p>
+                    <Link className="button secondary" to="/events">
+                        이벤트에서 쿠폰 받기
+                    </Link>
+                </div>
+            )}
+
+            {coupons && coupons.length > 0 && (
+                <ul className="mypage-coupon-list">
+                    {coupons.map((coupon) => {
+                        const status = getCouponStatus(coupon);
+
+                        return (
+                            <li
+                                key={coupon.memberCouponId}
+                                className="mypage-coupon-item"
+                            >
+                                <div className="mypage-coupon-info">
+                                    <div className="mypage-coupon-top">
+                                        <strong>{coupon.couponName}</strong>
+                                        <span className={`mypage-coupon-status ${status.className}`}>
+                                            {status.label}
+                                        </span>
+                                    </div>
+
+                                    <strong className="mypage-coupon-discount">
+                                        {discountText(coupon)}
+                                    </strong>
+
+                                    {coupon.description && (
+                                        <p className="muted">
+                                            {coupon.description}
+                                        </p>
+                                    )}
+
+                                    <dl className="mypage-coupon-details">
+                                        {Number(coupon.minOrderAmount ?? 0) > 0 && (
+                                            <div>
+                                                <dt>최소 주문 금액</dt>
+                                                <dd>{won(coupon.minOrderAmount)}</dd>
+                                            </div>
+                                        )}
+
+                                        {coupon.maxDiscountAmount != null && (
+                                            <div>
+                                                <dt>최대 할인 금액</dt>
+                                                <dd>{won(coupon.maxDiscountAmount)}</dd>
+                                            </div>
+                                        )}
+
+                                        <div>
+                                            <dt>발급일</dt>
+                                            <dd>{formatDateTime(coupon.issuedAt)}</dd>
+                                        </div>
+
+                                        <div>
+                                            <dt>유효기간</dt>
+                                            <dd>
+                                                {formatDateTime(coupon.validFrom)}
+                                                {" ~ "}
+                                                {formatDateTime(coupon.validUntil)}
+                                            </dd>
+                                        </div>
+
+                                        {coupon.usedAt && (
+                                            <div>
+                                                <dt>사용일</dt>
+                                                <dd>{formatDateTime(coupon.usedAt)}</dd>
+                                            </div>
+                                        )}
+                                    </dl>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </section>
+    );
+}
+
+
 /* 포인트 내역 (GET /api/members/me/points?page=&size=&from=) — 잔액 + 적립·사용·취소 복구 이력, 최근순
    기간(전체·1·3·6개월)을 고르면 from=오늘-n개월 로 처음부터 다시 불러온다 */
 function PointHistory() {
@@ -902,7 +1071,7 @@ function PointHistory() {
 
     useEffect(() => {
         let live = true;
-        api.get("/members/me/points", { params: { page: 0, size: POINT_PAGE_SIZE, ...(months ? { from: monthsAgo(months) } : {}) } })
+        getMyPoints({ page: 0, size: POINT_PAGE_SIZE, ...(months ? { from: monthsAgo(months) } : {}) })
             .then((r) => {
                 if (live) {
                     const d = bodyOf(r);
@@ -923,7 +1092,7 @@ function PointHistory() {
     async function loadMore() {
         setLoading(true);
         try {
-            const r = await api.get("/members/me/points", { params: paramsOf(data.page + 1) });
+            const r = await getMyPoints(paramsOf(data.page + 1));
             const d = bodyOf(r);
             setData(d);
             setItems((prev) => [...prev, ...(d?.histories ?? [])]);

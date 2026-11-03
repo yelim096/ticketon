@@ -1,0 +1,62 @@
+/* 입력칸 + 오른쪽 [×] 지우기 버튼 (ClearableInput.jsx, 비밀번호 칸 PasswordInput) */
+.clearable {
+    position: relative;
+    display: block;
+}
+
+/* 회원·인증 화면: 바깥 묶음이 칸 위 간격을 맡고, 칸 자체는 간격 없이 (버튼이 칸 정중앙에 오게) */
+.auth .clearable,
+.member .clearable {
+    margin-top: 8px;
+}
+
+.auth .clearable input,
+.member .clearable input {
+    margin-top: 0;
+    padding-right: 44px;
+}
+
+/* 입력칸 + 버튼 한 줄 (아이디 + 중복 확인 등) 안에서는 남는 폭을 다 쓴다 */
+.auth .row > .clearable,
+.member .row > .clearable {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
+}
+
+/* 각 화면의 버튼 공통 스타일(.row button 등)이 덮어쓰지 않도록 important */
+button.clearable__btn {
+    position: absolute !important;
+    top: 50% !important;
+    right: 10px;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: transparent !important;
+    color: #c4beb5 !important;
+    box-shadow: none !important;
+    opacity: 1 !important;
+    transform: translateY(-50%);
+    cursor: pointer;
+}
+
+button.clearable__btn:hover {
+    color: #8f887e !important;
+}
+
+/* 비밀번호 칸: 눈 아이콘(오른쪽 6px, 40px) 왼쪽에 둔다 */
+.password-field button.clearable__btn {
+    right: 46px;
+}
+
+.auth .password-field input.has-clear,
+.member .password-field input.has-clear {
+    padding-right: 84px;
+}
