@@ -239,7 +239,9 @@ export default function BookingConfirm() {
     try {
       const response = await createBooking(items);
       proceedingRef.current = true;
-      navigate(`/payments/${response.data.bookingId}`);
+      navigate(`/payments/${response.data.bookingId}`, {
+        state: { scheduleId: response.data.scheduleId ?? scheduleId },
+      });
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

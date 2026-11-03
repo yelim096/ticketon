@@ -8,6 +8,7 @@
 /* ===== 카드 ===== */
 .member,
 section.panel:not(.auth) {
+    box-sizing: border-box;
     width: calc(100% - 48px);
     max-width: 1152px;
     margin: 64px auto 88px;
@@ -444,11 +445,51 @@ section.panel:not(.auth) {
 
 /* ===== 모바일 (650px 이하) ===== */
 @media (max-width: 650px) {
+    html:has(.member) {
+        overflow-x: clip;
+    }
+
     .member,
     section.panel:not(.auth) {
+        box-sizing: border-box;
         width: calc(100% - 32px);
+        max-width: 100%;
         margin: 24px auto 48px;
         padding: 28px 20px;
+    }
+
+    .member .member-grid,
+    .member .member-card {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .member .mypage-bookings,
+    .member .mypage-bookings > li,
+    .member .mypage-booking {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .member .mypage-booking-status {
+        margin-right: 8px;
+        margin-left: 8px;
+    }
+
+    .member .mypage-booking-main strong {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .member .chip {
+        width: auto;
+        max-width: 100%;
+        flex: 0 1 auto;
+    }
+
+    .member .mypage-prefs .save {
+        box-sizing: border-box;
     }
 
     .member h1 {
@@ -1820,7 +1861,6 @@ section.panel.member.member-verify {
     }
 }
 
-
 /* ===== 마이페이지 쿠폰함 ===== */
 .mypage-coupons {
     margin-top: 32px;
@@ -1923,3 +1963,4 @@ section.panel.member.member-verify {
         grid-template-columns: 1fr;
     }
 }
+

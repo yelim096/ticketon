@@ -90,7 +90,7 @@ function bookingMeta(b) {
 }
 
 // 권종 (BookingSeat.ticketType)
-const TICKET_TYPE = { GENERAL: "일반", STUDENT: "학생 할인", DISABLED_VETERAN: "장애인·국가유공자" };
+const TICKET_TYPE = { GENERAL: "일반", STUDENT: "학생용", DISABLED_VETERAN: "장애인·국가유공자용" };
 const TICKET_STATUS = { ISSUED: "사용 가능", USED: "사용 완료", CANCELLED: "취소됨" };
 
 /* 내 정보 (GET /api/members/me) + 선호 장르 (GET·PUT /api/members/me/preferences) */
@@ -558,7 +558,11 @@ function BookingDetail() {
 
                     {pending && (
                         <>
-                            <Link className="button mypage-pay" to={`/payments/${booking.bookingId}`}>
+                            <Link
+                                className="button mypage-pay"
+                                to={`/payments/${booking.bookingId}`}
+                                state={{ scheduleId: booking.scheduleId }}
+                            >
                                 결제하기
                             </Link>
                             <form className="mypage-cancel" onSubmit={cancelBooking}>

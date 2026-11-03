@@ -10,6 +10,7 @@ import wishlistService from '../../services/wishlistService';
 export default function PerformanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const user = useAuth((state) => state.user);
 
   // 로그인한 사용자 정보 조회
   const user = useAuth((s) => s.user);

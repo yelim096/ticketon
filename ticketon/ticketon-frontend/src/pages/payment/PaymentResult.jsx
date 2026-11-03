@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { confirmPayment, fetchPayment } from '../../api/paymentApi';
 import { fetchMyTickets } from '../../api/ticketApi';
@@ -16,15 +16,36 @@ const PAYMENT_METHOD_LABELS = {
   EASY_PAY: '간편결제',
   VBANK: '무통장입금',
 };
+const ticketSeatLabel = (seat) => {
+  const parts = [];
+  if (seat.wheelchair) parts.push('휠체어석');
+  const type = { GENERAL: '일반', STUDENT: '학생', DISABLED_VETERAN: '장애인·국가유공자' }[seat.ticketType];
+  if (type) parts.push(type);
+  if (seat.seatGrade && seat.seatGrade !== '일반석' && !parts.includes(seat.seatGrade)) parts.push(seat.seatGrade);
+  const location = String(seat.seatLabel || seat.label || '').replace(/^(?:일반석|휠체어석)\s*/, '');
+  if (location) parts.push(location);
+  return parts.join(' · ') || '좌석 정보 준비 중';
+};
 
 export default function PaymentResult() {
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const paymentId = params.get('paymentId');
+  const bookingId = params.get('bookingId');
   const impUid = params.get('imp_uid');
+  const redirectError = params.get('error_msg') || '';
+  const userCancelled = params.get('error_code') === 'F000'
+    || /사용자(?:가|에 의해).{0,12}취소/.test(redirectError);
   const [result, setResult] = useState(params.get('status'));
   const [message, setMessage] = useState(params.get('message') || '');
   const [summary] = useState(() => readSnapshot(paymentId));
   const [tickets, setTickets] = useState([]);
+
+  useEffect(() => {
+    if (userCancelled && bookingId) {
+      navigate(`/mypage/bookings/${bookingId}`, { replace: true });
+    }
+  }, [bookingId, navigate, userCancelled]);
 
   useEffect(() => {
     if (!paymentId || !impUid) return undefined;
@@ -54,6 +75,7 @@ export default function PaymentResult() {
   }, [result, summary?.seats?.length]);
 
   const pending = !result && Boolean(paymentId && impUid);
+  if (userCancelled && bookingId) return null;
   if (pending) return <main className="booking-complete"><p>결제 결과를 확인하고 있습니다…</p></main>;
   if (result !== 'success') {
     return (
@@ -63,7 +85,7 @@ export default function PaymentResult() {
     );
   }
 
-  const seats = summary?.seats || [];
+  const seats = summary?.seatDetails?.length ? summary.seatDetails : (summary?.seats || []).map((label) => ({ label }));
   return (
     <main className="booking-complete">
       <nav className="checkout-steps" aria-label="예매 진행 단계">
@@ -77,7 +99,7 @@ export default function PaymentResult() {
           <div><dt>공연</dt><dd>{summary?.performanceTitle || '[공연명]'}</dd></div>
           <div><dt>일시</dt><dd>{summary?.startAt || '[공연 일시]'}</dd></div>
           <div><dt>장소</dt><dd>{summary?.venueName || '[공연장]'}</dd></div>
-          <div><dt>좌석</dt><dd>{seats.join(', ') || '[좌석 정보]'}</dd></div>
+          <div><dt>좌석</dt><dd>{seats.map(ticketSeatLabel).join(', ') || '[좌석 정보]'}</dd></div>
           <div><dt>결제</dt><dd>{PAYMENT_METHOD_LABELS[summary?.paymentMethod] || '기타 결제수단'} · {won(summary?.finalAmount)}</dd></div>
         </dl>
       </section>
@@ -86,8 +108,8 @@ export default function PaymentResult() {
         <div className="complete-ticket-grid">
           {seats.map((seat, index) => {
             const ticket = tickets[index];
-            return <article className="mobile-ticket" key={`${seat}-${index}`}>
-              <div className="mobile-ticket-top"><small>TICKET {index + 1} / {seats.length || 1}</small><strong>{summary?.performanceTitle || '[공연명]'}</strong><span>{seat}</span></div>
+            return <article className="mobile-ticket" key={`${seat.label || seat.seatLabel}-${index}`}>
+              <div className="mobile-ticket-top"><small>TICKET {index + 1} / {seats.length || 1}</small><strong>{summary?.performanceTitle || '[공연명]'}</strong><span>{ticketSeatLabel(seat)}</span></div>
               <div className="mobile-ticket-bottom">
                 {ticket?.qrToken ? <QRCodeSVG value={ticket.qrToken} size={104} /> : <div className="ticket-qr-placeholder">티켓 준비 중</div>}
                 <div><small>티켓번호</small><strong>{ticket?.ticketNumber || '[발급 처리 중]'}</strong><span className="ticket-issued">사용 가능</span><small>입장 시 QR 스캔</small></div>

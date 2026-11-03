@@ -139,7 +139,7 @@ export default function AppRouter() {
           <Route path="/mypage/edit" element={<PrivateRoute allowAdmin><MemberEdit /></PrivateRoute>} />
           <Route path="/mypage/wishlist" element={<PrivateRoute><WishlistPage /></PrivateRoute>} />
 
-          {/* 예매 및 결제 (3번 박지민, 4번 연승혁) */}
+                    {/* 예매 및 결제 (3번 박지민, 4번 연승혁) */}
           <Route path="/schedules/:scheduleId/seats" element={<PrivateRoute><SeatSelect /></PrivateRoute>} />
           <Route path="/booking/confirm" element={<PrivateRoute><BookingConfirm /></PrivateRoute>} />
           <Route path="/payments/:bookingId" element={<PrivateRoute><PaymentPage /></PrivateRoute>} />

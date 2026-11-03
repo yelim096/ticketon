@@ -5,6 +5,16 @@ import { fetchTicket } from '../../api/ticketApi';
 import Loading from '../../components/common/Loading';
 import './TicketDetail.css';
 
+const ticketSeatLabel = (ticket) => {
+  const parts = [];
+  if (ticket.wheelchair) parts.push('휠체어석');
+  const type = { GENERAL: '일반', STUDENT: '학생', DISABLED_VETERAN: '장애인·국가유공자' }[ticket.ticketType];
+  if (type) parts.push(type);
+  if (ticket.seatGrade && ticket.seatGrade !== '일반석' && !parts.includes(ticket.seatGrade)) parts.push(ticket.seatGrade);
+  if (ticket.seatLabel) parts.push(ticket.seatLabel);
+  return parts.join(' · ') || '좌석 정보 준비 중';
+};
+
 const formatStartAt = (value) => {
   if (!value) return '공연 일시 정보 없음';
   const date = new Date(value);
@@ -43,7 +53,7 @@ export default function TicketDetail() {
         <dl className="to-ticket__event-info">
           <div><dt>공연 일시</dt><dd>{formatStartAt(ticket.startAt)}</dd></div>
           <div><dt>공연장</dt><dd>{ticket.venueName || '공연장 정보 준비 중'}</dd></div>
-          <div><dt>좌석</dt><dd>{ticket.seatGrade ? `${ticket.seatGrade} · ` : ''}{ticket.seatLabel || '좌석 정보 준비 중'}</dd></div>
+          <div><dt>좌석</dt><dd>{ticketSeatLabel(ticket)}</dd></div>
         </dl>
 
         <div className={`to-ticket__qr ${usable ? '' : 'is-disabled'}`}>

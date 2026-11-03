@@ -18,7 +18,7 @@ public interface BookingPort {
             Long bookingId,
             Long memberId,
             Long memberCouponId,
-            boolean usePoints
+            Long requestedPoints
     );
 
     /** 결제 화면용 예매 요약. 본인 예매가 아니거나 PENDING 이 아니면 예외 */

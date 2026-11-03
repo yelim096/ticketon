@@ -1,4 +1,3 @@
-
 import { api } from '../api/api';
 
 const BASE_URL = '/wishlist';
