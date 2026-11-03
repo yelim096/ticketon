@@ -1,6 +1,7 @@
 package kr.co.ticketon.member.repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -35,6 +36,24 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
                     ? ErrorCode.WITHDRAWN_EMAIL_RETAINED
                     : ErrorCode.DUPLICATE_EMAIL);
         });
+    }
+
+    /** 이 휴대폰 번호를 쓰는 회원 (예전 데이터에 같은 번호가 여러 명일 수 있어 목록으로 받는다) */
+    List<Member> findAllByPhone(String phone);
+
+    /**
+     * 가입·휴대폰 번호 변경 전 번호 사용 가능 여부 확인 (이메일과 같은 규칙).
+     * 쓰고 있는 회원이 있으면 DUPLICATE_PHONE, 탈퇴 후 1년 보관 중인 회원의 번호면 WITHDRAWN_PHONE_RETAINED.
+     * (보관 기간이 지나 개인정보를 파기하면 번호가 지워지므로 다시 쓸 수 있다)
+     */
+    default void checkPhoneAvailable(String phone) {
+        List<Member> owners = findAllByPhone(phone);
+        if (owners.stream().anyMatch(found -> !found.isWithdrawn())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_PHONE);
+        }
+        if (!owners.isEmpty()) {
+            throw new BusinessException(ErrorCode.WITHDRAWN_PHONE_RETAINED);
+        }
     }
 
     /** 비밀번호 찾기 문자 인증: 이 번호를 쓰는 정상 회원이 있는지 */

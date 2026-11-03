@@ -762,20 +762,39 @@ section.panel .message::before {
 }
 
 /* ===== 칸 바로 아래 한 줄 안내 (회원가입 입력 형식 · 이메일/휴대폰 형식) ===== */
+/* 안내 메시지(.message)·칸 아래 오류(.form-field-error)와 같은 모양: 연한 바탕 상자 + 왼쪽 점 (오류 빨강 / 통과 초록) */
 .auth .field-hint {
-    margin: 6px 0 0;
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.45;
+    position: relative;
+    margin: 8px 0 0;
+    padding: 9px 12px 9px 28px;
+    border: 1px solid var(--to-field-line);
+    border-radius: 10px;
+    background: #fbfaf8;
+    color: #333333;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.5;
     letter-spacing: 0;
+    word-break: keep-all;
 }
 
-.auth .field-hint.is-error {
-    color: var(--to-red-dark);
+.auth .field-hint::before {
+    content: "";
+    position: absolute;
+    top: 16px;
+    left: 13px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--to-red);
 }
 
 .auth .field-hint.is-ok {
     color: var(--to-ok);
+}
+
+.auth .field-hint.is-ok::before {
+    background: var(--to-ok);
 }
 
 .auth input[aria-invalid="true"] {

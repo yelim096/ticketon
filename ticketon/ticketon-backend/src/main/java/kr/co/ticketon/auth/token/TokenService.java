@@ -23,6 +23,7 @@ import kr.co.ticketon.global.security.MemberPrincipal;
 import kr.co.ticketon.global.util.CookieUtil;
 import kr.co.ticketon.global.util.HashUtil;
 import kr.co.ticketon.member.entity.Member;
+import kr.co.ticketon.member.entity.Role;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -180,7 +181,7 @@ public class TokenService {
     }
 
     /** 매일 04:30 만료된 로그인 기록 정리 */
-    @Scheduled(cron = "0 30 4 * * *")
+    @Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")
     @Transactional
     public void deleteExpiredTokens() {
         int deleted = refreshTokenRepository.deleteExpired(LocalDateTime.now());

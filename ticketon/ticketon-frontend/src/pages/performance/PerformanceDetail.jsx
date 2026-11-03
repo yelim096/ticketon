@@ -12,7 +12,6 @@ export default function PerformanceDetail() {
 
   // 로그인한 사용자 정보 조회
   const user = useAuth((s) => s.user);
-
   const [detail, setDetail] = useState(null);
   const [schedules, setSchedules] = useState([]);
   const [selectedSchedule, setSelectedSchedule] = useState(null);

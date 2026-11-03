@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../api/store";
-import { api, errorText, PASSWORD_PATTERN } from "../../api/api";
+import { errorText, PASSWORD_PATTERN } from "../../api/api";
+import { getLoginCaptcha, login as loginRequest, resetPassword } from "../../services/authService";
 import { AuthBrand, TypeSelect, ContactVerify, PasswordInput, FieldHint } from "./Signup";
 import useFieldErrors from "../../hooks/useFieldErrors";
+import ClearableInput from "../../components/common/ClearableInput";
 import "./Auth.css";
 
 /*
@@ -72,7 +74,7 @@ export default function Login() {
     async function loadCaptcha() {
         setCaptchaAnswer("");
         try {
-            const { data } = await api.get("/auth/captcha");
+            const { data } = await getLoginCaptcha();
             setCaptcha(data.data);
         } catch (e) {
             setMessage(errorText(e));
@@ -84,10 +86,9 @@ export default function Login() {
         setBusy(true);
         setMessage("");
         try {
-            const res = await api.post(
-                "/auth/login",
+            const res = await loginRequest(
                 { id: form.id, password: form.password },
-                captcha ? { headers: { "X-Captcha-Id": captcha.captchaId, "X-Captcha-Answer": captchaAnswer } } : {}
+                captcha ? { captchaId: captcha.captchaId, answer: captchaAnswer } : null
             );
             // 로그인에 성공했을 때만 아이디 저장 여부를 반영한다
             finishLogin(res.data.data);
@@ -146,7 +147,7 @@ export default function Login() {
                 <form onSubmit={submit}>
                     <label>
                         아이디
-                        <input
+                        <ClearableInput
                             name="id"
                             value={form.id}
                             onChange={change}
@@ -194,7 +195,7 @@ export default function Login() {
                             </div>
                             <label>
                                 보안문자
-                                <input
+                                <ClearableInput
                                     value={captchaAnswer}
                                     onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase())}
                                     required
@@ -259,7 +260,7 @@ function PasswordReset({ onCancel, onDone }) {
         setBusy(true);
         setMessage("");
         try {
-            await api.post("/auth/password/reset", {
+            await resetPassword({
                 id: form.id,
                 password: form.password,
                 ...(type === "EMAIL" ? { email: target } : { phone: target.replace(/\D/g, "") }),
@@ -281,7 +282,7 @@ function PasswordReset({ onCancel, onDone }) {
                 <form onSubmit={submit}>
                     <label>
                         아이디
-                        <input
+                        <ClearableInput
                             name="id"
                             value={form.id}
                             onChange={change}

@@ -8,6 +8,7 @@ import SupportLayout from '../pages/support/SupportLayout';
 import WishlistPage from '../pages/member/WishlistPage';
 import EventsPage from '../pages/event/EventsPage';
 
+
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
 import CouponManage from '../pages/admin/CouponManage';
@@ -38,6 +39,7 @@ import NotFound from '../components/common/NotFound';
 import ErrorPage from '../components/common/ErrorPage';
 import ErrorBoundary from '../components/common/ErrorBoundary';
 import BootScreen from '../components/common/BootScreen';
+import { installFormValidation } from '../components/common/formValidation';
 
 // 3번: 박지민 (좌석/예매)
 import SeatSelect from '../pages/seat/SeatSelect';
@@ -59,6 +61,7 @@ import NoticeManage from '../pages/admin/NoticeManage';
 import FaqManage from '../pages/admin/FaqManage';
 import InquiryManage from '../pages/admin/InquiryManage';
 
+
 import NoticePage from '../pages/support/NoticePage';
 import NoticeDetail from '../pages/support/NoticeDetail';
 import InquiryPage from '../pages/support/InquiryPage';
@@ -68,11 +71,14 @@ import SuspiciousBookings from '../pages/admin/SuspiciousBookings';
 import TicketCheck from '../pages/admin/TicketCheck';
 
 
+
 export default function AppRouter() {
   // 쿠키로 로그인 상태를 복원한 뒤에 화면을 그린다. (새로고침해도 로그인 유지)
   const [ready, setReady] = useState(false);
   const [serverError, setServerError] = useState(null); // "network" | "500" — 서버에 연결할 수 없을 때
   useEffect(() => {
+    // 브라우저 기본 입력 검사 말풍선 대신 칸 아래 공통 안내 (모든 폼)
+    installFormValidation();
     // 로그인 전이면 비로그인 상태로 시작 (restoreLogin 안에서 처리)
     restoreLogin()
       .then((problem) => setServerError(problem))
