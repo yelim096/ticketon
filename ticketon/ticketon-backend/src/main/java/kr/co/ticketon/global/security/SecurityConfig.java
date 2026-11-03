@@ -33,12 +33,14 @@ public class SecurityConfig {
 
     /** 로그인 없이 조회 가능한 GET API (공연 목록·상세 등). 팀원 경로에 맞게 수정 */
     private static final String[] PUBLIC_GET_PATTERNS = {
-            "/api/performances",          // 👈 추가 (목록 조회)
-            "/api/performances/**",       // 👈 상세 및 하위 경로 전체 허용
-            "/api/performances/ranking",  // 👈 추가 (랭킹 조회)
+            "/api/performances",
+            "/api/performances/**",
+            "/api/performances/ranking",
             "/api/venues/**",
             "/api/notices/**",
-            "/api/faqs/**"
+            "/api/faqs/**",
+            "/api/events",
+            "/api/events/**"
     };
 
     private final TokenService tokenService;

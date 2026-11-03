@@ -926,11 +926,6 @@
     transform 0.2s ease;
 }
 
-.main-banner-controls .banner-arrow:hover {
-  background: rgb(0 0 0 / 65%);
-  transform: scale(1.05);
-}
-
 .main-banner-controls .banner-arrow {
   border: none;
   outline: none;
@@ -978,6 +973,7 @@
 .main-page .main-banner-section {
   position: relative;
   width: 100vw;
+  height: 500px;
   max-width: none;
   margin-left: calc(50% - 50vw);
   box-sizing: border-box;
@@ -1326,5 +1322,134 @@
 
   .main-banner-card.image-banner h1 {
     font-size: 21px;
+  }
+}
+
+/* 공연 상세 하단 탭 */
+.performance-bottom-section {
+  width: 100%;
+  margin-top: 50px;
+  border-top: 1px solid #e5e5e5;
+}
+
+.performance-detail-tabs {
+  display: flex;
+  width: 100%;
+  border-bottom: 1px solid #ddd;
+}
+
+.performance-detail-tabs button {
+  flex: 1;
+  padding: 18px 12px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: #fff;
+  color: #777;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.performance-detail-tabs button.active {
+  color: #e53945;
+  border-bottom-color: #e53945;
+  font-weight: 700;
+}
+
+.performance-tab-content {
+  padding: 35px 20px;
+  min-height: 200px;
+}
+
+/* INTRO 이미지 */
+.performance-intro-images {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+}
+
+.performance-intro-images img {
+  display: block;
+  width: 100%;
+  max-width: 900px;
+  height: auto;
+  object-fit: contain;
+}
+
+.intro-empty {
+  padding: 50px 20px;
+  color: #888;
+  text-align: center;
+}
+
+/* 예매 취소 안내 */
+.performance-cancel-guide {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.performance-cancel-guide h3 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #222;
+}
+
+.cancel-guide-description {
+  margin-bottom: 24px;
+  color: #666;
+  font-size: 14px;
+}
+
+.cancel-fee-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+  font-size: 15px;
+}
+
+.cancel-fee-table th,
+.cancel-fee-table td {
+  padding: 17px 12px;
+  border: 1px solid #e5e5e5;
+}
+
+.cancel-fee-table th {
+  background: #f7f7f7;
+  color: #333;
+  font-weight: 700;
+}
+
+.cancel-fee-table td {
+  color: #555;
+}
+
+.cancel-guide-notice {
+  margin-top: 18px;
+  color: #888;
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+  .performance-tab-content {
+    padding: 25px 10px;
+  }
+
+  .performance-detail-tabs button {
+    padding: 15px 8px;
+    font-size: 14px;
+  }
+
+  .cancel-fee-table {
+    font-size: 13px;
+  }
+
+  .cancel-fee-table th,
+  .cancel-fee-table td {
+    padding: 13px 6px;
+    word-break: keep-all;
   }
 }

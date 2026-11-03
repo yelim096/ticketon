@@ -88,9 +88,8 @@ export default function Header() {
   return (
     <>
       <header
-        className={`site-header ${
-          isHome ? 'home-header' : ''
-        } ${isHome && isScrolled ? 'is-scrolled' : ''}`}
+        className={`site-header ${isHome ? 'home-header' : ''
+          } ${isHome && isScrolled ? 'is-scrolled' : ''}`}
       >
         <div className="header-inner">
           {/* 로고 */}
@@ -103,6 +102,7 @@ export default function Header() {
 
           {/* 우측 유저 메뉴 */}
           <nav className="header-nav-menu" aria-label="사용자 메뉴">
+
             {isLoggedIn ? (
               <>
                 <span className="header-user">{user.nickname} 님</span>
@@ -135,6 +135,8 @@ export default function Header() {
                 </Link>
               </>
             )}
+            {/* 모든 방문자에게 공통 노출 */}
+            <Link to="/events">이벤트</Link>
           </nav>
 
           {/* 통합 검색바 */}

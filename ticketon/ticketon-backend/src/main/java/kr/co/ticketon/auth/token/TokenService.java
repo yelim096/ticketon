@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import kr.co.ticketon.member.entity.Role;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -79,14 +80,17 @@ public class TokenService {
 
     /**
      * 로그인 성공 시: 로그인 기록을 새로 만들고 access·refresh 토큰을 발급해 쿠키로 내려준다.
-     * 동시 로그인 불가: 이 회원의 다른 로그인 기록을 먼저 모두 지운다.
+     * 동시 로그인 불가(일반 회원): 이 회원의 다른 로그인 기록을 먼저 모두 지운다.
      * → 다른 기기의 access 토큰은 다음 요청에서 바로 거절되고(authenticate 가 기록 존재를 확인), refresh 도 실패해 로그아웃된다.
+     * 관리자(ADMIN)는 여러 기기·브라우저에서 동시에 접속할 수 있다 (기존 로그인 기록을 지우지 않음).
      */
     @Transactional
     public void login(Member member, HttpServletResponse response) {
-        int others = refreshTokenRepository.deleteAllByMemberId(member.getId());
-        if (others > 0) {
-            log.info("동시 로그인 차단: 회원 {} 의 다른 기기 로그인 {}건 종료", member.getId(), others);
+        if (member.getRole() != Role.ADMIN) {
+            int others = refreshTokenRepository.deleteAllByMemberId(member.getId());
+            if (others > 0) {
+                log.info("동시 로그인 차단: 회원 {} 의 다른 기기 로그인 {}건 종료", member.getId(), others);
+            }
         }
         LocalDateTime refreshExpiresAt = LocalDateTime.now().plus(jwtTokenProvider.getRefreshTokenValidity());
         // 저장해야 refresh_token_id(sid)가 생긴다

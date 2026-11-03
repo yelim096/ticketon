@@ -1,12 +1,11 @@
+
 package kr.co.ticketon.admin.controller;
 
 import java.util.List;
-import kr.co.ticketon.admin.dto.request.EventRequest;
-import kr.co.ticketon.admin.dto.response.EventResponse;
-import kr.co.ticketon.admin.service.AdminEventService;
-import kr.co.ticketon.global.response.ApiResponse;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -15,6 +14,11 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import kr.co.ticketon.admin.dto.request.EventRequest;
+import kr.co.ticketon.admin.dto.response.EventResponse;
+import kr.co.ticketon.admin.service.AdminEventService;
+import kr.co.ticketon.global.response.ApiResponse;
 
 @RestController
 @RequestMapping("/api/admin/events")
@@ -36,11 +40,10 @@ public class AdminEventController {
     }
 
     /**
-     * 이벤트 전체 목록
+     * 이벤트 전체 목록 조회
      */
     @GetMapping
     public ResponseEntity<ApiResponse<List<EventResponse>>> getEvents() {
-
         return ResponseEntity.ok(
                 ApiResponse.ok(adminEventService.getEvents())
         );

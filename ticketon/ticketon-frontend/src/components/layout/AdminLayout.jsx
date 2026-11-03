@@ -21,8 +21,10 @@ const menuGroups = [
     items: [
       { label: '예매 관리', to: '/admin/bookings', icon: '▤', badge: 'refundPending', badgeTitle: '환불 대기' },
       { label: '입장 확인', to: '/admin/tickets/check', icon: '✓' },
-      { label: '의심 예매', to: '/admin/monitoring/suspicious', icon: '⚠' }, 
+      { label: '의심 예매', to: '/admin/monitoring/suspicious', icon: '⚠' },
       { label: '매출 통계', to: '/admin/sales', icon: '₩' },
+      { label: '쿠폰 관리', to: '/admin/coupons', icon: '♧' },
+      { label: '이벤트 관리', to: '/admin/events', icon: '🎁' },
     ],
   },
   {
@@ -59,7 +61,7 @@ export default function AdminLayout() {
       if (document.hidden) return;   // 다른 탭을 보고 있을 때는 부르지 않음
       getAdminBadges()
         .then((data) => !ignore && setBadges(data ?? {}))
-        .catch(() => {});
+        .catch(() => { });
     };
     load();
     const timer = setInterval(load, BADGE_REFRESH_MS);
@@ -94,10 +96,10 @@ export default function AdminLayout() {
             <div className="admin-brand">
               <span className="admin-brand-mark"></span>
               <div className="admin-brand-info">
-                  <span className="admin-brand-name"></span>
-                  <small>ADMIN</small>
+                <span className="admin-brand-name"></span>
+                <small>ADMIN</small>
               </div>
-          </div>
+            </div>
           </NavLink>
           <button className="admin-mobile-close" onClick={closeMobileMenu} aria-label="메뉴 닫기">×</button>
         </div>
