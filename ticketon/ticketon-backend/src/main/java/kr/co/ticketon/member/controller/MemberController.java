@@ -22,17 +22,20 @@ import kr.co.ticketon.auth.dto.RefreshTokenDto;
 import kr.co.ticketon.auth.token.TokenService;
 import kr.co.ticketon.global.response.ApiResponse;
 import kr.co.ticketon.global.security.MemberPrincipal;
+import kr.co.ticketon.global.util.ClientIpUtil;
 import kr.co.ticketon.member.dto.MemberDto;
 import kr.co.ticketon.member.dto.PasswordChangeRequest;
 import kr.co.ticketon.member.entity.MemberStatus;
 import kr.co.ticketon.member.service.MemberService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 회원 API
  * - /api/members/me/** : 내 정보 (로그인 필요)
  * - /api/admin/members/** : 관리자 회원 관리 (ADMIN 만, SecurityConfig 에서 제한)
  */
+@Slf4j
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
@@ -62,6 +65,17 @@ public class MemberController {
                                             @Valid @RequestBody PasswordChangeRequest request,
                                             HttpServletResponse response) {
         memberService.changePassword(principal.getMemberId(), request, response);
+        return ApiResponse.ok();
+    }
+
+    /**
+     * 비밀번호 다시 확인 (회원정보 수정 화면에 들어가기 전). 요청: { password }
+     * 맞으면 200, 틀리면 400 PASSWORD_MISMATCH. 값을 바꾸지는 않는다.
+     */
+    @PostMapping("/members/me/password/verify")
+    public ApiResponse<Void> verifyPassword(@AuthenticationPrincipal MemberPrincipal principal,
+                                            @Validated(MemberDto.Withdraw.class) @RequestBody MemberDto request) {
+        memberService.verifyPassword(principal.getMemberId(), request.getPassword());
         return ApiResponse.ok();
     }
 
@@ -134,8 +148,11 @@ public class MemberController {
 
     /** 강제 로그아웃: 회원의 모든 로그인 기록 삭제 */
     @DeleteMapping("/admin/members/{memberId}/tokens")
-    public ApiResponse<Void> revokeMemberTokens(@PathVariable Long memberId) {
+    public ApiResponse<Void> revokeMemberTokens(@AuthenticationPrincipal MemberPrincipal principal,
+                                                @PathVariable Long memberId) {
         tokenService.revokeAll(memberId);
+        log.info("[AUDIT] 관리자 강제 로그아웃: actorId={}, memberId={}, ip={}",
+                principal.getMemberId(), memberId, ClientIpUtil.current());
         return ApiResponse.ok();
     }
 

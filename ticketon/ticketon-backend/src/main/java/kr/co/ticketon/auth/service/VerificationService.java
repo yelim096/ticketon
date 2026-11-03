@@ -1,7 +1,9 @@
 package kr.co.ticketon.auth.service;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -118,6 +120,12 @@ public class VerificationService {
     /** 인증 성공 후 가입·변경을 마쳐야 하는 시간 */
     @Value("${app.verification.verified-validity}")
     private Duration verifiedValidity;
+
+    /** 서버 전체 하루 문자 발송 상한 (app.rate-limit.sms-daily-limit, 0 = 제한 없음) — 문자 요금 폭탄 방지 */
+    @Value("${app.rate-limit.sms-daily-limit:0}")
+    private int smsDailyLimit;
+    private LocalDate smsCountDate;   // 아래 횟수를 세는 날짜 (한국 시간)
+    private int smsCountToday;        // 오늘 보낸 문자 수 (서버 메모리, 재시작하면 0부터)
 
     /**
      * 인증번호 발송 (재전송 포함).
@@ -282,6 +290,11 @@ public class VerificationService {
                 && type == VerificationType.EMAIL) {
             memberRepository.checkEmailAvailable(target); // 탈퇴 후 1년 보관 중인 이메일이면 따로 안내
         }
+        // 이미 쓰고 있는 번호면 문자를 보내기 전에 막는다 (문자 요금도 아끼고, 인증까지 한 뒤에 거절되지 않게)
+        if ((purpose == Purpose.SIGNUP || purpose == Purpose.PHONE_CHANGE)
+                && type == VerificationType.SMS) {
+            memberRepository.checkPhoneAvailable(target);
+        }
         if (purpose == Purpose.PASSWORD_RESET) {
             if (loginId != null && !loginId.isBlank()) {
                 validateResetTarget(NormalizeUtil.loginId(loginId), type, target);
@@ -321,8 +334,26 @@ public class VerificationService {
         if (type == VerificationType.EMAIL) {
             emailSender.send(target, code);
         } else {
+            reserveSmsQuota();
             smsSender.send(target, code);
         }
+    }
+
+    /** 오늘 문자 발송 한 건을 센다. 상한에 닿으면 SMS_DAILY_LIMIT (프런트는 이메일 인증을 안내) */
+    private synchronized void reserveSmsQuota() {
+        if (smsDailyLimit <= 0) {
+            return;
+        }
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        if (!today.equals(smsCountDate)) {
+            smsCountDate = today;
+            smsCountToday = 0;
+        }
+        if (smsCountToday >= smsDailyLimit) {
+            log.warn("[AUDIT] 하루 문자 발송 상한({}건)에 도달해 발송을 막았습니다.", smsDailyLimit);
+            throw new BusinessException(ErrorCode.SMS_DAILY_LIMIT);
+        }
+        smsCountToday++;
     }
 
     /** 대상까지 섞어서 해시 (같은 번호라도 대상마다 해시가 다름) */

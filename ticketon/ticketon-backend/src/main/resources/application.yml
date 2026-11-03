@@ -7,6 +7,11 @@ spring:
   config:
     import: optional:file:.env[.properties]
 
+  # 예약 작업(@Scheduled) 스레드. 기본 1개면 오래 걸리는 작업 하나가 예매 만료(30초마다) 같은 다른 작업을 막는다
+  task:
+    scheduling:
+      pool:
+        size: 4
   messages:
     basename: messages
     encoding: UTF-8
@@ -47,8 +52,8 @@ app:
     code-validity: 5m          # 인증번호 유효시간
     resend-cooldown: 60s       # 재전송 대기시간
     send-window: 1h            # 재전송 횟수를 세는 기간
-    max-resend: ${VERIFICATION_MAX_RESEND:50} # 그 기간 안 최대 재전송 횟수 (개발 중 늘리려면 .env 에서)
-    max-attempts: ${VERIFICATION_MAX_ATTEMPTS:50} # 인증번호 최대 입력 실패 횟수
+    max-resend: ${VERIFICATION_MAX_RESEND:5} # 그 기간 안 최대 재전송 횟수 (개발 중 늘리려면 .env 에서)
+    max-attempts: ${VERIFICATION_MAX_ATTEMPTS:5} # 인증번호 최대 입력 실패 횟수
     verified-validity: 30m     # 인증 성공 후 가입·변경을 마쳐야 하는 시간
 
     # ----- 문자 인증 (솔라피) -----
@@ -61,6 +66,20 @@ app:
   login:
     captcha-threshold: 5
     failure-reset: 30m
+
+  # ----- IP 별 요청 제한 (global.security.RateLimitFilter) -----
+  # 같은 IP 에서 정해진 시간 안에 너무 많이 부르면 429 TOO_MANY_REQUESTS. 0 이면 그 항목은 제한하지 않는다.
+  # 로그인 대입·보안문자 연타·인증번호(문자 요금) 남용을 막는다
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    # nginx 뒤에서 실행할 때만 true: X-Real-IP / X-Forwarded-For 의 클라이언트 IP 를 믿는다 (아니면 위조 가능)
+    trust-proxy: ${RATE_LIMIT_TRUST_PROXY:false}
+    login-per-minute: ${RATE_LIMIT_LOGIN:10}               # POST /api/auth/login
+    captcha-per-minute: ${RATE_LIMIT_CAPTCHA:30}           # GET /api/auth/captcha, /api/seats/captcha
+    verification-per-hour: ${RATE_LIMIT_VERIFICATION:10}   # POST /api/auth/verifications/{purpose} (메일·문자 발송)
+    account-per-hour: ${RATE_LIMIT_ACCOUNT:20}             # POST /api/auth/signup, /api/auth/password/reset
+    # 서버 전체 하루 문자 발송 상한 (IP 를 바꿔 가며 보내도 요금이 끝없이 나가지 않게). 0 이면 제한 없음
+    sms-daily-limit: ${SMS_DAILY_LIMIT:300}
 
   kopis:
     api:
@@ -86,7 +105,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,metrics   # metrics 는 관리자만 (SecurityConfig). 예) /actuator/metrics/http.server.requests
   endpoint:
     health:
       show-details: never
