@@ -95,20 +95,29 @@ export default function NoticeManage() {
   };
 
   // ===== 폼 열기 / 닫기 =====
+  // 폼을 열 때의 값 (닫기 전에 "고친 내용이 있는지" 비교용)
+  const formOriginRef = useRef(EMPTY_FORM);
+
   const openCreateForm = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
+    formOriginRef.current = EMPTY_FORM;
     setIsFormOpen(true);
   };
 
   const openEditForm = (notice) => {
+    const values = { title: notice.title, content: notice.content, pinned: notice.pinned };
     setEditingId(notice.id);
-    setForm({ title: notice.title, content: notice.content, pinned: notice.pinned });
+    setForm(values);
+    formOriginRef.current = values;
     setIsFormOpen(true);
   };
 
+  // [취소]: 열 때와 달라진 내용이 있으면 한 번 물어본다 (저장 후 닫힐 때는 묻지 않음)
   const closeForm = () => {
     if (saving) return;
+    const edited = JSON.stringify(form) !== JSON.stringify(formOriginRef.current);
+    if (edited && !window.confirm('작성 중인 내용이 저장되지 않았습니다. 닫으면 사라져요. 닫을까요?')) return;
     setIsFormOpen(false);
   };
 
@@ -285,10 +294,12 @@ export default function NoticeManage() {
         <AdminPagination page={page} totalPages={pageInfo.totalPages} onChange={setPage} />
       </div>
 
-      {/* 등록·수정 폼 (모달, FAQ 관리와 같은 방식) */}
+      {/* 등록·수정 폼 (모달, FAQ 관리와 같은 방식)
+          바깥(어두운 배경)을 눌러도 닫히지 않는다 → [취소] 버튼으로만 닫힘
+          (글을 쓰다가 드래그로 선택할 때 마우스를 바깥에서 떼면 "바깥 클릭"이 되어 닫히던 문제) */}
       {isFormOpen && (
-        <div className="admin-modal-backdrop" onClick={closeForm}>
-          <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="admin-modal-backdrop">
+          <div className="admin-modal">
             <h2>{editingId === null ? '공지 등록' : '공지 수정'}</h2>
 
             <form onSubmit={handleSubmit} className="admin-form">

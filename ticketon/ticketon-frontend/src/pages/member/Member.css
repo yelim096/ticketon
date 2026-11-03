@@ -1186,6 +1186,11 @@ section.panel:not(.auth) {
     font-size: 22px;
     font-weight: 800;
 }
+/* 예매 취소: 취소 수수료 줄은 빨간색 (얼마가 빠지는지 눈에 띄게) */
+.member .mypage-price .mypage-refund-fee dt,
+.member .mypage-price .mypage-refund-fee dd {
+    color: var(--to-red);
+}
 
 .member .mypage-pay {
     display: flex;

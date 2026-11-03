@@ -123,10 +123,14 @@ export const getScheduleCancelPreview = async (scheduleId) => {
   return data.data;
 };
 
-// 예매가 있는 회차 취소 + 확정 예매 전액 환불 (이미 취소된 회차면 남은 예매만 다시 환불)
-// → { scheduleId, pendingCancelled, refunded, failures: [{ bookingId, message }] }
+// 회차 취소 + 일괄 환불: 예매마다 PG 환불을 차례로 요청해서 오래 걸릴 수 있음
+// → 기본 10초 대신 이 요청만 5분까지 기다린다
 export const cancelScheduleWithRefund = async (scheduleId, reason) => {
-  const { data } = await api.post(`/admin/schedules/${scheduleId}/cancel-with-refund`, { reason });
+  const { data } = await api.post(
+    `/admin/schedules/${scheduleId}/cancel-with-refund`,
+    { reason },
+    { timeout: 300000 },
+  );
   return data.data;
 };
 

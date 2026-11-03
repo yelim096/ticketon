@@ -11,6 +11,10 @@ import kr.co.ticketon.support.dto.InquiryResponse;
 import kr.co.ticketon.support.entity.Inquiry;
 import kr.co.ticketon.support.entity.InquiryStatus;
 import kr.co.ticketon.support.repository.InquiryRepository;
+import kr.co.ticketon.notification.dto.NotificationEvent;
+import kr.co.ticketon.notification.entity.NotificationType;
+import org.springframework.context.ApplicationEventPublisher;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -27,6 +31,7 @@ public class InquiryService {
 
     private final InquiryRepository inquiryRepository;
     private final MemberRepository memberRepository;
+    private final ApplicationEventPublisher eventPublisher;   // 답변 알림 (커밋 뒤 저장)
 
     //====사용자====
 
@@ -80,7 +85,16 @@ public class InquiryService {
     @Transactional
     public void answerInquiry(Long inquiryId, InquiryAnswerRequest request) {
         Inquiry inquiry = findInquiryById(inquiryId);
+        boolean edited = inquiry.getStatus() == InquiryStatus.ANSWERED;   // 이미 답변이 있었으면 "수정"
         inquiry.answer(request.answer());   // 변경 감지로 자동 UPDATE
+
+        // 회원 알림 (이 트랜잭션이 커밋된 뒤 저장)
+        eventPublisher.publishEvent(NotificationEvent.of(
+                inquiry.getMember().getId(),
+                NotificationType.INQUIRY_ANSWERED,
+                edited ? "문의 답변이 수정되었어요" : "문의에 답변이 등록되었어요",
+                "'" + inquiry.getTitle() + "' 문의에 " + (edited ? "답변이 수정되었습니다." : "답변이 등록되었습니다.")
+                        + " 고객센터 > 1:1 문의에서 확인해 주세요."));
     }
 
     // ==== 공통 ====

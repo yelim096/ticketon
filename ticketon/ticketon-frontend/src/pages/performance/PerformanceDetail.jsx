@@ -5,6 +5,7 @@ import { performanceService } from '../../services/performanceService';
 import scheduleService from '../../services/scheduleService';
 import wishlistService from '../../services/wishlistService';
 import './Performance.css';
+import wishlistService from '../../services/wishlistService';
 
 export default function PerformanceDetail() {
   const { id } = useParams();
@@ -13,6 +14,8 @@ export default function PerformanceDetail() {
   // 로그인한 사용자 정보 조회
   const user = useAuth((s) => s.user);
   const [detail, setDetail] = useState(null);
+  // 로그인한 사용자 정보 조회
+  const user = useAuth((s) => s.user);
   const [schedules, setSchedules] = useState([]);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [posterFailed, setPosterFailed] = useState(null);

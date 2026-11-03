@@ -8,7 +8,6 @@ import SupportLayout from '../pages/support/SupportLayout';
 import WishlistPage from '../pages/member/WishlistPage';
 import EventsPage from '../pages/event/EventsPage';
 
-
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
 import CouponManage from '../pages/admin/CouponManage';
@@ -61,16 +60,13 @@ import NoticeManage from '../pages/admin/NoticeManage';
 import FaqManage from '../pages/admin/FaqManage';
 import InquiryManage from '../pages/admin/InquiryManage';
 
-
 import NoticePage from '../pages/support/NoticePage';
 import NoticeDetail from '../pages/support/NoticeDetail';
 import InquiryPage from '../pages/support/InquiryPage';
 import FaqPage from '../pages/support/FaqPage'
 import ScheduleSeats from '../pages/admin/ScheduleSeats';
 import SuspiciousBookings from '../pages/admin/SuspiciousBookings';
-import TicketCheck from '../pages/admin/TicketCheck';
-
-
+import TicketCheck from '../pages/admin/TicketCheck';  
 
 export default function AppRouter() {
   // 쿠키로 로그인 상태를 복원한 뒤에 화면을 그린다. (새로고침해도 로그인 유지)
@@ -134,39 +130,40 @@ export default function AppRouter() {
               />
             </Route>
 
-            {/* 인증 및 마이페이지 (1번 곽예림) */}
-            <Route path="/login" element={<Login />} />
-            <Route path="/admin/login" element={<Navigate to="/login" replace />} />
-            <Route path="/signup" element={<Signup />} />
-            <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
-            <Route path="/mypage/bookings/:bookingId" element={<PrivateRoute><MyPage booking /></PrivateRoute>} />
-            <Route path="/mypage/edit" element={<PrivateRoute allowAdmin><MemberEdit /></PrivateRoute>} />
-            <Route path="/mypage/wishlist" element={<PrivateRoute><WishlistPage /></PrivateRoute>} />
+          {/* 인증 및 마이페이지 (1번 곽예림) */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/admin/login" element={<Navigate to="/login" replace />} />
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
+          <Route path="/mypage/bookings/:bookingId" element={<PrivateRoute><MyPage booking /></PrivateRoute>} />
+          <Route path="/mypage/edit" element={<PrivateRoute allowAdmin><MemberEdit /></PrivateRoute>} />
+          <Route path="/mypage/wishlist" element={<PrivateRoute><WishlistPage /></PrivateRoute>} />
 
-            {/* 예매 및 결제 (3번 박지민, 4번 연승혁) */}
-            <Route path="/schedules/:scheduleId/seats" element={<PrivateRoute><SeatSelect /></PrivateRoute>} />
-            <Route path="/booking/confirm" element={<BookingConfirm />} />
-            <Route path="/booking/:bookingId" element={<PrivateRoute><BookingConfirm /></PrivateRoute>} />
-            <Route path="/payments/:bookingId" element={<PrivateRoute><PaymentPage /></PrivateRoute>} />
-            <Route path="/payment/result" element={<PrivateRoute><PaymentResult /></PrivateRoute>} />
+          {/* 예매 및 결제 (3번 박지민, 4번 연승혁) */}
+          <Route path="/schedules/:scheduleId/seats" element={<PrivateRoute><SeatSelect /></PrivateRoute>} />
+          <Route path="/booking/confirm" element={<BookingConfirm />} />
+          <Route path="/booking/:bookingId" element={<PrivateRoute><BookingConfirm /></PrivateRoute>} />
+          <Route path="/payments/:bookingId" element={<PrivateRoute><PaymentPage /></PrivateRoute>} />
+          <Route path="/payment/result" element={<PrivateRoute><PaymentResult /></PrivateRoute>} />
 
-            {/* 티켓 (4번 연승혁) */}
-            <Route path="/tickets" element={<PrivateRoute><TicketList /></PrivateRoute>} />
-            <Route path="/tickets/:id" element={<PrivateRoute><TicketDetail /></PrivateRoute>} />
+          {/* 티켓 (4번 연승혁) */}
+          <Route path="/tickets" element={<PrivateRoute><TicketList /></PrivateRoute>} />
+          <Route path="/tickets/:id" element={<PrivateRoute><TicketDetail /></PrivateRoute>} />
 
-            {/* 고객센터 (5번 정연서) */}
-            <Route path="/support/notices" element={<NoticePage />} />
-            <Route path="/support/notices/:id" element={<NoticeDetail />} />
-            <Route path="/support/faq" element={<FaqPage />} />
-            <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />
+          {/* 고객센터 (5번 정연서) */}
+          <Route path="/support/notices" element={<NoticePage />} />
+          <Route path="/support/notices/:id" element={<NoticeDetail />} />
+          <Route path="/support/faq" element={<FaqPage />} />
+          <Route path="/support/inquiries" element={<PrivateRoute><InquiryPage /></PrivateRoute>} />
 
-            {/* 에러 화면: /error?status=500&requestId=… (서버 오류로 화면을 그릴 수 없을 때 이동) */}
-            <Route path="/error" element={<ErrorPage fromQuery />} />
+          {/* 에러 화면: /error?status=500&requestId=… (서버 오류로 화면을 그릴 수 없을 때 이동) */}
+          <Route path="/error" element={<ErrorPage fromQuery />} />
 
-            {/* 위에 없는 주소 → 404 안내 (헤더·푸터는 그대로) */}
-            <Route path="*" element={<NotFound />} />
-          </Route>
+          {/* 위에 없는 주소 → 404 안내 (헤더·푸터는 그대로) */}
+          <Route path="*" element={<NotFound />} />
+        </Route>
 
+      
           {/* 관리자 사이트: 관리자 전용 사이드바 레이아웃 (AdminRoute 한 번으로 아래 전부 보호) */}
           <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
             {/* 관리자 회원 관리 (1번 곽예림) */}

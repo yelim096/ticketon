@@ -55,7 +55,15 @@ export default function ScheduleCancelModal({ schedule, onClose, onDone }) {
       refreshAdminBadges();   // 사이드바 "환불 대기" 숫자 다시 불러오기
       await loadPreview();    // 남은 예매 수 갱신 (실패가 있으면 [다시 시도] 에 쓰임)
     } catch (e) {
-      alert('회차 취소에 실패했습니다. ' + errorText(e));
+      // 응답을 못 받은 경우(시간 초과·네트워크): 서버는 환불을 계속 진행 중일 수 있다
+      if (!e.response) {
+        changedRef.current = true;
+        alert('응답이 늦어 결과를 받지 못했습니다. 서버에서는 환불이 계속 진행 중일 수 있어요.\n' +
+              '잠시 후 남은 예매 수를 확인하고, 남아 있으면 [다시 시도]를 눌러 주세요. (이미 환불된 예매는 다시 환불되지 않습니다)');
+        await loadPreview().catch(() => {});
+      } else {
+        alert('회차 취소에 실패했습니다. ' + errorText(e));
+      }
     } finally {
       busyRef.current = false;
       setBusy(false);
