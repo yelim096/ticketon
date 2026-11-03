@@ -14,6 +14,9 @@ const AMOUNT_MAX = 1_000_000;
 const REASON_MAX = 300;
 
 const TYPE_LABEL = {
+  SIGNUP: '가입 축하',
+  USE: '예매 사용',
+  REFUND: '취소 복구',
   ADMIN_GRANT: '관리자 지급',
   ADMIN_REVOKE: '관리자 회수',
 };
@@ -26,6 +29,16 @@ const MODES = [
 const EMPTY_FORM = { amount: '', reason: '' };
 
 const point = (v) => `${Number(v ?? 0).toLocaleString()}P`;
+
+/*
+ * 포인트 입력값 정리: 숫자만 남기고(-, +, 소수점, e 는 지움) 최대값을 넘으면 최대값으로
+ * (예매 관리의 취소 수수료 입력칸과 같은 방식) '-500' → '500', '00300' → '300', 빈칸은 그대로 빈칸
+ */
+const amountInputOf = (raw, max) => {
+  const digits = String(raw).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  if (digits === '') return '';
+  return String(Math.min(Number(digits), max));
+};
 // 이력 금액: +1,000P / -1,000P
 const signedPoint = (v) => `${Number(v) > 0 ? '+' : ''}${point(v)}`;
 
@@ -87,6 +100,16 @@ export default function AdminPointPanel({ memberId, disabled = false, onBalanceC
     loadPage(0, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memberId, reloadKey]);
+
+  // 한 번에 넣을 수 있는 최대값: 회수는 보유 포인트까지, 지급은 1,000,000P 까지
+  const maxAmount = mode === 'revoke' ? Math.min(balance, AMOUNT_MAX) : AMOUNT_MAX;
+
+  // 지급 ↔ 회수를 바꾸면 이미 쓴 값도 새 최대값에 맞춘다 (회수로 바꿨는데 보유 포인트보다 크면 줄임)
+  const changeMode = (value) => {
+    setMode(value);
+    const max = value === 'revoke' ? Math.min(balance, AMOUNT_MAX) : AMOUNT_MAX;
+    setForm((prev) => ({ ...prev, amount: amountInputOf(prev.amount, max) }));
+  };
 
   const hasMore = page + 1 < totalPages;
   const expanded = items.length > PAGE_SIZE;
@@ -157,7 +180,7 @@ export default function AdminPointPanel({ memberId, disabled = false, onBalanceC
                   role="radio"
                   aria-checked={mode === m.value}
                   className={`admin-btn ${mode === m.value ? 'is-active' : ''}`}
-                  onClick={() => setMode(m.value)}
+                  onClick={() => changeMode(m.value)}
                 >
                   {m.label}
                 </button>
@@ -166,14 +189,13 @@ export default function AdminPointPanel({ memberId, disabled = false, onBalanceC
             <label>
               포인트
               <input
-                type="number"
-                min={1}
-                max={mode === 'revoke' ? Math.min(balance, AMOUNT_MAX) : AMOUNT_MAX}
-                step={1}
+                type="text"
+                inputMode="numeric"
                 value={form.amount}
-                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                onChange={(e) => setForm({ ...form, amount: amountInputOf(e.target.value, maxAmount) })}
                 placeholder="예) 1000"
               />
+              <small className="booking-fee-max">최대 {point(maxAmount)}</small>
             </label>
             <label>
               사유

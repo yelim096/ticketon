@@ -3,6 +3,7 @@
   --seat-color-blue: #477BC1;
   --seat-color-green: #399B79;
   --seat-color-orange: #D99535;
+  --seat-color-rose: #C8467A;
   --seat-color-wheelchair: #64748B;
   --seat-color-selected-border: #252525;
   --seat-color-unavailable: #D9DDE3;
@@ -170,6 +171,14 @@
   box-shadow: 0 4px 0 #E0E2E7;
 }
 
+/* 맵 안에 배치되는 스테이지 (좌표는 JSX에서 계산) */
+.to-seat__stage.to-seat__stage--map {
+  position: absolute;
+  z-index: 0;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
 /* ========================================
    좌석 배치
 ======================================== */
@@ -182,6 +191,7 @@
   height: 680px;
   margin: 0 auto;
   padding: 0;
+  isolation: isolate;
 }
 
 .to-seat__row {
@@ -196,11 +206,75 @@
   display: contents;
 }
 
+.to-seat__floor-divider,
+.to-seat__section-divider {
+  position: absolute;
+  z-index: 0;
+  display: block;
+  background: #D9DDE5;
+  pointer-events: none;
+}
+
+.to-seat__floor-divider {
+  height: 1px;
+}
+
+.to-seat__section-divider {
+  width: 1px;
+}
+
+.to-seat__section-label,
+.to-seat__floor-label {
+  position: absolute;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  background: #FFFFFF;
+  color: #555B65;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.to-seat__section-label {
+  text-align: center;
+}
+
+/* 지도가 줄어든 만큼 구역·층·무대 글자를 키워 읽을 수 있게 한다 */
+.to-seat__map .to-seat__section-label {
+  transform: translateX(-50%) scale(var(--label-scale, 1));
+  transform-origin: 25% 25%;
+}
+
+.to-seat__map .to-seat__stage--map {
+  font-size: calc(13px * var(--label-scale, 1));
+  letter-spacing: calc(4px * var(--label-scale, 1));
+}
+
+.to-seat__curve-divider {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.to-seat__curve-divider path {
+  fill: none;
+  stroke: #D9DDE5;
+  stroke-width: 1;
+}
+
 /* ========================================
    기본 좌석
 ======================================== */
 
+/* 좌석은 구분선보다 위에 표시 */
 .to-seat__item {
+  box-sizing: border-box;
   position: absolute;
   display: inline-flex;
   flex: none;
@@ -209,7 +283,6 @@
   width: 12px;
   min-width: 12px;
   height: 14px;
-  flex: none;
   margin: 0;
   padding: 0;
   border: 1px solid transparent;
@@ -221,6 +294,7 @@
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
+  z-index: 1;
 }
 
 /* .to-seat__item:not(:disabled):hover {
@@ -235,7 +309,6 @@
 }
 
 /* 등급 색상 */
-
 .to-seat__item--grade-1 {
   --seat-grade-color: var(--seat-color-purple);
 }
@@ -250,6 +323,10 @@
 
 .to-seat__item--grade-4 {
   --seat-grade-color: var(--seat-color-orange);
+}
+
+.to-seat__item--grade-5 {
+  --seat-grade-color: var(--seat-color-rose);
 }
 
 /* ========================================
@@ -282,7 +359,7 @@
 }
 
 .to-seat__wheelchair {
-  font-size: 17px;
+  font-size: 10px;
   line-height: 1;
 }
 
@@ -303,6 +380,149 @@
 
 .to-seat__item:disabled:not(.is-selected) {
   cursor: not-allowed;
+}
+
+/* ========================================
+   좌석 불러오는 중
+======================================== */
+
+/* 좌석 불러오는 중 */
+.to-seat__loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 320px;
+  color: #6b6b6b;
+  opacity: 0;
+  animation: to-seat-loading-in 0.2s ease 0.3s forwards;
+}
+
+.to-seat__loading p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.to-seat__loading-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #f1d6da;
+  border-top-color: #fb0929;
+  border-radius: 50%;
+  animation: to-seat-loading-spin 0.8s linear infinite;
+}
+
+@keyframes to-seat-loading-in {
+  to { opacity: 1; }
+}
+
+@keyframes to-seat-loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .to-seat__loading { animation: none; opacity: 1; }
+  .to-seat__loading-spinner { animation-duration: 2s; }
+}
+
+/* ========================================
+   좌석 지도 확대·축소
+======================================== */
+
+.to-seat__zoom-wrap {
+  width: 100%;
+}
+
+.to-seat__zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.to-seat__zoom-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #D8DBE0;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #454A52;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.to-seat__zoom-bar button svg {
+  display: block;        /* 글자처럼 기준선에 얹히지 않게 */
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.to-seat__zoom-bar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.to-seat__zoom-level {
+  min-width: 48px;
+  color: #555B65;
+  font-size: 13px;
+  text-align: center;
+}
+
+.to-seat__viewport {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  touch-action: pan-y;          /* 확대 전에는 세로 스크롤 허용 */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.to-seat__viewport.is-zoomed {
+  touch-action: none;           /* 확대 후에는 드래그가 지도 이동 */
+  cursor: grab;
+}
+
+.to-seat__zoom-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.to-seat__zoom-content .to-seat__map {
+  margin: 0;
+}
+
+@media (pointer: coarse) {
+  .to-seat__zoom-bar button {
+    min-width: 40px;
+    height: 40px;
+  }
+}
+
+/* ========================================
+   층 선택 탭
+======================================== */
+
+.to-seat__floor-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.to-seat__floor-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border: 1px solid #D9DDE5; border-radius: 999px;
+  background: #fff; color: #555; font-size: 13px; cursor: pointer;
+}
+.to-seat__floor-tab.is-active { border-color: #252525; background: #252525; color: #fff; }
+.to-seat__floor-tab b {
+  min-width: 16px; padding: 0 4px; border-radius: 999px;
+  background: #F00F2F; color: #fff; font-size: 11px; line-height: 16px; text-align: center;
 }
 
 /* ========================================
@@ -400,6 +620,57 @@
 }
 
 /* ========================================
+   공연 정보 / 회차 선택 (선택 정보 패널)
+======================================== */
+
+.to-seat__show {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #E8E8E8;
+}
+
+.to-seat__show-title {
+  color: #222222;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.to-seat__show-venue,
+.to-seat__show-date {
+  color: #777777;
+  font-size: 13px;
+}
+
+.to-seat__show-field {
+  display: grid;
+  gap: 6px;
+  color: #777777;
+  font-size: 12px;
+}
+
+.to-seat__show-field select {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #D5D5D5;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #252525;
+  font: inherit;
+  font-size: 14px;
+}
+
+.to-seat__show-field select:focus {
+  border-color: #FB0929;
+  outline: 2px solid rgb(251 9 41 / 12%);
+}
+
+/* ========================================
    총 금액
 ======================================== */
 
@@ -488,6 +759,24 @@
   background: #BBBBBB;
   opacity: 1;
 }
+
+/* ========================================
+   공통 모달 (결제 대기 · 공연 당일 안내)
+======================================== */
+
+.to-seat__modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px}
+
+.to-seat__modal{background:#fff;border-radius:14px;padding:28px 24px;max-width:420px;width:100%;box-sizing:border-box}
+
+.to-seat__modal h3{margin:0 0 10px;font-size:18px}
+
+.to-seat__modal p{margin:0 0 20px;color:#555;line-height:1.5;font-size:14px}
+
+.to-seat__modal-actions{display:flex;gap:8px}
+
+.to-seat__modal-actions button{flex:1;height:44px;border-radius:8px;border:1px solid #ddd;background:#fff;font-weight:600;cursor:pointer}
+
+.to-seat__modal-actions .is-primary{background:#fb0929;border-color:#fb0929;color:#fff}
 
 /* ========================================
    CAPTCHA 모달
@@ -596,6 +885,18 @@
   cursor: not-allowed;
 }
 
+.to-seat__captcha-field{position:relative;margin:8px 0}
+
+.to-seat__captcha-hidden-input{
+  position:absolute;inset:0;width:100%;height:100%;
+  opacity:0;border:0;padding:0;margin:0;
+  font-size:16px;            /* iOS 확대 방지 */
+  cursor:text;z-index:1
+}
+
+/* 투명한 입력창이 포커스를 받으면 보이는 입력창의 테두리를 강조 */
+.to-seat__captcha-field:focus-within .to-seat__captcha-input{border-color:#fb0929}
+
 /* ========================================
    반응형 레이아웃
 ======================================== */
@@ -614,65 +915,6 @@
     padding: 24px 18px;
   }
 }
-
-/* ========================================
-   동적 구역명 및 좌석 경계선
-======================================== */
-
-.to-seat__map {
-  position: relative;
-  isolation: isolate;
-}
-
-.to-seat__floor-divider,
-.to-seat__section-divider {
-  position: absolute;
-  z-index: 0;
-  display: block;
-  background: #D9DDE5;
-  pointer-events: none;
-}
-
-.to-seat__floor-divider {
-  height: 1px;
-}
-
-.to-seat__section-divider {
-  width: 1px;
-}
-
-.to-seat__section-label,
-.to-seat__floor-label {
-  position: absolute;
-  z-index: 2;
-  transform: translateX(-50%);
-  padding: 2px 6px;
-  background: #FFFFFF;
-  color: #555B65;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-/* 좌석은 구분선보다 위에 표시 */
-.to-seat__item {
-  z-index: 1;
-}
-
-/* 맵 안에 배치되는 스테이지 (좌표는 JSX에서 계산) */
-.to-seat__stage.to-seat__stage--map {
-  position: absolute;
-  z-index: 0;
-  margin: 0;
-  transform: translateX(-50%);
-}
-
-.to-seat__section-label {
-  text-align: center;
-}
-
 
 @media (max-width: 600px) {
   .to-seat-page {
@@ -723,7 +965,7 @@
   }
 
   .to-seat__wheelchair {
-    font-size: 15px;
+    font-size: 10px;
   }
 
   .to-seat__legend {
@@ -738,181 +980,3 @@
     padding: 22px 18px;
   }
 }
-
-/* ========================================
-   공연 정보 / 회차 선택 (선택 정보 패널)
-======================================== */
-
-.to-seat__show {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 18px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #E8E8E8;
-}
-
-.to-seat__show-title {
-  color: #222222;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.to-seat__show-venue,
-.to-seat__show-date {
-  color: #777777;
-  font-size: 13px;
-}
-
-.to-seat__show-field {
-  display: grid;
-  gap: 6px;
-  color: #777777;
-  font-size: 12px;
-}
-
-.to-seat__show-field select {
-  width: 100%;
-  min-width: 0;
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid #D5D5D5;
-  border-radius: 8px;
-  background: #FFFFFF;
-  color: #252525;
-  font: inherit;
-  font-size: 14px;
-}
-
-.to-seat__show-field select:focus {
-  border-color: #FB0929;
-  outline: 2px solid rgb(251 9 41 / 12%);
-}
-
-/* ========================================
-   좌석 지도 확대·축소
-======================================== */
-
-.to-seat__zoom-wrap {
-  width: 100%;
-}
-
-.to-seat__zoom-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.to-seat__zoom-bar button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 1px solid #D8DBE0;
-  border-radius: 8px;
-  background: #FFFFFF;
-  color: #454A52;
-  line-height: 0;
-  cursor: pointer;
-}
-
-.to-seat__zoom-bar button svg {
-  display: block;        /* 글자처럼 기준선에 얹히지 않게 */
-  flex: none;
-  width: 18px;
-  height: 18px;
-}
-
-.to-seat__zoom-bar button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.to-seat__zoom-level {
-  min-width: 48px;
-  color: #555B65;
-  font-size: 13px;
-  text-align: center;
-}
-
-.to-seat__viewport {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-  touch-action: pan-y;          /* 확대 전에는 세로 스크롤 허용 */
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.to-seat__viewport.is-zoomed {
-  touch-action: none;           /* 확대 후에는 드래그가 지도 이동 */
-  cursor: grab;
-}
-
-.to-seat__zoom-content {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-}
-
-.to-seat__zoom-content .to-seat__map {
-  margin: 0;
-}
-
-@media (pointer: coarse) {
-  .to-seat__zoom-bar button {
-    min-width: 40px;
-    height: 40px;
-  }
-}
-
-/* 지도가 줄어든 만큼 구역·층·무대 글자를 키워 읽을 수 있게 한다 */
-.to-seat__map .to-seat__section-label {
-  transform: translateX(-50%) scale(var(--label-scale, 1));
-  transform-origin: 25% 25%;
-}
-
-.to-seat__map .to-seat__stage--map {
-  font-size: calc(13px * var(--label-scale, 1));
-  letter-spacing: calc(4px * var(--label-scale, 1));
-}
-
-.to-seat__modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px}
-
-.to-seat__modal{background:#fff;border-radius:14px;padding:28px 24px;max-width:420px;width:100%;box-sizing:border-box}
-
-.to-seat__modal h3{margin:0 0 10px;font-size:18px}
-
-.to-seat__modal p{margin:0 0 20px;color:#555;line-height:1.5;font-size:14px}
-
-.to-seat__modal-actions{display:flex;gap:8px}
-
-.to-seat__modal-actions button{flex:1;height:44px;border-radius:8px;border:1px solid #ddd;background:#fff;font-weight:600;cursor:pointer}
-
-.to-seat__modal-actions .is-primary{background:#fb0929;border-color:#fb0929;color:#fff}
-
-.to-seat__captcha-field{position:relative;margin:8px 0}
-.to-seat__captcha-hidden-input{
-  position:absolute;inset:0;width:100%;height:100%;
-  opacity:0;border:0;padding:0;margin:0;
-  font-size:16px;            /* iOS 확대 방지 */
-  cursor:text;z-index:1
-}
-
-.to-seat__captcha-field{position:relative}
-
-.to-seat__captcha-hidden-input{
-  position:absolute;inset:0;width:100%;height:100%;
-  opacity:0;border:0;padding:0;margin:0;
-  font-size:16px;
-  cursor:text;z-index:1
-}
-
-/* 투명한 입력창이 포커스를 받으면 보이는 입력창의 테두리를 강조 */
-.to-seat__captcha-field:focus-within .to-seat__captcha-input{border-color:#fb0929}

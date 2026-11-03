@@ -1,0 +1,204 @@
+/* 헤더 알림 (NotificationBell) — 아이콘 색은 헤더 글자색을 그대로 따라감 (메인 배너 위에서는 흰색) */
+.notif {
+  position: relative;
+  display: inline-flex;
+}
+
+.notif-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.notif-button:hover {
+  background: rgb(0 0 0 / 6%);
+}
+
+.notif-icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 안 읽은 개수: 메인 컬러 동그라미 */
+.notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #fb0929;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* 드롭다운: 헤더 색과 상관없이 항상 흰 바탕 + 검은 글자 */
+.notif-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 1000;
+  width: 340px;
+  max-height: 460px;
+  overflow-y: auto;
+  border: 1px solid #e3e3e3;
+  border-radius: 10px;
+  background: #fff;
+  color: #222;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  font-size: 14px;
+  white-space: normal;
+}
+
+.notif-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid #eee;
+  background: #fff;
+}
+
+.notif-read-all {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fb0929;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.notif-read-all:disabled {
+  color: #b5b5b5;
+  cursor: default;
+}
+
+.notif-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notif-list li + li {
+  border-top: 1px solid #f1f1f1;
+}
+
+.notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: #fff;
+  color: #222;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 글자 묶음 (제목·내용·날짜를 세로로) */
+.notif-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 공연 포스터 (세로 3:4) */
+.notif-item-thumb {
+  flex-shrink: 0;
+  width: 40px;
+  height: 54px;
+  border-radius: 4px;
+}
+
+.notif-item:hover {
+  background: #fafafa;
+}
+
+/* 안 읽은 알림: 연한 빨간 배경 + 제목 앞 점 */
+.notif-item.is-unread {
+  background: #fff5f6;
+}
+
+.notif-item.is-unread .notif-item-title::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #fb0929;
+  vertical-align: middle;
+}
+
+.notif-item-title {
+  font-weight: 700;
+}
+
+.notif-item-message {
+  color: #555;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.notif-item-date {
+  color: #999;
+  font-size: 12px;
+}
+
+.notif-empty {
+  margin: 0;
+  padding: 28px 14px;
+  color: #999;
+  text-align: center;
+}
+
+.notif-error {
+  color: #fb0929;
+}
+
+.notif-more {
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-top: 1px solid #eee;
+  background: #fff;
+  color: #555;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .notif-panel {
+    position: fixed;
+    top: 64px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+}

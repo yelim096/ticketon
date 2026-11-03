@@ -16,11 +16,14 @@ import java.math.BigDecimal;
         uniqueConstraints = {
                 @UniqueConstraint(
                         name = "uk_venue_seat_location",
+                        // 실제 DB 유니크 키와 같게 맞춘다 (층·휠체어 여부가 다르면 다른 좌석)
                         columnNames = {
                                 "venue_id",
+                                "floor",
                                 "section",
                                 "row_label",
-                                "seat_number"
+                                "seat_number",
+                                "is_wheelchair"
                         }
                 )
         }
@@ -36,16 +39,16 @@ public class VenueSeat {
     @Column(name = "venue_id", nullable = false, length = 20)
     private String venueId;
 
-    // 층 (예: 1층, 2층)
+    // 층 (숫자)
     @Column(name = "floor")
     private Integer floor;
 
     // 구역 (예: A구역, B구역)
-    @Column(name = "section", nullable = false, length = 50)
+    @Column(name = "section", length = 50)
     private String section = "";
 
     // 열 (예: 1열, 2열)
-    @Column(name = "row_label", nullable = false, length = 20)
+    @Column(name = "row_label", length = 20)
     private String rowLabel = "";
 
     // 좌석 번호

@@ -11,10 +11,10 @@ import kr.co.ticketon.venue.entity.VenuePlace;
 import kr.co.ticketon.venue.repository.VenuePlaceRepository;
 import kr.co.ticketon.venue.repository.VenueRepository;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
@@ -29,20 +29,14 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.StringReader;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.sql.Date;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -79,7 +73,7 @@ public class KopisApiService {
     private static final int MAX_RETRY_PER_RUN = 20;
     private static final int MAX_PLACE_CODE_REPAIRS_PER_RUN = 20;
     private static final int MAX_FAILURE_RETRIES = 8;
-    private static final long REQUEST_DELAY_MILLIS = 1200L;
+    private static final long REQUEST_DELAY_MILLIS = 5000L;
     private static final DateTimeFormatter API_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final DateTimeFormatter PERFORMANCE_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy.MM.dd");
 
@@ -106,6 +100,10 @@ public class KopisApiService {
         int targetPlaceCount;
         int placeCodeRepairs;
         int placeCodeRepairFailures;
+        int blockedDetails;
+        int blockedPlaceCodeRepairs;
+        int introSaved;
+        int detailSkipped;
 
         void print() {
             System.out.println("\n==================================================");
@@ -116,12 +114,13 @@ public class KopisApiService {
             System.out.println("대상 세부 공연장 코드 수 : " + targetPlaceCount);
             System.out.println("공연 목록 API 요청       : " + listRequests);
             System.out.println("공연 목록 응답 레코드    : " + listRecords);
-            System.out.println("공연 상세 API 요청       : " + detailRequests);
+            System.out.println("상세 API 요청(공연/복구) : " + detailRequests);
             System.out.println("상세 처리 성공           : " + detailSuccess);
             System.out.println("상태로 제외              : " + filteredByState);
             System.out.println("시설로 제외              : " + filteredByVenue);
             System.out.println("전체 필터링 제외         : " + filteredPerformances);
             System.out.println("상세 처리 실패           : " + detailFailures);
+            System.out.println("상세 조회 차단            : " + blockedDetails);
             System.out.println("공연 신규 등록           : " + performanceInserted);
             System.out.println("공연 기존 데이터 갱신    : " + performanceUpdated);
             System.out.println("포스터 저장/갱신         : " + posterSaved);
@@ -129,10 +128,13 @@ public class KopisApiService {
             System.out.println("세부 공연장 저장/갱신    : " + venuePlaceSaved);
             System.out.println("기존 장소 코드 복구      : " + placeCodeRepairs);
             System.out.println("장소 코드 복구 실패      : " + placeCodeRepairFailures);
+            System.out.println("장소 코드 복구 요청 차단 : " + blockedPlaceCodeRepairs);
             System.out.println("실패 공연 재시도         : " + retryAttempted);
             System.out.println("실패 공연 재시도 성공    : " + retrySuccess);
             System.out.println("예상하지 못한 오류       : " + unexpectedErrors);
             System.out.println("요청 차단 상태           : " + requestBlocked);
+            System.out.println("INTRO 이미지 저장       : " + introSaved);
+            System.out.println("상세 API 호출 생략       : " + detailSkipped);
             System.out.println("==================================================\n");
         }
     }
@@ -242,6 +244,31 @@ public class KopisApiService {
         return nodes.item(0).getTextContent().trim();
     }
 
+    // KOPIS 상세 XML에서 INTRO 이미지 URL을 추출한다.
+    // 중복과 빈 URL을 제외하고 최대 4개까지 원래 응답 순서를 유지한다.
+    private List<String> getIntroImageUrls(Element detail) {
+        if (detail == null) return List.of();
+
+        NodeList nodes = detail.getElementsByTagName("styurl");
+        Set<String> uniqueUrls = new LinkedHashSet<>();
+
+        for (int i = 0; i < nodes.getLength(); i++) {
+            String url = nodes.item(i).getTextContent();
+
+            if (url == null || url.isBlank()) continue;
+
+            String cleanUrl = url.trim();
+
+            if (!cleanUrl.isBlank()) {
+                uniqueUrls.add(cleanUrl);
+            }
+
+            if (uniqueUrls.size() >= 4) break;
+        }
+
+        return new ArrayList<>(uniqueUrls);
+    }
+
     private void logElementTags(String stage, Element element) {
         if (element == null) return;
         NodeList children = element.getChildNodes();
@@ -282,16 +309,29 @@ public class KopisApiService {
         return "";
     }
 
+
     private void sleepBetweenRequests() {
+        long startTime = System.currentTimeMillis();
+
+        System.out.println("[KOPIS 속도 제한] 대기 시작: 설정값="
+                + REQUEST_DELAY_MILLIS + "ms");
+
         try {
             Thread.sleep(REQUEST_DELAY_MILLIS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("KOPIS 요청 대기 중 인터럽트가 발생했습니다.", e);
+            throw new IllegalStateException(
+                    "KOPIS 요청 대기 중 인터럽트가 발생했습니다.", e
+            );
+        } finally {
+            long elapsed = System.currentTimeMillis() - startTime;
+
+            System.out.println("[KOPIS 속도 제한] 대기 종료: 실제 경과="
+                    + elapsed + "ms");
         }
     }
 
-    public int fetchAndSaveArtsCenterPerformances() {
+    public synchronized int fetchAndSaveArtsCenterPerformances() {
         requestBlocked = false;
         RunStats stats = new RunStats();
         Map<String, String> targetPlaceNames = new LinkedHashMap<>();
@@ -351,7 +391,7 @@ public class KopisApiService {
         }
 
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-        LocalDate endDate = today.plusYears(1);
+        LocalDate endDate = today.plusMonths(2);
         LocalDate chunkStart = today;
 
         while (!chunkStart.isAfter(endDate) && !requestBlocked) {
@@ -522,11 +562,20 @@ public class KopisApiService {
                     }
                 }
             } catch (RestClientResponseException e) {
-                markBlocked(e, "장소 코드 복구 상세 조회", mt20id);
+                if (requestBlocked) {
+                    stats.blockedPlaceCodeRepairs++;
+                    System.err.println("[장소 코드 복구 보류] KOPIS 요청 차단으로 개별 실패 이력을 변경하지 않습니다. 대상=" + mt20id);
+                    break;
+                }
                 stats.placeCodeRepairFailures++;
-                if (!requestBlocked) recordFailure(mt20id, e.getMessage());
-                else System.err.println("[장소 코드 복구 중단] 요청 차단으로 " + mt20id + " 처리 중단");
+                logHttpError("장소 코드 복구 상세 조회", mt20id, e);
+                recordFailure(mt20id, e.getMessage());
             } catch (Exception e) {
+                if (requestBlocked) {
+                    stats.blockedPlaceCodeRepairs++;
+                    System.err.println("[장소 코드 복구 보류] KOPIS 요청 차단으로 복구를 중단합니다. 대상=" + mt20id);
+                    break;
+                }
                 stats.placeCodeRepairFailures++;
                 logException("장소 코드 복구", mt20id, e);
                 recordFailure(mt20id, e.getMessage());
@@ -628,8 +677,13 @@ public class KopisApiService {
                 stats.listRequests++;
                 response = requestXml(uri, "공연 목록 조회", placeCode + " / page=" + page);
             } catch (RestClientResponseException e) {
-                stats.unexpectedErrors++;
-                logHttpError("공연 목록 조회", placeCode + " / page=" + page, e);
+                if (requestBlocked) {
+                    System.err.println("[목록 조회 중단] KOPIS 요청 차단으로 목록 조회를 중단합니다. 대상="
+                            + placeCode + " / page=" + page);
+                } else {
+                    stats.unexpectedErrors++;
+                    logHttpError("공연 목록 조회", placeCode + " / page=" + page, e);
+                }
                 break;
             } catch (Exception e) {
                 if (!requestBlocked) {
@@ -653,10 +707,44 @@ public class KopisApiService {
                     if (mt20id.isBlank()) continue;
                     if (!listVenueId.isBlank() && !TARGET_MT10ID.equals(listVenueId)) continue;
                     if (!listPlaceCode.isBlank() && !placeCode.equals(listPlaceCode)) continue;
+                    if (mt20id.isBlank()) continue;
+
+// 다른 조회 구간이나 재시도 과정에서 이미 처리한 공연이면 생략
                     if (!processedIds.add(mt20id)) continue;
+
+// 목록 API에서 제공하는 기본 정보
+                    String listName = getTagValue("prfnm", item);
+                    String listStartDate = getTagValue("prfpdfrom", item);
+                    String listEndDate = getTagValue("prfpdto", item);
+
+// DB에 저장된 공연명과 공연 기간을 비교한다.
+                    if (!isPerformanceChanged(
+                            mt20id,
+                            listName,
+                            listStartDate,
+                            listEndDate
+                    )) {
+                        stats.detailSkipped++;
+
+                        System.out.println(
+                                "[상세 API 호출 생략] 변경 사항 없음: " + mt20id
+                        );
+
+                        continue;
+                    }
+
+// 신규 공연이거나 핵심 정보가 변경된 공연만 상세 API 호출
                     stats.detailRequests++;
-                    DetailResult result = processDetail(base, mt20id, placeCode,
-                            targetVenues, allowedPlaceCodes, stats);
+
+                    DetailResult result = processDetail(
+                            base,
+                            mt20id,
+                            placeCode,
+                            targetVenues,
+                            allowedPlaceCodes,
+                            stats
+                    );
+
                     updateStatsForDetail(stats, result, false);
                 }
                 if (recordCount < ROWS) break;
@@ -684,7 +772,8 @@ public class KopisApiService {
                 stats.filteredPerformances++;
                 stats.filteredByVenue++;
             }
-            case FAILED, BLOCKED -> stats.detailFailures++;
+            case FAILED -> stats.detailFailures++;
+            case BLOCKED -> stats.blockedDetails++;
         }
     }
 
@@ -698,12 +787,20 @@ public class KopisApiService {
         try {
             response = requestXml(uri, "공연 상세 조회", mt20id);
         } catch (RestClientResponseException e) {
+            if (requestBlocked) {
+                System.err.println("[상세 처리 보류] KOPIS 요청 차단으로 개별 실패 이력을 변경하지 않습니다. 대상=" + mt20id);
+                return DetailResult.BLOCKED;
+            }
             recordFailure(mt20id, e.getMessage());
-            return requestBlocked ? DetailResult.BLOCKED : DetailResult.FAILED;
+            return DetailResult.FAILED;
         } catch (Exception e) {
-            if (!requestBlocked) logException("공연 상세 조회", mt20id, e);
+            if (requestBlocked) {
+                System.err.println("[상세 처리 보류] KOPIS 요청 차단으로 개별 실패 이력을 변경하지 않습니다. 대상=" + mt20id);
+                return DetailResult.BLOCKED;
+            }
+            logException("공연 상세 조회", mt20id, e);
             recordFailure(mt20id, e.getMessage());
-            return requestBlocked ? DetailResult.BLOCKED : DetailResult.FAILED;
+            return DetailResult.FAILED;
         }
         if (response == null || response.isBlank()) {
             recordFailure(mt20id, "공연 상세 API 응답이 비어 있습니다.");
@@ -731,6 +828,7 @@ public class KopisApiService {
             String pcseguidance = getTagValue("pcseguidance", detail);
             String dtguidance = getTagValue("dtguidance", detail);
             String posterUrl = getTagValue("poster", detail);
+            List<String> introImageUrls = getIntroImageUrls(detail);
             String prfplccd = getTagValue("prfplccd", detail).trim();
             String mt13id = getTagValue("mt13id", detail).trim();
             String stateCode = convertPerformanceState(prfstate);
@@ -779,15 +877,28 @@ public class KopisApiService {
             }
             LocalDate startDate = parseDate(prfpdfrom);
             LocalDate endDate = parseDate(prfpdto);
-            String stateNameForSave = stateName;
             LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-            if (endDate != null && endDate.isBefore(today)) stateNameForSave = STATE_NAME_COMPLETED;
 
-            Performance existing = performanceRepository.findById(actualMt20id).orElse(null);
-            boolean wasExisting = existing != null;
-            if (existing != null && STATE_NAME_COMPLETED.equals(existing.getPrfState())) {
-                stateNameForSave = STATE_NAME_COMPLETED;
+            String stateNameForSave;
+
+            if (startDate != null && endDate != null) {
+                if (endDate.isBefore(today)) {
+                    stateNameForSave = STATE_NAME_COMPLETED;
+                } else if (startDate.isAfter(today)) {
+                    stateNameForSave = STATE_NAME_SCHEDULED;
+                } else {
+                    stateNameForSave = STATE_NAME_RUNNING;
+                }
+            } else {
+                // 날짜 정보가 충분하지 않으면 KOPIS 상태를 사용한다.
+                stateNameForSave = stateName;
             }
+
+            Performance existing = performanceRepository
+                    .findById(actualMt20id)
+                    .orElse(null);
+
+            boolean wasExisting = existing != null;
             if (existing == null) {
                 Performance performance = Performance.builder()
                         .performanceId(actualMt20id).prfnm(prfnm).venue(venue)
@@ -817,16 +928,54 @@ public class KopisApiService {
                         + resolvedPlaceCode + ", 실제=" + savedPlaceCode);
             }
 
+// POSTER는 INTRO와 분리해서 조회 및 저장한다.
             if (!posterUrl.isBlank()) {
-                List<PerformanceImage> images = performanceImageRepository.findByPerformanceId(actualMt20id);
-                PerformanceImage image = images.isEmpty() ? null : images.get(0);
-                if (image == null) {
-                    image = PerformanceImage.builder().performanceId(actualMt20id)
-                            .imageType("POSTER").imageUrl(posterUrl).displayOrder(1).build();
+                PerformanceImage posterImage = performanceImageRepository
+                        .findFirstByPerformanceIdAndImageTypeIgnoreCaseOrderByDisplayOrderAscImageIdAsc(
+                                actualMt20id,
+                                "POSTER"
+                        )
+                        .orElse(null);
+
+                if (posterImage == null) {
+                    posterImage = PerformanceImage.builder()
+                            .performanceId(actualMt20id)
+                            .imageType("POSTER")
+                            .imageUrl(posterUrl)
+                            .displayOrder(1)
+                            .build();
                 } else {
-                    image.updateImageUrl(posterUrl);
+                    posterImage.updateImageUrl(posterUrl);
                 }
-                performanceImageRepository.saveAndFlush(image);
+
+                performanceImageRepository.saveAndFlush(posterImage);
+            }
+
+            // 유효한 INTRO URL이 하나 이상 있을 때만 기존 INTRO 이미지를 교체한다.
+            // KOPIS 응답에 styurl이 없으면 기존 INTRO 이미지는 그대로 유지한다.
+            if (!introImageUrls.isEmpty()) {
+                performanceImageRepository.deleteByPerformanceIdAndImageTypeIgnoreCase(
+                        actualMt20id,
+                        "INTRO"
+                );
+
+                List<PerformanceImage> introImages = new ArrayList<>();
+
+                for (int i = 0; i < introImageUrls.size(); i++) {
+                    PerformanceImage introImage = PerformanceImage.builder()
+                            .performanceId(actualMt20id)
+                            .imageType("INTRO")
+                            .imageUrl(introImageUrls.get(i))
+                            .displayOrder(i + 1)
+                            .build();
+
+                    introImages.add(introImage);
+                }
+
+                performanceImageRepository.saveAllAndFlush(introImages);
+                if (stats != null) {
+                    stats.introSaved += introImages.size();
+                }
             }
 
             Performance savedPerformance = performanceRepository.findById(actualMt20id).orElse(null);
@@ -852,15 +1001,15 @@ public class KopisApiService {
         }
     }
 
-    public boolean fetchAndSaveDetail(String cleanBaseUrl, String mt20id, String targetStateCode) {
+    public synchronized boolean fetchAndSaveDetail(String cleanBaseUrl, String mt20id, String targetStateCode) {
         Map<String, String> targetVenues = new LinkedHashMap<>();
         targetVenues.put(TARGET_MT10ID, TARGET_AREA);
         requestBlocked = false;
         return processDetail(cleanBaseUrl, mt20id, "", targetVenues, null, null) == DetailResult.SUCCESS;
     }
 
-    public boolean fetchAndSaveDetail(String cleanBaseUrl, String mt20id, String targetStateCode,
-                                      Map<String, String> targetVenues) {
+    public synchronized boolean fetchAndSaveDetail(String cleanBaseUrl, String mt20id, String targetStateCode,
+                                                    Map<String, String> targetVenues) {
         requestBlocked = false;
         return processDetail(cleanBaseUrl, mt20id, "", targetVenues, null, null) == DetailResult.SUCCESS;
     }
@@ -1023,6 +1172,7 @@ public class KopisApiService {
             if (requestBlocked) break;
             if (!processedIds.add(mt20id)) continue;
             stats.retryAttempted++;
+            stats.detailRequests++;
             DetailResult result = processDetail(base, mt20id, "", targetVenues,
                     allowedPlaceCodes, stats);
             updateStatsForDetail(stats, result, true);
@@ -1038,18 +1188,50 @@ public class KopisApiService {
 
     public int updateCompletedPerformances() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+
         try {
             int updated = jdbcTemplate.update("""
-                    UPDATE performance
-                    SET prfstate = ?
-                    WHERE prfpdto IS NOT NULL
-                      AND prfpdto < ?
-                      AND (prfstate IS NULL OR prfstate <> ?)
-                    """, STATE_NAME_COMPLETED, java.sql.Date.valueOf(today), STATE_NAME_COMPLETED);
-            System.out.println("[공연완료 상태 갱신] 기준일=" + today + ", 변경 건수=" + updated);
+                UPDATE performance
+                SET prfstate = CASE
+                    WHEN prfpdto < ? THEN ?
+                    WHEN prfpdfrom > ? THEN ?
+                    ELSE ?
+                END
+                WHERE mt10id = ?
+                  AND prfpdfrom IS NOT NULL
+                  AND prfpdto IS NOT NULL
+                  AND (
+                      prfstate IS NULL
+                      OR prfstate <> CASE
+                          WHEN prfpdto < ? THEN ?
+                          WHEN prfpdfrom > ? THEN ?
+                          ELSE ?
+                      END
+                  )
+                """,
+                    java.sql.Date.valueOf(today),
+                    STATE_NAME_COMPLETED,
+                    java.sql.Date.valueOf(today),
+                    STATE_NAME_SCHEDULED,
+                    STATE_NAME_RUNNING,
+                    TARGET_MT10ID,
+
+                    java.sql.Date.valueOf(today),
+                    STATE_NAME_COMPLETED,
+                    java.sql.Date.valueOf(today),
+                    STATE_NAME_SCHEDULED,
+                    STATE_NAME_RUNNING
+            );
+
+            System.out.println(
+                    "[공연 상태 갱신] 기준일=" + today
+                            + ", 변경 건수=" + updated
+            );
+
             return updated;
+
         } catch (Exception e) {
-            logException("공연완료 상태 갱신", "performance", e);
+            logException("공연 상태 갱신", TARGET_MT10ID, e);
             return 0;
         }
     }
@@ -1057,5 +1239,72 @@ public class KopisApiService {
     public void fetchAndScopeSync() {
         System.out.println("[호환 메서드 호출] fetchAndScopeSync");
         fetchAndSaveArtsCenterPerformances();
+    }
+
+    private boolean isPerformanceChanged(
+            String mt20id,
+            String listName,
+            String listStartDate,
+            String listEndDate
+    ) {
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                    """
+                    SELECT prfnm, prfpdfrom, prfpdto
+                    FROM performance
+                    WHERE mt20id = ?
+                      AND mt10id = ?
+                    """,
+                    mt20id,
+                    TARGET_MT10ID
+            );
+
+            // DB에 없는 공연은 신규 공연이다.
+            if (rows.isEmpty()) {
+                return true;
+            }
+
+            Map<String, Object> row = rows.get(0);
+
+            String dbName = Objects.toString(row.get("prfnm"), "").trim();
+            LocalDate dbStartDate = toLocalDate(row.get("prfpdfrom"));
+            LocalDate dbEndDate = toLocalDate(row.get("prfpdto"));
+
+            LocalDate apiStartDate = parseDate(listStartDate);
+            LocalDate apiEndDate = parseDate(listEndDate);
+
+            // 목록 응답의 핵심 값이 누락되면 변경 여부를 확정할 수 없다.
+            // 안전하게 상세 API를 호출한다.
+            if (listName == null || listName.isBlank()
+                    || apiStartDate == null || apiEndDate == null) {
+                return true;
+            }
+
+            return !dbName.equals(listName.trim())
+                    || !Objects.equals(dbStartDate, apiStartDate)
+                    || !Objects.equals(dbEndDate, apiEndDate);
+
+        } catch (Exception e) {
+            logException("기존 공연 변경 여부 확인", mt20id, e);
+
+            // DB 비교에 실패하면 상세 조회를 생략하지 않는다.
+            return true;
+        }
+    }
+
+    private LocalDate toLocalDate(Object value) {
+        if (value == null) {
+            return null;
+        }
+
+        if (value instanceof java.sql.Date date) {
+            return date.toLocalDate();
+        }
+
+        if (value instanceof LocalDate date) {
+            return date;
+        }
+
+        return LocalDate.parse(value.toString());
     }
 }

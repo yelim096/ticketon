@@ -38,6 +38,8 @@ import lombok.Setter;
  * | point_balance | pointBalance | 응답 전용                                      |
  * | last_login_at | lastLoginAt  | 응답 전용                                      |
  * | withdrawn_at  | withdrawnAt  | 응답 전용                                      |
+ * | status_changed_at | statusChangedAt | 응답 전용. 관리자가 마지막으로 상태를 바꾼 시각 |
+ * | status_changed_by | statusChangedBy | 응답 전용. 그 관리자 아이디                    |
  * | created_at    | createdAt    | 응답 전용                                      |
  * | updated_at    | updatedAt    | 응답 전용                                      |
  *
@@ -145,6 +147,13 @@ public class MemberDto {
 
     private LocalDateTime withdrawnAt;
 
+    /** 응답 전용: 관리자가 마지막으로 상태를 바꾼 시각 · 관리자 아이디 */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private LocalDateTime statusChangedAt;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String statusChangedBy;
+
     /** 응답 전용: 마케팅 동의 일시 */
     private LocalDateTime marketingAgreedAt;
 
@@ -175,6 +184,8 @@ public class MemberDto {
                 .pointBalance(member.getPointBalance())
                 .lastLoginAt(member.getLastLoginAt())
                 .withdrawnAt(member.getWithdrawnAt())
+                .statusChangedAt(member.getStatusChangedAt())
+                .statusChangedBy(member.getStatusChangedBy())
                 .personalInfoPurged(member.isPersonalInfoPurged())
                 .marketingAgreedAt(member.getMarketingAgreedAt())
                 .marketingAgreed(member.getMarketingAgreedAt() != null)

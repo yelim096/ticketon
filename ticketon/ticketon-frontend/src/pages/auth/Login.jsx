@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../api/store";
-import { api, errorText, PASSWORD_PATTERN } from "../../api/api";
+import { errorText, PASSWORD_PATTERN } from "../../api/api";
+import { getLoginCaptcha, login as loginRequest, resetPassword } from "../../services/authService";
 import { AuthBrand, TypeSelect, ContactVerify, PasswordInput, FieldHint } from "./Signup";
 import useFieldErrors from "../../hooks/useFieldErrors";
+import ClearableInput from "../../components/common/ClearableInput";
 import "./Auth.css";
 
 /*
@@ -42,6 +44,9 @@ function writeSavedId(id) {
 }
 
 export default function Login() {
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, []);
     const [form, setForm] = useState(() => ({
         id: readSavedId(),
         password: "",
@@ -56,6 +61,7 @@ export default function Login() {
     const server = useFieldErrors(); // 서버 검증 오류(INVALID_INPUT) 칸별 메시지
     const navigate = useNavigate();
     const login = useAuth((s) => s.login);
+    const location = useLocation();
 
     const change = (e) => {
         server.clear(e.target.name);
@@ -68,7 +74,7 @@ export default function Login() {
     async function loadCaptcha() {
         setCaptchaAnswer("");
         try {
-            const { data } = await api.get("/auth/captcha");
+            const { data } = await getLoginCaptcha();
             setCaptcha(data.data);
         } catch (e) {
             setMessage(errorText(e));
@@ -80,10 +86,9 @@ export default function Login() {
         setBusy(true);
         setMessage("");
         try {
-            const res = await api.post(
-                "/auth/login",
+            const res = await loginRequest(
                 { id: form.id, password: form.password },
-                captcha ? { headers: { "X-Captcha-Id": captcha.captchaId, "X-Captcha-Answer": captchaAnswer } } : {}
+                captcha ? { captchaId: captcha.captchaId, answer: captchaAnswer } : null
             );
             // 로그인에 성공했을 때만 아이디 저장 여부를 반영한다
             finishLogin(res.data.data);
@@ -104,8 +109,20 @@ export default function Login() {
         // 로그인에 성공했을 때만 아이디 저장 여부를 반영한다
         writeSavedId(saveId ? form.id.trim() : "");
         login(member); // MemberDto
+
         // 일반 로그인 화면에서도 관리자는 관리자 대시보드로
-        navigate(member.role === "ADMIN" ? "/admin" : "/mypage");
+        // 로그인 전 이동하려던 페이지가 있으면 해당 페이지로 복귀
+        const from = location.state?.from;
+        const returnPath = from
+            ? `${from.pathname || ""}${from.search || ""}${from.hash || ""}`
+            : "/mypage";
+
+        navigate(
+            member.role === "ADMIN" ? "/admin" : returnPath.startsWith("/") && returnPath !== "/login"
+                ? returnPath
+                : "/mypage",
+            { replace: true }
+        );
     }
 
     if (resetMode) {
@@ -130,7 +147,7 @@ export default function Login() {
                 <form onSubmit={submit}>
                     <label>
                         아이디
-                        <input
+                        <ClearableInput
                             name="id"
                             value={form.id}
                             onChange={change}
@@ -178,7 +195,7 @@ export default function Login() {
                             </div>
                             <label>
                                 보안문자
-                                <input
+                                <ClearableInput
                                     value={captchaAnswer}
                                     onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase())}
                                     required
@@ -243,7 +260,7 @@ function PasswordReset({ onCancel, onDone }) {
         setBusy(true);
         setMessage("");
         try {
-            await api.post("/auth/password/reset", {
+            await resetPassword({
                 id: form.id,
                 password: form.password,
                 ...(type === "EMAIL" ? { email: target } : { phone: target.replace(/\D/g, "") }),
@@ -265,7 +282,7 @@ function PasswordReset({ onCancel, onDone }) {
                 <form onSubmit={submit}>
                     <label>
                         아이디
-                        <input
+                        <ClearableInput
                             name="id"
                             value={form.id}
                             onChange={change}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorText } from '../../api/api';
 import {
   getAdminFaqs,
@@ -67,26 +67,34 @@ export default function FaqManage() {
     loadFaqs();
   }, []);
 
-  // ===== 폼 열기 / 닫기 =====
+  // 폼을 열 때의 값 (닫기 전에 "고친 내용이 있는지" 비교용)
+  const formOriginRef = useRef(EMPTY_FORM);
+
   const openCreateForm = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
+    formOriginRef.current = EMPTY_FORM;
     setIsFormOpen(true);
   };
 
   const openEditForm = (faq) => {
-    setEditingId(faq.id);
-    setForm({
+    const values = {
       category: faq.category,
       question: faq.question,
       answer: faq.answer,
       sortOrder: faq.sortOrder,
-    });
+    };
+    setEditingId(faq.id);
+    setForm(values);
+    formOriginRef.current = values;
     setIsFormOpen(true);
   };
 
+  // [닫기]: 열 때와 달라진 내용이 있으면 한 번 물어본다 (저장 후 닫힐 때는 묻지 않음)
   const closeForm = () => {
     if (saving) return;
+    const edited = JSON.stringify(form) !== JSON.stringify(formOriginRef.current);
+    if (edited && !window.confirm('작성 중인 내용이 저장되지 않았습니다. 닫으면 사라져요. 닫을까요?')) return;
     setIsFormOpen(false);
   };
 
@@ -296,11 +304,12 @@ export default function FaqManage() {
         )}
       </div>
 
-      {/* 등록·수정 폼 (모달) */}
+      {/* 등록·수정 폼 (모달)
+          바깥(어두운 배경)을 눌러도 닫히지 않는다 → [닫기] 버튼으로만 닫힘
+          (글을 쓰다가 드래그로 선택할 때 마우스를 바깥에서 떼면 "바깥 클릭"이 되어 닫히던 문제) */}
       {isFormOpen && (
-        <div className="admin-modal-backdrop" onClick={closeForm}>
-          {/* 모달 안쪽을 클릭해도 닫히지 않도록 */}
-          <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="admin-modal-backdrop">
+          <div className="admin-modal">
             <h2>{editingId === null ? 'FAQ 등록' : 'FAQ 수정'}</h2>
 
             <form onSubmit={handleSubmit} className="admin-form">

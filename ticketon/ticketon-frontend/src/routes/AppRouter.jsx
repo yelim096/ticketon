@@ -6,9 +6,12 @@ import { restoreLogin } from '../api/api';
 import MainLayout from '../components/layout/MainLayout';
 import SupportLayout from '../pages/support/SupportLayout';
 import WishlistPage from '../pages/member/WishlistPage';
+import EventsPage from '../pages/event/EventsPage';
 
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
+import CouponManage from '../pages/admin/CouponManage';
+import EventManage from '../pages/admin/EventManage';
 
 // 사이트 정보 (회사 소개·약관 등)
 import CompanyPage from '../pages/info/CompanyPage';
@@ -35,6 +38,7 @@ import NotFound from '../components/common/NotFound';
 import ErrorPage from '../components/common/ErrorPage';
 import ErrorBoundary from '../components/common/ErrorBoundary';
 import BootScreen from '../components/common/BootScreen';
+import { installFormValidation } from '../components/common/formValidation';
 
 // 3번: 박지민 (좌석/예매)
 import SeatSelect from '../pages/seat/SeatSelect';
@@ -64,12 +68,13 @@ import ScheduleSeats from '../pages/admin/ScheduleSeats';
 import SuspiciousBookings from '../pages/admin/SuspiciousBookings';
 import TicketCheck from '../pages/admin/TicketCheck';  
 
-
 export default function AppRouter() {
   // 쿠키로 로그인 상태를 복원한 뒤에 화면을 그린다. (새로고침해도 로그인 유지)
   const [ready, setReady] = useState(false);
   const [serverError, setServerError] = useState(null); // "network" | "500" — 서버에 연결할 수 없을 때
   useEffect(() => {
+    // 브라우저 기본 입력 검사 말풍선 대신 칸 아래 공통 안내 (모든 폼)
+    installFormValidation();
     // 로그인 전이면 비로그인 상태로 시작 (restoreLogin 안에서 처리)
     restoreLogin()
       .then((problem) => setServerError(problem))
@@ -92,36 +97,38 @@ export default function AppRouter() {
     <Router>
       {/* 레이아웃(헤더 등)에서 난 예외도 하얀 화면 대신 에러 화면으로 (본문은 레이아웃 안 ErrorBoundary 가 먼저 잡는다) */}
       <ErrorBoundary>
-      <Routes>
-        {/* 공통 레이아웃(헤더·푸터)이 적용되는 영역 */}
-        <Route element={<MainLayout />}>
-          <Route path="/" element={<MainPage />} />
-          <Route path="/performances" element={<PerformanceList />} />
-          <Route path="/performances/:id" element={<PerformanceDetail />} />
+        <Routes>
+          {/* 공통 레이아웃(헤더·푸터)이 적용되는 영역 */}
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<MainPage />} />
+            <Route path="/performances" element={<PerformanceList />} />
+            <Route path="/performances/:id" element={<PerformanceDetail />} />
+            <Route path="/events" element={<EventsPage />} />
+            <Route path="/events/:eventId" element={<EventsPage />} />
 
-          {/* 사이트 정보 */}
-          <Route path="/company" element={<CompanyPage />} />
-          <Route path="/terms" element={<TermsPage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route path="/youth-policy" element={<YouthPolicyPage />} />
-          <Route path="/ticket-sales" element={<TicketSalesPage />} />
-          {/* 고객센터 공통 레이아웃 */}
-          <Route path="support" element={<SupportLayout />}>
-            <Route index element={<Navigate to="notices" replace />} />
+            {/* 사이트 정보 */}
+            <Route path="/company" element={<CompanyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/youth-policy" element={<YouthPolicyPage />} />
+            <Route path="/ticket-sales" element={<TicketSalesPage />} />
+            {/* 고객센터 공통 레이아웃 */}
+            <Route path="support" element={<SupportLayout />}>
+              <Route index element={<Navigate to="notices" replace />} />
 
-            <Route path="notices" element={<NoticePage />} />
-            <Route path="notices/:id" element={<NoticeDetail />} />
-            <Route path="faq" element={<FaqPage />} />
+              <Route path="notices" element={<NoticePage />} />
+              <Route path="notices/:id" element={<NoticeDetail />} />
+              <Route path="faq" element={<FaqPage />} />
 
-            <Route
-              path="inquiries"
-              element={
-                <PrivateRoute>
-                  <InquiryPage />
-                </PrivateRoute>
-              }
-            />
-          </Route>
+              <Route
+                path="inquiries"
+                element={
+                  <PrivateRoute>
+                    <InquiryPage />
+                  </PrivateRoute>
+                }
+              />
+            </Route>
 
           {/* 인증 및 마이페이지 (1번 곽예림) */}
           <Route path="/login" element={<Login />} />
@@ -155,29 +162,32 @@ export default function AppRouter() {
           <Route path="*" element={<NotFound />} />
         </Route>
 
-        {/* 관리자 사이트: 관리자 전용 사이드바 레이아웃 (AdminRoute 한 번으로 아래 전부 보호) */}
-        <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
-          {/* 관리자 회원 관리 (1번 곽예림) */}
-          <Route path="members" element={<MyPage admin />} />
-          <Route path="members/:memberId" element={<MemberEdit admin />} />
+      
+          {/* 관리자 사이트: 관리자 전용 사이드바 레이아웃 (AdminRoute 한 번으로 아래 전부 보호) */}
+          <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
+            {/* 관리자 회원 관리 (1번 곽예림) */}
+            <Route path="members" element={<MyPage admin />} />
+            <Route path="members/:memberId" element={<MemberEdit admin />} />
 
-          {/* 관리자 (5번 정연서) */}
-          <Route index element={<AdminDashboard />} />
-          <Route path="sales" element={<SalesStats />} />
-          <Route path="performances" element={<PerformanceManage />} />
-          <Route path="performances/:performanceId/schedules" element={<ScheduleManage />} />
-          <Route path="schedules/:scheduleId/seats" element={<ScheduleSeats />} />
-          <Route path="bookings" element={<BookingManage />} />
-          <Route path="tickets/check" element={<TicketCheck />} />
-          <Route path="monitoring/suspicious" element={<SuspiciousBookings />} />
-          <Route path="notices" element={<NoticeManage />} />
-          <Route path="faqs" element={<FaqManage />} />
-          <Route path="inquiries" element={<InquiryManage />} />
+            {/* 관리자 (5번 정연서) */}
+            <Route index element={<AdminDashboard />} />
+            <Route path="sales" element={<SalesStats />} />
+            <Route path="performances" element={<PerformanceManage />} />
+            <Route path="performances/:performanceId/schedules" element={<ScheduleManage />} />
+            <Route path="schedules/:scheduleId/seats" element={<ScheduleSeats />} />
+            <Route path="bookings" element={<BookingManage />} />
+            <Route path="tickets/check" element={<TicketCheck />} />
+            <Route path="monitoring/suspicious" element={<SuspiciousBookings />} />
+            <Route path="coupons" element={<CouponManage />} />
+            <Route path="notices" element={<NoticeManage />} />
+            <Route path="faqs" element={<FaqManage />} />
+            <Route path="inquiries" element={<InquiryManage />} />
+            <Route path="events" element={<EventManage />} />
 
-          {/* /admin/ 아래 없는 주소 → 관리자 화면 안에서 404 안내 */}
-          <Route path="*" element={<NotFound admin />} />
-        </Route>
-      </Routes>
+            {/* /admin/ 아래 없는 주소 → 관리자 화면 안에서 404 안내 */}
+            <Route path="*" element={<NotFound admin />} />
+          </Route>
+        </Routes>
       </ErrorBoundary>
     </Router>
   );

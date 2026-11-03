@@ -5,6 +5,7 @@ import java.util.*;
 
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.seat.service.BookingWindowValidator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,13 +27,17 @@ public class SeatHoldService {
 
     private final ScheduleSeatRepository scheduleSeatRepository;
     private final PendingBookingChecker pendingBookingChecker;
+    private final BookingWindowValidator bookingWindowValidator;
 
     public SeatHoldService(
             ScheduleSeatRepository scheduleSeatRepository,
-            PendingBookingChecker pendingBookingChecker
+            PendingBookingChecker pendingBookingChecker,
+            BookingWindowValidator bookingWindowValidator
+
     ) {
         this.scheduleSeatRepository = scheduleSeatRepository;
         this.pendingBookingChecker = pendingBookingChecker;
+        this.bookingWindowValidator = bookingWindowValidator;
     }
 
     /**
@@ -82,6 +87,7 @@ public class SeatHoldService {
             scheduleIds.add(seat.getSchedule().getScheduleId());
         }
         for (Long scheduleId : scheduleIds) {
+            bookingWindowValidator.validate(scheduleId);
             pendingBookingChecker.findActivePendingBookingId(memberId, scheduleId)
                     .ifPresent(bookingId -> {
                         throw BusinessException.withData(

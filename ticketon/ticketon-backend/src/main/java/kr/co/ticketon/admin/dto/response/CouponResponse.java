@@ -16,11 +16,12 @@ public record CouponResponse(
         LocalDateTime validFrom,
         LocalDateTime validUntil,
         Integer totalQuantity,
+        Long issuedCount,
         String status,
         LocalDateTime createdAt
 ) {
 
-    public static CouponResponse from(Coupon coupon) {
+    public static CouponResponse from(Coupon coupon, Long issuedCount) {
 
         return new CouponResponse(
                 coupon.getCouponId(),
@@ -35,6 +36,7 @@ public record CouponResponse(
                 coupon.getValidFrom(),
                 coupon.getValidUntil(),
                 coupon.getTotalQuantity(),
+                issuedCount,
                 coupon.getStatus(),
                 coupon.getCreatedAt()
         );

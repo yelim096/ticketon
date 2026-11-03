@@ -1,15 +1,18 @@
 package kr.co.ticketon.performance.dto;
 
 import kr.co.ticketon.performance.entity.Performance;
+import kr.co.ticketon.performance.entity.PerformanceImage;
 import kr.co.ticketon.venue.dto.VenueResponseDto;
 import lombok.Getter;
 
 import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
 
 @Getter
 public class PerformanceResponseDto {
 
-    // 기존 DTO 필드 유지
+    // 기존 DTO 필드
     private String performanceId;
     private String title;
     private String genreName;
@@ -36,24 +39,26 @@ public class PerformanceResponseDto {
     private String entrpsnmP;
     private String dtguidance;
 
-    // 기존 생성자 유지 (상세 조회 등에서 사용)
+    // 상세 조회용 INTRO 이미지 목록
+    private List<String> introImages = List.of();
+
+    // 상세 조회 생성자
     public PerformanceResponseDto(Performance performance) {
-        this(
-                performance,
-                performance == null ? null : performance.getPoster()
-        );
+        this(performance, performance == null ? null : performance.getPoster(), true);
     }
 
-    // 포스터 URL을 외부에서 전달받는 생성자 (목록 및 랭킹용)
-    public PerformanceResponseDto(
-            Performance performance,
-            String posterUrl
-    ) {
+    // 목록 및 랭킹용 생성자
+    public PerformanceResponseDto(Performance performance, String posterUrl) {
+        this(performance, posterUrl, false);
+    }
 
+    private PerformanceResponseDto(
+            Performance performance,
+            String posterUrl,
+            boolean includeIntroImages
+    ) {
         if (performance == null) {
-            throw new IllegalArgumentException(
-                    "공연 정보가 존재하지 않습니다."
-            );
+            throw new IllegalArgumentException("공연 정보가 존재하지 않습니다.");
         }
 
         // 기존 필드
@@ -86,5 +91,20 @@ public class PerformanceResponseDto {
         this.prfcast = performance.getPrfcast();
         this.entrpsnmP = performance.getEntrpsnmP();
         this.dtguidance = performance.getDtguidance();
+
+        // 상세 조회에서만 INTRO 이미지 구성
+        if (includeIntroImages && performance.getImages() != null) {
+            this.introImages = performance.getImages().stream()
+                    .filter(image -> image != null)
+                    .filter(image -> "INTRO".equalsIgnoreCase(image.getImageType()))
+                    .filter(image -> image.getImageUrl() != null && !image.getImageUrl().isBlank())
+                    .sorted(
+                            Comparator.comparing(PerformanceImage::getDisplayOrder)
+                                    .thenComparing(PerformanceImage::getImageId)
+                    )
+                    .limit(4)
+                    .map(PerformanceImage::getImageUrl)
+                    .toList();
+        }
     }
 }

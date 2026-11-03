@@ -1,3 +1,4 @@
+
 package kr.co.ticketon.event.entity;
 
 import jakarta.persistence.Column;
@@ -6,10 +7,13 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+
 import java.time.LocalDateTime;
+
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -50,7 +54,8 @@ public class Event {
     private LocalDateTime createdAt;
 
     @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false, columnDefinition = "datetime(3)")
+    @Column(name = "updated_at", nullable = false,
+            columnDefinition = "datetime(3)")
     private LocalDateTime updatedAt;
 
     public Event(
@@ -77,6 +82,7 @@ public class Event {
             String status
     ) {
         this(title, description, imageUrl, startAt, endAt);
+
         if (status != null && !status.isBlank()) {
             this.status = status;
         }
@@ -97,6 +103,15 @@ public class Event {
         this.endAt = endAt;
 
         if (status != null && !status.isBlank()) {
+            this.status = status;
+        }
+    }
+
+    /**
+     * 운영 기간에 따라 이벤트 상태 갱신
+     */
+    public void updateStatus(String status) {
+        if (status != null && !status.equals(this.status)) {
             this.status = status;
         }
     }

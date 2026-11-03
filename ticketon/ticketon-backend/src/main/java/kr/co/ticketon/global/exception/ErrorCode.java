@@ -20,6 +20,9 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
     DATA_CONFLICT(HttpStatus.CONFLICT),
     CONCURRENT_UPDATE(HttpStatus.CONFLICT),          // 같은 데이터를 동시에 고쳐 잠금·버전 충돌 (좌석 선점 경쟁 등) → 새로고침 후 재시도
+ 	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS), // 같은 IP 에서 짧은 시간에 너무 많이 요청 (RateLimitFilter, {0} = 다시 시도까지 초)
+    FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),    // 업로드 파일이 최대 크기(10MB)를 넘음
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE), // 요청 형식(Content-Type)이 맞지 않음
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR),
 
     // 인증·인가
@@ -32,6 +35,7 @@ public enum ErrorCode {
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED),
     CAPTCHA_REQUIRED(HttpStatus.BAD_REQUEST),
     CAPTCHA_INVALID(HttpStatus.BAD_REQUEST),
+    SMS_DAILY_LIMIT(HttpStatus.TOO_MANY_REQUESTS),   // 서버 전체 하루 문자 발송 상한 도달 → 이메일 인증 안내
 
     // 회원
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
@@ -40,6 +44,8 @@ public enum ErrorCode {
     DUPLICATE_ID(HttpStatus.CONFLICT),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),
     WITHDRAWN_EMAIL_RETAINED(HttpStatus.CONFLICT),   // 탈퇴 후 1년 보관 중인 회원의 이메일 → 즉시 파기 요청 안내
+    DUPLICATE_PHONE(HttpStatus.CONFLICT),            // 다른 회원이 쓰는 휴대폰 번호 (가입·번호 변경 불가)
+    WITHDRAWN_PHONE_RETAINED(HttpStatus.CONFLICT),   // 탈퇴 후 1년 보관 중인 회원의 휴대폰 번호 → 즉시 파기 요청 안내
     MEMBER_NOT_WITHDRAWN(HttpStatus.BAD_REQUEST),    // 개인정보 즉시 파기: 탈퇴한 회원만 가능
     CONTACT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
     LAST_CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),   // 이메일이 없는 회원이 휴대폰 번호를 지우려 함

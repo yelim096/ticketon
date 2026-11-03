@@ -123,9 +123,9 @@ export default function PaymentPage() {
         setSelectedCouponId(
           currentReservedCoupon
             ? String(
-                currentReservedCoupon.memberCouponId
-                ?? currentReservedCoupon.id
-              )
+              currentReservedCoupon.memberCouponId
+              ?? currentReservedCoupon.id
+            )
             : ''
         );
 
@@ -209,8 +209,13 @@ export default function PaymentPage() {
     : 0;
 
   const maxUsablePoints = Math.min(availablePoints, Math.max(0, total - couponDiscount));
-  const appliedPoints = Math.min(maxUsablePoints, Math.max(0, Number(pointAmount) || 0));
-
+  const appliedPoints = usePoints
+    ? Math.min(
+      availablePoints,
+      Math.max(0, total - couponDiscount)
+    )
+    : 0;
+  
   const totalDiscount = couponDiscount + appliedPoints;
 
   const finalAmount = Math.max(
@@ -704,16 +709,19 @@ export default function PaymentPage() {
 
         <aside className="checkout-aside">
           <div className="checkout-performance">
-            {summary.poster && !posterFailed ? (
-              <img
-                className="poster-image"
-                src={summary.poster}
-                alt={`${summary.performanceTitle} 포스터`}
-                onError={() => setPosterFailed(true)}
-              />
-            ) : (
-              <div className="poster-placeholder" aria-hidden="true" />
-            )}
+            <div className="poster-placeholder">
+              {summary.posterUrl ? (
+                <img
+                  src={summary.posterUrl}
+                  alt={`${summary.performanceTitle} 포스터`}
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              ) : (
+                <span>포스터 없음</span>
+              )}
+            </div>
 
             <div>
               <strong>{summary.performanceTitle}</strong>

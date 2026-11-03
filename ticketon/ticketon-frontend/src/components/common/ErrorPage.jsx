@@ -50,6 +50,12 @@ const PRESETS = {
     desc: '일시적인 오류로 화면을 그리지 못했어요. 새로고침하거나 홈으로 이동해 주세요.',
     stub: ['OOPS', 'ERROR'],
   },
+  invalid: {
+    code: 'INVALID',
+    title: '잘못된 접근이에요',
+    desc: '유효하지 않은 주소입니다. 처음부터 다시 진행해 주세요.',
+    stub: ['NO', 'ACCESS'],
+  },
 };
 
 export default function ErrorPage({
