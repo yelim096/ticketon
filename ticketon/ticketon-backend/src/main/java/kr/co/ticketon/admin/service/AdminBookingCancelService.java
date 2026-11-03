@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import kr.co.ticketon.admin.dto.AdminBookingCancelRequest;
-import kr.co.ticketon.booking.cancel.BookingCancellationPolicy;
 import kr.co.ticketon.admin.repository.AdminBookingRepository;
 import kr.co.ticketon.admin.repository.AdminBookingSeatRepository;
 import kr.co.ticketon.admin.repository.AdminPaymentRepository;
@@ -32,6 +31,10 @@ import lombok.RequiredArgsConstructor;
  * 관리자는 그대로 쓸 수 없다 → 같은 순서로 관리자용을 따로 만든다.
  * 환불(PG 취소 + 결제 REFUNDED + 포인트 복구 + 티켓 취소)은 연승혁 님 PaymentService.refund 를 그대로 호출한다.
  *
+ * 공연 당일·공연 후 취소 금지(BookingCancellationPolicy)는 회원 취소에만 적용한다.
+ * 관리자 취소는 날짜 제한 없음 → 공연 당일 갑작스러운 공연 취소(회차 일괄 환불)도 처리할 수 있어야 하기 때문.
+ * 대신 이미 입장한(USED) 티켓이 있으면 아래 5번에서 막으므로, 공연을 본 관객에게 환불되는 일은 없다.
+ *
  * 순서가 중요한 이유:
  *   PG 환불은 외부 결제사에 실제로 돈을 돌려주는 요청이라 DB처럼 롤백이 안 된다.
  *   그래서 "실패할 수 있는 검사"를 전부 먼저 끝내고, PG 환불은 마지막 쪽에서 한 번만 호출한다.
@@ -48,7 +51,6 @@ public class AdminBookingCancelService {
     private final ScheduleSeatRepository scheduleSeatRepository;   // 박지민 님 Repository (잠금 조회만 사용)
     private final TicketRepository ticketRepository;               // 연승혁 님 Repository (조회만)
     private final PaymentService paymentService;                   // 연승혁 님 환불 로직
-    private final BookingCancellationPolicy cancellationPolicy;
 
     @Transactional
     public void cancel(Long bookingId, AdminBookingCancelRequest request) {
@@ -62,9 +64,6 @@ public class AdminBookingCancelService {
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new BusinessException(ErrorCode.BOOKING_NOT_CANCELLABLE);
         }
-
-        // 환불 PG 호출이나 좌석 변경 전에 공연 당일 취소인지 먼저 검사한다.
-        cancellationPolicy.requireNotPerformanceDate(booking.getScheduleId());
 
         // 3) 가장 최근 결제가 결제 완료(PAID)여야 환불할 수 있다
         Payment payment = paymentRepository.findFirstByBookingIdOrderByIdDesc(bookingId)

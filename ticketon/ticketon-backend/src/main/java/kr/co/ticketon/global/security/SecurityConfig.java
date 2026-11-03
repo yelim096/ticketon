@@ -61,7 +61,8 @@ public class SecurityConfig {
                  *
                  * 흐름: 앱 시작 시 GET /api/auth/csrf → XSRF-TOKEN 쿠키 발급
                  *       → axios 가 변경 요청마다 쿠키 값을 X-XSRF-TOKEN 헤더로 자동 전송 → 서버가 일치 확인
-                 * 외부 서버가 호출하는 API(결제 웹훅 등)는 .ignoringRequestMatchers("/api/payments/webhook") 로 제외한다.
+				 * 지금은 외부 서버가 호출하는 API 가 없다. 결제 웹훅 등을 붙이면 그 주소만
+                 * .ignoringRequestMatchers("/api/payments/webhook") 처럼 CSRF 검사에서 빼야 한다 (외부 서버는 CSRF 토큰이 없음).
                  */
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
@@ -88,6 +89,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/kopis/sync/detail/*").hasRole("ADMIN")
 						// 서버 상태 확인 (로드밸런서·모니터링용). health 외 Actuator 엔드포인트는 application.yml 에서 노출하지 않는다
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        // 운영 지표 (요청 수·응답 시간·DB 연결 풀 등) — 관리자만. 예) GET /actuator/metrics/http.server.requests
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         // 공개 조회
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATTERNS).permitAll()
                         // 그 밖의 API 는 로그인 필요 (회원정보, 예매, 결제 등)

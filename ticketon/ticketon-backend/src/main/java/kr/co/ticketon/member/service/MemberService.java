@@ -13,10 +13,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.servlet.http.HttpServletResponse;
+import kr.co.ticketon.wishlist.service.WishlistService;
 import kr.co.ticketon.auth.service.VerificationService;
 import kr.co.ticketon.auth.token.TokenService;
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.global.util.ClientIpUtil;
 import kr.co.ticketon.global.util.NormalizeUtil;
 import kr.co.ticketon.member.dto.MemberDto;
 import kr.co.ticketon.member.dto.PasswordChangeRequest;
@@ -45,6 +47,7 @@ public class MemberService {
     private final VerificationService verificationService;
     private final TokenService tokenService;
     private final MemberPreferenceService preferenceService;
+    private final WishlistService wishlistService;
 
     private static final String ADMIN_NICKNAME = "관리자";
 
@@ -102,6 +105,7 @@ public class MemberService {
             verificationService.consumeVerified(VerificationType.EMAIL, newEmail);
         }
         if (newPhone != null && !Objects.equals(newPhone, member.getPhone())) {
+            memberRepository.checkPhoneAvailable(newPhone);
             verificationService.consumeVerified(VerificationType.SMS, newPhone);
         }
         member.changeProfile(request.getNickname().trim(), newEmail, newPhone);
@@ -154,6 +158,19 @@ public class MemberService {
         member.changePassword(passwordEncoder.encode(request.getNewPassword()));
         tokenService.revokeAll(memberId);
         tokenService.login(member, response);
+        log.info("[AUDIT] 비밀번호 변경: memberId={}, ip={}", memberId, ClientIpUtil.current());
+    }
+
+    /**
+     * 비밀번호 다시 확인 (회원정보 수정 화면 진입 전). 틀리면 PASSWORD_MISMATCH.
+     * 무차별 대입은 IP 별 요청 제한(RateLimitFilter, 로그인과 같은 한도)으로 막는다.
+     */
+    public void verifyPassword(Long memberId, String password) {
+        Member member = getActiveMember(memberId);
+        if (!passwordEncoder.matches(password, member.getPassword())) {
+            log.info("[AUDIT] 비밀번호 재확인 실패: memberId={}, ip={}", memberId, ClientIpUtil.current());
+            throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
+        }
     }
 
     /**
@@ -173,9 +190,12 @@ public class MemberService {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
 
+        preferenceService.deleteAll(memberId);
+        wishlistService.deleteAll(memberId);
         tokenService.revokeAll(memberId);
         member.withdraw(LocalDateTime.now());
         tokenService.clearCookies(response);
+        log.info("[AUDIT] 회원 탈퇴: memberId={}, ip={}", memberId, ClientIpUtil.current());
     }
 
     // ===================== 관리자 회원 관리 =====================
@@ -227,9 +247,19 @@ public class MemberService {
         }
 
         boolean authorityChanged = member.getRole() != request.getRole() || member.getStatus() != request.getStatus();
+        Role beforeRole = member.getRole();
+        MemberStatus beforeStatus = member.getStatus();
         member.changeByAdmin(request.getNickname().trim(), request.getRole(), request.getStatus());
+        if (beforeStatus != request.getStatus()) {
+            // 상태를 바꾼 관리자·시각을 회원 정보에 남긴다 (관리자 회원 상세의 상태 뱃지 옆에 표시)
+            member.recordStatusChange(findMember(actorId).getLoginId(), LocalDateTime.now());
+        }
         if (authorityChanged) {
             tokenService.revokeAll(memberId);
+            // 누가 언제 권한·상태를 바꿨는지 (분쟁·사고 때 추적용)
+            log.info("[AUDIT] 관리자 회원 수정: actorId={}, memberId={}, role {}→{}, status {}→{}, ip={}",
+                    actorId, memberId, beforeRole, request.getRole(), beforeStatus, request.getStatus(),
+                    ClientIpUtil.current());
         }
         return MemberDto.from(member);
     }
@@ -254,9 +284,13 @@ public class MemberService {
             throw new BusinessException(ErrorCode.ADMIN_WITHDRAW_NOT_ALLOWED);
         }
 
+        preferenceService.deleteAll(memberId);
+        wishlistService.deleteAll(memberId);
         tokenService.revokeAll(memberId);
-        member.withdraw(LocalDateTime.now());
-        log.info("관리자 탈퇴 처리: actorId={}, memberId={}", actorId, memberId);
+        LocalDateTime now = LocalDateTime.now();
+        member.withdraw(now);
+        member.recordStatusChange(findMember(actorId).getLoginId(), now);
+        log.info("[AUDIT] 관리자 탈퇴 처리: actorId={}, memberId={}, ip={}", actorId, memberId, ClientIpUtil.current());
         return MemberDto.from(member);
     }
 
@@ -273,7 +307,8 @@ public class MemberService {
         if (!member.isPersonalInfoPurged()) {
             preferenceService.deleteAll(memberId);
             member.purgePersonalInfo();
-            log.info("탈퇴 회원 개인정보 즉시 파기: actorId={}, memberId={}", actorId, memberId);
+            log.info("[AUDIT] 탈퇴 회원 개인정보 즉시 파기: actorId={}, memberId={}, ip={}",
+                    actorId, memberId, ClientIpUtil.current());
         }
         return MemberDto.from(member);
     }

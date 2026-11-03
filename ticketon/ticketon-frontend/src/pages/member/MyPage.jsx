@@ -1,7 +1,11 @@
 import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
-import { api, errorText, formatPhone, formatDateTime, notice } from "../../api/api";
+import { errorText, formatPhone, formatDateTime, notice } from "../../api/api";
+import {
+    cancelBooking as cancelBookingRequest, getBooking, getBookings, getMyBookingSeats, getMyBookingSummary,
+    getMyBookings, getMyInfo, getMyPoints, getMyPreferences, saveMyPreferences, searchMembers,
+} from "../../services/memberService";
 import AdminPagination from "../admin/AdminPagination";
 import ErrorPage from "../../components/common/ErrorPage";
 import { errorPageStatus, errorRequestId } from "../../components/common/errorPageStatus";
@@ -92,8 +96,8 @@ function MyInfo() {
     useEffect(() => {
         let live = true;
         // 공연 정보가 붙은 마이페이지 API 를 먼저 쓰고, 실패하면(아직 없는 서버 등) 예매 API 로 대신한다
-        api.get("/members/me/bookings")
-            .catch((e) => (e.response?.status === 401 ? Promise.reject(e) : api.get("/bookings")))
+        getMyBookings()
+            .catch((e) => (e.response?.status === 401 ? Promise.reject(e) : getBookings()))
             .then((r) => {
                 if (live) {
                     const list = bodyOf(r) ?? [];
@@ -112,7 +116,7 @@ function MyInfo() {
 
     useEffect(() => {
         let live = true;
-        Promise.all([api.get("/members/me"), api.get("/members/me/preferences")])
+        Promise.all([getMyInfo(), getMyPreferences()])
             .then(([me, prefs]) => {
                 if (live) {
                     setInfo(me.data.data);
@@ -139,10 +143,7 @@ function MyInfo() {
     async function savePreferences() {
         setBusy(true);
         try {
-            const { data } = await api.put(
-                "/members/me/preferences",
-                selected.map((category) => ({ category }))
-            );
+            const { data } = await saveMyPreferences(selected);
             setSelected(data.data.map((p) => p.category));
             setMessage("");
             alert("선호 장르를 저장했습니다.");
@@ -315,7 +316,7 @@ function BookingDetail() {
 
     useEffect(() => {
         let live = true;
-        api.get(`/bookings/${encodeURIComponent(bookingId)}`)
+        getBooking(bookingId)
             .then((r) => {
                 if (live) {
                     setDetail(bodyOf(r));
@@ -336,20 +337,20 @@ function BookingDetail() {
     // 공연 정보는 따로 불러온다 (실패해도 예매 상세·취소는 그대로 쓸 수 있게 조용히 넘어간다)
     useEffect(() => {
         let live = true;
-        api.get(`/members/me/bookings/${encodeURIComponent(bookingId)}`)
+        getMyBookingSummary(bookingId)
             .then((r) => {
                 if (live) {
                     setSummary(bodyOf(r));
                 }
             })
             .catch(() => {});
-        api.get(`/members/me/bookings/${encodeURIComponent(bookingId)}/seats`)
+        getMyBookingSeats(bookingId)
             .then((r) => {
                 if (live) {
                     setSeatInfo(bodyOf(r) ?? null);
                 }
             })
-            .catch(() => {}); // 못 불러오면 예매 API 의 좌석 정보(등급·가격)로 보여 준다
+            .catch(() => { }); // 못 불러오면 예매 API 의 좌석 정보(등급·가격)로 보여 준다
         return () => {
             live = false;
         };
@@ -366,9 +367,7 @@ function BookingDetail() {
         }
         setBusy(true);
         try {
-            const r = await api.post(`/bookings/${encodeURIComponent(bookingId)}/cancel`, {
-                reason: reason.trim() || null,
-            });
+            const r = await cancelBookingRequest(bookingId, reason.trim());
             const updated = bodyOf(r);
             setDetail((prev) => ({ ...prev, booking: updated ?? prev.booking }));
             setMessage("");
@@ -634,13 +633,11 @@ function MemberList() {
 
     useEffect(() => {
         let live = true;
-        api.get("/admin/members", {
-            params: {
-                q,
-                status: status || undefined,
-                page,
-                size: PAGE_SIZE,
-            },
+        searchMembers({
+            q,
+            status: status || undefined,
+            page,
+            size: PAGE_SIZE,
         })
             .then((r) => {
                 if (live) {
@@ -852,7 +849,7 @@ function PointHistory() {
 
     useEffect(() => {
         let live = true;
-        api.get("/members/me/points", { params: { page: 0, size: POINT_PAGE_SIZE, ...(months ? { from: monthsAgo(months) } : {}) } })
+        getMyPoints({ page: 0, size: POINT_PAGE_SIZE, ...(months ? { from: monthsAgo(months) } : {}) })
             .then((r) => {
                 if (live) {
                     const d = bodyOf(r);
@@ -873,7 +870,7 @@ function PointHistory() {
     async function loadMore() {
         setLoading(true);
         try {
-            const r = await api.get("/members/me/points", { params: paramsOf(data.page + 1) });
+            const r = await getMyPoints(paramsOf(data.page + 1));
             const d = bodyOf(r);
             setData(d);
             setItems((prev) => [...prev, ...(d?.histories ?? [])]);

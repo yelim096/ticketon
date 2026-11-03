@@ -28,17 +28,23 @@ let refreshPromise = null;
 // 로그인 확인(refresh·내 정보) 응답을 기다리는 최대 시간. 넘으면 하얀 화면에서 멈추지 않고 서버 연결 오류 화면을 보여 준다
 const RESTORE_TIMEOUT_MS = 10000;
 
+// CSRF 토큰 받기 (동시에 여러 요청이 와도 서버 요청은 한 번)
+// `??=` : 변수 값이 null 또는 undefined 일 때만 새 값을 저장
+function loadCsrfToken() {
+    csrfPromise ??= api.get("/auth/csrf").then(({ data }) => {
+        // TicketOn 백엔드 공통 응답 { success, code, data: { token } } 이 아니면 다른 서버가 응답한 것
+        if (!data?.data?.token) throw new Error(`${WRONG_SERVER} [받은 응답: ${preview(data)}]`);
+        token = data.data.token;
+    }).finally(() => { csrfPromise = null; });
+    return csrfPromise;
+}
+
 api.interceptors.request.use(async (config) => {
     if (!["get", "head", "options"].includes(config.method?.toLowerCase())) {
-        // 변경 요청(POST·PUT·PATCH·DELETE)마다 CSRF 토큰을 받아 X-XSRF-TOKEN 헤더에 넣는다.
-        // `??=` : 변수 값이 null 또는 undefined 일 때만 새 값을 저장 (동시에 여러 요청이 와도 토큰 요청은 한 번)
-        csrfPromise ??= api.get("/auth/csrf").then(({ data }) => {
-            // TicketOn 백엔드 공통 응답 { success, code, data: { token } } 이 아니면 다른 서버가 응답한 것
-            if (!data?.data?.token) throw new Error(`${WRONG_SERVER} [받은 응답: ${preview(data)}]`);
-            token = data.data.token;
-        }).finally(() => { csrfPromise = null; });
-        await csrfPromise;
-
+        // 변경 요청(POST·PUT·PATCH·DELETE)에 CSRF 토큰을 X-XSRF-TOKEN 헤더로 넣는다.
+        // 한 번 받은 토큰은 계속 쓴다 (요청마다 /auth/csrf 를 부르면 변경 요청마다 왕복이 한 번 더 생긴다)
+        // 서버가 CSRF_TOKEN_INVALID 로 거절하면 아래 응답 인터셉터가 새 토큰을 받아 한 번 다시 보낸다
+        if (!token) await loadCsrfToken();
         config.headers["X-XSRF-TOKEN"] = token;
     }
     return config;
@@ -105,6 +111,18 @@ api.interceptors.response.use(
     (r) => r,
     async (error) => {
         const config = error.config;
+        // CSRF 토큰이 바뀌었거나 만료됨 → 새 토큰으로 한 번만 다시 보낸다
+        if (error.response?.status === 403 && error.response.data?.code === "CSRF_TOKEN_INVALID" &&
+            config && !config._csrfRetry) {
+            config._csrfRetry = true;
+            token = null;
+            try {
+                await loadCsrfToken();
+            } catch {
+                return Promise.reject(error);
+            }
+            return api(config);
+        }
         // 401(토큰 만료·강제 로그아웃 등)이면 refresh 후 원래 요청을 한 번만 다시 보낸다.
         // config._retry: 같은 요청을 여러 번 재시도하지 않도록 표시하는 사용자 정의 플래그
         // /auth/ 요청(로그인·refresh 등)은 재시도하지 않는다.
@@ -153,27 +171,7 @@ export async function logout() {
     }
 }
 
-/*
-인증번호 발송·확인 (회원가입, 비밀번호 찾기, 전화번호 변경에서 공용)
-purpose: "signup" | "password-reset" | "phone-change"   (password-reset 은 EMAIL·SMS 모두 가능)
-type   : "EMAIL" | "SMS"
-*/
-// params: 쿼리 파라미터 (비밀번호 찾기는 { id: 아이디 } 를 함께 보내 아이디에 등록된 정보인지 확인)
-export async function sendCode(purpose, type, target, params) {
-    const { data } = await api.post(`/auth/verifications/${purpose}`, {
-        verificationType: type,
-        verificationTarget: target,
-    }, params ? { params } : undefined);
-    return data.data; // { expiresAt, resendCount, ... }
-}
-
-export async function confirmCode(type, target, code) {
-    await api.post("/auth/verifications/confirm", {
-        verificationType: type,
-        verificationTarget: target,
-        verificationCode: code,
-    });
-}
+// 인증번호 발송·확인(sendCode · confirmCode)은 services/authService.js 로 옮겼다
 
 // 검증 실패(INVALID_INPUT)는 칸별 메시지 중 첫 번째를 덧붙인다 → 칸 아래 안내를 아직 연결하지 않은 화면도 무엇이 틀렸는지 알 수 있게
 function withFieldDetail(e) {

@@ -137,4 +137,16 @@ public interface AdminScheduleSeatRepository extends JpaRepository<ScheduleSeat,
             where ss.schedule.scheduleId = :scheduleId
             """)
     List<String> findPlaceIdsOfSchedule(@Param("scheduleId") Long scheduleId);
+
+    /* 공연의 취소되지 않은 회차들이 좌석을 만든 홀 ID (공연 수정 때 홀 변경 가능 여부 판단) */
+    @Query("""
+            select distinct ss.venueSeat.venueId
+            from ScheduleSeat ss
+            where ss.schedule.performance.performanceId = :performanceId
+              and ss.schedule.status <> :cancelledStatus
+            """)
+    List<String> findPlaceIdsOfActiveSchedules(
+            @Param("performanceId") String performanceId,
+            @Param("cancelledStatus") String cancelledStatus
+    );
 }

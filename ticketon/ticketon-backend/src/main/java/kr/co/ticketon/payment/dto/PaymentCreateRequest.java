@@ -13,6 +13,7 @@ public record PaymentCreateRequest(
         @NotNull Long bookingId,
         @NotBlank String paymentMethod,
         boolean usePoints,
+        Long memberCouponId,
         @PositiveOrZero Long pointAmount) {
 
     /** 서버에 넘길 사용 포인트 요청값: null = 쓸 수 있는 만큼 전액 */

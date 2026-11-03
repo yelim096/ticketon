@@ -4,6 +4,7 @@ import {
   getAdminPerformances,
   getAdminPerformance,
   getAdminVenues,
+  getAdminVenuePlaces,
   createAdminPerformance,
   updateAdminPerformance,
   deleteAdminPerformance,
@@ -39,6 +40,7 @@ const EMPTY_CREATE = {
   title: '',
   genre: '',
   venueId: '',
+  placeId: '',      // 세부 공연장(홀) = venue_place.mt13id. 회차 좌석을 이 홀 배치도로 만든다
   startDate: '',
   endDate: '',
   runtime: '',
@@ -88,6 +90,9 @@ export default function PerformanceManage() {
   const [editingId, setEditingId] = useState(null);
   const [createForm, setCreateForm] = useState(EMPTY_CREATE);
   const [venues, setVenues] = useState([]);   // 공연장 select 목록 (처음 열 때 한 번만 불러옴)
+  const [places, setPlaces] = useState([]);   // 고른 공연장의 세부 공연장(홀) 목록 [{ placeId, name, seatCount }]
+  const [placesLoading, setPlacesLoading] = useState(false);
+  const placeRequestRef = useRef(0);          // 공연장을 빠르게 바꿀 때 늦게 온 예전 홀 목록 무시
   const [saving, setSaving] = useState(false);
 
   // 페이지를 빠르게 넘길 때 늦게 도착한 예전 응답이 화면을 덮어쓰지 않도록 (다른 관리자 화면과 같은 방식)
@@ -155,6 +160,35 @@ export default function PerformanceManage() {
     }
   };
 
+  // 공연장이 바뀌면 그 공연장의 홀 목록을 다시 불러온다 (모달이 열려 있을 때만)
+  useEffect(() => {
+    const venueId = createForm.venueId;
+    const requestId = ++placeRequestRef.current;
+    if (!isCreateOpen || !venueId) {
+      setPlaces([]);
+      setPlacesLoading(false);
+      return;
+    }
+    setPlacesLoading(true);
+    getAdminVenuePlaces(venueId)
+      .then((list) => {
+        if (requestId !== placeRequestRef.current) return;
+        setPlaces(list);
+        // 홀이 하나뿐이면 자동 선택 (수정 폼처럼 이미 값이 있으면 그대로)
+        if (list.length === 1) {
+          setCreateForm((prev) => (prev.placeId ? prev : { ...prev, placeId: list[0].placeId }));
+        }
+      })
+      .catch((e) => {
+        if (requestId !== placeRequestRef.current) return;
+        setPlaces([]);
+        alert('세부 공연장 목록을 불러오지 못했습니다. ' + errorText(e));
+      })
+      .finally(() => {
+        if (requestId === placeRequestRef.current) setPlacesLoading(false);
+      });
+  }, [isCreateOpen, createForm.venueId]);
+
   // ===== 공연 등록 =====
   const openCreate = () => {
     setEditingId(null);
@@ -192,6 +226,7 @@ export default function PerformanceManage() {
       title: detail.title ?? '',
       genre: detail.genreName ?? '',
       venueId: detail.venueId ?? '',
+      placeId: detail.placeId ?? '',
       startDate: detail.startDate ?? '',
       endDate: detail.endDate ?? '',
       runtime: detail.runtime ?? '',
@@ -206,6 +241,8 @@ export default function PerformanceManage() {
     loadVenues();
   };
 
+  const selectedPlace = places.find((p) => p.placeId === createForm.placeId) ?? null;
+
   const closeCreate = () => {
     if (saving) return;
     setIsCreateOpen(false);
@@ -213,6 +250,11 @@ export default function PerformanceManage() {
 
   const handleCreateChange = (e) => {
     const { name, value } = e.target;
+    // 공연장을 바꾸면 예전 공연장의 홀 선택은 비운다 (홀 목록은 위 useEffect 가 다시 불러옴)
+    if (name === 'venueId') {
+      setCreateForm((prev) => ({ ...prev, venueId: value, placeId: '' }));
+      return;
+    }
     setCreateForm((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -223,6 +265,14 @@ export default function PerformanceManage() {
     const f = createForm;
     if (!f.title.trim() || !f.genre || !f.venueId || !f.startDate || !f.endDate) {
       alert('공연명, 장르, 공연장, 공연 기간은 필수입니다.');
+      return;
+    }
+    if (placesLoading) {
+      alert('세부 공연장 목록을 불러오는 중입니다. 잠시 후 다시 눌러 주세요.');
+      return;
+    }
+    if (places.length > 0 && !f.placeId) {
+      alert('세부 공연장(홀)을 선택해 주세요.');
       return;
     }
     if (f.endDate < f.startDate) {
@@ -429,6 +479,7 @@ export default function PerformanceManage() {
               <dt>공연장</dt>
               <dd>
                 {detail.venueName ?? '-'} ({detail.venueId ?? '-'})
+                {detail.placeName && <> · {detail.placeName}</>}
               </dd>
               <dt>기간</dt>
               <dd>
@@ -531,6 +582,39 @@ export default function PerformanceManage() {
                   </select>
                 </label>
               </div>
+
+              {/* 세부 공연장(홀): 회차를 만들 때 이 홀의 좌석 배치도로 좌석이 생긴다 */}
+              {createForm.venueId && (placesLoading || places.length > 0) && (
+                <label>
+                  세부 공연장(홀) *
+                  <select
+                    name="placeId"
+                    value={createForm.placeId}
+                    onChange={handleCreateChange}
+                    disabled={placesLoading}
+                  >
+                    <option value="" disabled>
+                      {placesLoading ? '세부 공연장 불러오는 중...' : '세부 공연장 선택'}
+                    </option>
+                    {places.map((p) => (
+                      <option key={p.placeId} value={p.placeId}>
+                        {p.name}
+                        {p.seatCount > 0 ? ` · 좌석 ${p.seatCount.toLocaleString()}석` : ' · 좌석 정보 없음'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {selectedPlace && selectedPlace.seatCount === 0 && (
+                <p className="admin-form-help admin-error">
+                  이 홀은 좌석 배치도가 없어 회차를 등록해도 좌석이 만들어지지 않습니다 (예매 불가).
+                </p>
+              )}
+              {editingId && (
+                <p className="admin-form-help">
+                  회차가 등록된 공연은 공연장·세부 공연장을 바꿀 수 없습니다. (회차를 먼저 취소해 주세요)
+                </p>
+              )}
 
               <div className="admin-form-row">
                 <label>

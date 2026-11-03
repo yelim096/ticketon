@@ -2,10 +2,15 @@ package kr.co.ticketon.payment.service;
 
 import kr.co.ticketon.payment.dto.PaymentSummaryResponse;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import java.util.List;
+import java.util.Locale;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
@@ -14,12 +19,13 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** Bridges payment and ticket operations to the booking tables. */
 @Repository
 public class JdbcBookingAdapter implements BookingPort {
 
     private static final DateTimeFormatter START_AT_FORMAT =
             DateTimeFormatter.ofPattern("yyyy.MM.dd (E) HH:mm", Locale.KOREAN);
+
+    private static final ZoneId SEOUL_ZONE = ZoneId.of("Asia/Seoul");
 
     private final JdbcTemplate jdbcTemplate;
     // 포인트 사용·복구 이력(point_history) — 마이페이지 포인트 내역에 보이도록
@@ -44,7 +50,12 @@ public class JdbcBookingAdapter implements BookingPort {
     }
 
     @Override
-    public BigDecimal preparePaymentAmount(Long bookingId, Long memberId, Long requestedPoints) {
+    public BigDecimal preparePaymentAmount(
+            Long bookingId,
+            Long memberId,
+            Long memberCouponId,
+            boolean usePoints
+    ) {
         var rows = jdbcTemplate.query("""
                 SELECT b.total_amount, b.coupon_discount, m.point_balance
                 FROM booking b
@@ -56,43 +67,209 @@ public class JdbcBookingAdapter implements BookingPort {
                 nz(rs.getBigDecimal("coupon_discount")),
                 rs.getLong("point_balance")
         }, bookingId, memberId);
+
         if (rows.isEmpty()) {
             throw new BusinessException(ErrorCode.BOOKING_NOT_PAYABLE);
         }
 
         Object[] row = rows.get(0);
         BigDecimal total = (BigDecimal) row[0];
-        BigDecimal couponDiscount = (BigDecimal) row[1];
         long balance = Math.max(0L, (Long) row[2]);
-        BigDecimal beforePoints = total.subtract(couponDiscount).max(BigDecimal.ZERO);
-        long points;
-        if (requestedPoints == null) {
-            points = Math.min(balance, beforePoints.longValue()); // 전액 사용
-        } else {
-            if (requestedPoints < 0) {
+
+        BigDecimal couponDiscount = BigDecimal.ZERO;
+
+        if (memberCouponId != null) {
+            var couponRows = jdbcTemplate.query("""
+                    SELECT
+                        mc.coupon_id,
+                        mc.status AS member_coupon_status,
+                        mc.booking_id,
+                        c.status AS coupon_status,
+                        c.discount_type,
+                        c.discount_value,
+                        c.min_order_amount,
+                        c.max_discount_amount,
+                        c.valid_from,
+                        c.valid_until,
+                        e.start_at AS event_start_at,
+                        e.end_at AS event_end_at
+                    FROM member_coupon mc
+                    JOIN coupon c ON c.coupon_id = mc.coupon_id
+                    LEFT JOIN `event` e ON e.event_id = c.event_id
+                    WHERE mc.member_coupon_id = ?
+                      AND mc.member_id = ?
+                    FOR UPDATE
+                    """, (rs, rowNum) -> {
+                Long reservedBookingId = rs.getObject("booking_id", Long.class);
+
+                return new Object[] {
+                        rs.getLong("coupon_id"),
+                        rs.getString("member_coupon_status"),
+                        reservedBookingId,
+                        rs.getString("coupon_status"),
+                        rs.getString("discount_type"),
+                        rs.getBigDecimal("discount_value"),
+                        rs.getBigDecimal("min_order_amount"),
+                        rs.getBigDecimal("max_discount_amount"),
+                        rs.getTimestamp("valid_from"),
+                        rs.getTimestamp("valid_until"),
+                        rs.getTimestamp("event_start_at"),
+                        rs.getTimestamp("event_end_at")
+                };
+            }, memberCouponId, memberId);
+
+            if (couponRows.isEmpty()) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT);
             }
-            if (requestedPoints > balance) {
-                throw new BusinessException(ErrorCode.POINT_NOT_ENOUGH);
+
+            Object[] coupon = couponRows.get(0);
+
+            String memberCouponStatus = (String) coupon[1];
+            Long reservedBookingId = (Long) coupon[2];
+            String couponStatus = (String) coupon[3];
+            String discountType = (String) coupon[4];
+
+            BigDecimal discountValue = nz((BigDecimal) coupon[5]);
+            BigDecimal minOrderAmount = nz((BigDecimal) coupon[6]);
+            BigDecimal maxDiscountAmount = (BigDecimal) coupon[7];
+
+            Timestamp validFromTimestamp = (Timestamp) coupon[8];
+            Timestamp validUntilTimestamp = (Timestamp) coupon[9];
+            Timestamp eventStartTimestamp = (Timestamp) coupon[10];
+            Timestamp eventEndTimestamp = (Timestamp) coupon[11];
+
+            LocalDateTime now = LocalDateTime.now(SEOUL_ZONE);
+
+            boolean alreadyReservedByThisBooking =
+                    "RESERVED".equals(memberCouponStatus)
+                            && bookingId.equals(reservedBookingId);
+
+            if (!"AVAILABLE".equals(memberCouponStatus) && !alreadyReservedByThisBooking) {
+                throw new BusinessException(ErrorCode.DATA_CONFLICT);
             }
-            points = Math.min(requestedPoints, beforePoints.longValue()); // 결제할 금액보다 많이 쓰지 않는다
+
+            if (!"ACTIVE".equals(couponStatus)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+
+            LocalDateTime validFrom = toLocalDateTime(validFromTimestamp);
+            LocalDateTime validUntil = toLocalDateTime(validUntilTimestamp);
+
+            if (validFrom != null && now.isBefore(validFrom)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+
+            if (validUntil != null && now.isAfter(validUntil)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+
+            LocalDateTime eventStart = toLocalDateTime(eventStartTimestamp);
+            LocalDateTime eventEnd = toLocalDateTime(eventEndTimestamp);
+
+            if (eventStart != null && now.isBefore(eventStart)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+
+            if (eventEnd != null && now.isAfter(eventEnd)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+
+            if (total.compareTo(minOrderAmount) < 0) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+
+            if ("FIXED".equals(discountType)) {
+                couponDiscount = discountValue.min(total);
+
+            } else if ("RATE".equals(discountType)) {
+                couponDiscount = total.multiply(discountValue)
+                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.DOWN);
+
+                if (maxDiscountAmount != null
+                        && couponDiscount.compareTo(maxDiscountAmount) > 0) {
+                    couponDiscount = maxDiscountAmount;
+                }
+
+                couponDiscount = couponDiscount.min(total);
+
+            } else {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+
+            if (discountValue.compareTo(BigDecimal.ZERO) <= 0
+                    || couponDiscount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+
+            jdbcTemplate.update("""
+                    UPDATE member_coupon
+                    SET status = 'AVAILABLE',
+                        booking_id = NULL,
+                        used_at = NULL
+                    WHERE booking_id = ?
+                      AND status = 'RESERVED'
+                      AND member_coupon_id <> ?
+                    """, bookingId, memberCouponId);
+
+            if (!alreadyReservedByThisBooking) {
+                int reserved = jdbcTemplate.update("""
+                        UPDATE member_coupon
+                        SET status = 'RESERVED',
+                            booking_id = ?,
+                            used_at = NULL
+                        WHERE member_coupon_id = ?
+                          AND member_id = ?
+                          AND status = 'AVAILABLE'
+                        """, bookingId, memberCouponId, memberId);
+
+                if (reserved != 1) {
+                    throw new BusinessException(ErrorCode.DATA_CONFLICT);
+                }
+            }
+
+        } else {
+            jdbcTemplate.update("""
+                    UPDATE member_coupon
+                    SET status = 'AVAILABLE',
+                        booking_id = NULL,
+                        used_at = NULL
+                    WHERE booking_id = ?
+                      AND status = 'RESERVED'
+                    """, bookingId);
         }
-        BigDecimal finalAmount = beforePoints.subtract(BigDecimal.valueOf(points)).max(BigDecimal.ZERO);
+
+        BigDecimal beforePoints = total.subtract(couponDiscount)
+                .max(BigDecimal.ZERO);
+
+        long points = usePoints
+                ? Math.min(balance, beforePoints.longValue())
+                : 0L;
+
+        BigDecimal finalAmount = beforePoints
+                .subtract(BigDecimal.valueOf(points))
+                .max(BigDecimal.ZERO);
 
         int updated = jdbcTemplate.update("""
                 UPDATE booking
-                SET point_used = ?, final_amount = ?, updated_at = NOW()
-                WHERE booking_id = ? AND member_id = ? AND status = 'PENDING'
-                """, points, finalAmount, bookingId, memberId);
+                SET coupon_discount = ?,
+                    point_used = ?,
+                    final_amount = ?,
+                    updated_at = NOW()
+                WHERE booking_id = ?
+                  AND member_id = ?
+                  AND status = 'PENDING'
+                """, couponDiscount, points, finalAmount, bookingId, memberId);
+
         if (updated != 1) {
             throw new BusinessException(ErrorCode.BOOKING_NOT_PAYABLE);
         }
+
         return finalAmount;
     }
 
     @Override
     public PaymentSummaryResponse getPaymentSummary(Long bookingId, Long memberId) {
-        // 본인 예매 + 결제 대기(PENDING)만 조회한다. 아니면 getPayableAmount 와 같은 예외로 처리(존재 여부 노출 방지).
+
         var header = jdbcTemplate.query("""
                 SELECT b.booking_number, b.total_amount, b.coupon_discount, b.point_used, b.final_amount,
                        b.payment_due_at, p.prfnm, v.fcltynm, ps.start_at, m.nickname, m.email,
@@ -106,22 +283,140 @@ public class JdbcBookingAdapter implements BookingPort {
                 """, (rs, rowNum) -> {
             Timestamp startAt = rs.getTimestamp("start_at");
             Timestamp dueAt = rs.getTimestamp("payment_due_at");
-            BigDecimal discount = nz(rs.getBigDecimal("coupon_discount")).add(nz(rs.getBigDecimal("point_used")));
+
             return new Object[] {
-                    rs.getString("booking_number"), rs.getString("prfnm"), rs.getString("fcltynm"),
+                    rs.getString("booking_number"),
+                    rs.getString("prfnm"),
+                    rs.getString("fcltynm"),
                     startAt == null ? "" : startAt.toLocalDateTime().format(START_AT_FORMAT),
-                    nz(rs.getBigDecimal("total_amount")), nz(rs.getBigDecimal("coupon_discount")), nz(rs.getBigDecimal("final_amount")),
+                    nz(rs.getBigDecimal("total_amount")),
+                    nz(rs.getBigDecimal("coupon_discount")),
+                    nz(rs.getBigDecimal("final_amount")),
                     dueAt == null ? null : dueAt.toLocalDateTime(),
-                    rs.getString("nickname"), rs.getString("email"),
-                    rs.getLong("point_balance"), nz(rs.getBigDecimal("point_used")).longValue()
+                    rs.getString("nickname"),
+                    rs.getString("email"),
+                    rs.getLong("point_balance"),
+                    nz(rs.getBigDecimal("point_used")).longValue()
             };
         }, bookingId, memberId);
+
         if (header.isEmpty()) {
             throw new BusinessException(ErrorCode.BOOKING_NOT_PAYABLE);
         }
+
         Object[] h = header.get(0);
 
-        // 좌석 표기: "등급 구역 열 번호" (구역·열이 비어 있으면 생략)
+        /*
+         * 쿠폰 조회 정책
+         *
+         * AVAILABLE:
+         *   사용 가능한 쿠폰
+         *
+         * RESERVED + 현재 bookingId:
+         *   현재 예매에서 이미 예약한 쿠폰
+         *
+         * RESERVED + 다른 PENDING 예매:
+         *   다른 예매에서 사용 중인 쿠폰
+         *
+         * 다른 회원의 예매 정보는 JOIN 조건에서 차단한다.
+         */
+        List<Object> availableCoupons = jdbcTemplate.query("""
+                SELECT
+                    mc.member_coupon_id,
+                    c.coupon_id,
+                    c.name,
+                    c.description,
+                    c.discount_type,
+                    c.discount_value,
+                    c.min_order_amount,
+                    c.max_discount_amount,
+                    c.valid_from,
+                    c.valid_until,
+                    mc.status AS member_coupon_status,
+                    mc.booking_id AS reserved_booking_id,
+                    rb.booking_number AS reserved_booking_number,
+                    rp.prfnm AS reserved_performance_title,
+                    rb.payment_due_at AS reserved_payment_due_at,
+                    rb.status AS reserved_booking_status
+                FROM member_coupon mc
+                JOIN coupon c ON c.coupon_id = mc.coupon_id
+                LEFT JOIN booking rb
+                    ON rb.booking_id = mc.booking_id
+                   AND rb.member_id = mc.member_id
+                LEFT JOIN performance_schedule rps
+                    ON rps.schedule_id = rb.schedule_id
+                LEFT JOIN performance rp
+                    ON rp.mt20id = rps.performance_id
+                WHERE mc.member_id = ?
+                  AND c.status = 'ACTIVE'
+                  AND (
+                      (
+                          mc.status = 'AVAILABLE'
+                          AND c.valid_from <= NOW(3)
+                          AND c.valid_until >= NOW(3)
+                          AND (
+                              c.event_id IS NULL
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM `event` e
+                                  WHERE e.event_id = c.event_id
+                                    AND e.start_at <= NOW(3)
+                                    AND e.end_at >= NOW(3)
+                              )
+                          )
+                      )
+                      OR (
+                          mc.status = 'RESERVED'
+                          AND (
+                              mc.booking_id = ?
+                              OR rb.status = 'PENDING'
+                          )
+                      )
+                  )
+                ORDER BY mc.issued_at DESC
+                """, (rs, rowNum) -> {
+            Map<String, Object> coupon = new LinkedHashMap<>();
+
+            Long reservedBookingId =
+                    rs.getObject("reserved_booking_id", Long.class);
+
+            String status = rs.getString("member_coupon_status");
+
+            boolean reservedByThisBooking =
+                    "RESERVED".equals(status)
+                            && bookingId.equals(reservedBookingId);
+
+            boolean selectable =
+                    "AVAILABLE".equals(status) || reservedByThisBooking;
+
+            coupon.put("id", rs.getLong("member_coupon_id"));
+            coupon.put("memberCouponId", rs.getLong("member_coupon_id"));
+            coupon.put("couponId", rs.getLong("coupon_id"));
+            coupon.put("name", rs.getString("name"));
+            coupon.put("description", rs.getString("description"));
+            coupon.put("discountType", rs.getString("discount_type"));
+            coupon.put("discountValue", rs.getBigDecimal("discount_value"));
+            coupon.put("minOrderAmount", rs.getBigDecimal("min_order_amount"));
+            coupon.put("maxDiscountAmount", rs.getBigDecimal("max_discount_amount"));
+            coupon.put("validFrom", rs.getTimestamp("valid_from"));
+            coupon.put("validUntil", rs.getTimestamp("valid_until"));
+
+            coupon.put("status", status);
+            coupon.put("isSelectable", selectable);
+
+            coupon.put("reservedBookingId", reservedBookingId);
+            coupon.put("reservedBookingNumber",
+                    rs.getString("reserved_booking_number"));
+            coupon.put("reservedPerformanceTitle",
+                    rs.getString("reserved_performance_title"));
+            coupon.put("reservedPaymentDueAt",
+                    rs.getTimestamp("reserved_payment_due_at"));
+            coupon.put("reservedBookingStatus",
+                    rs.getString("reserved_booking_status"));
+
+            return (Object) coupon;
+        }, memberId, bookingId);
+
         List<String> seats = jdbcTemplate.queryForList("""
                 SELECT CONCAT_WS(' ',
                            vs.seat_grade,
@@ -136,14 +431,30 @@ public class JdbcBookingAdapter implements BookingPort {
                 """, String.class, bookingId);
 
         return new PaymentSummaryResponse(
-                bookingId, (String) h[0], (String) h[1], (String) h[3], (String) h[2], seats,
-                (BigDecimal) h[4], (BigDecimal) h[5], BigDecimal.ZERO, (BigDecimal) h[6],
-                (java.time.LocalDateTime) h[7], Math.max(0L, (Long) h[10]), (Long) h[11],
-                List.of(), (String) h[8], (String) h[9]);
+                bookingId,
+                (String) h[0],
+                (String) h[1],
+                (String) h[3],
+                (String) h[2],
+                seats,
+                (BigDecimal) h[4],
+                (BigDecimal) h[5],
+                BigDecimal.ZERO,
+                (BigDecimal) h[6],
+                (LocalDateTime) h[7],
+                Math.max(0L, (Long) h[10]),
+                (Long) h[11],
+                availableCoupons,
+                (String) h[8],
+                (String) h[9]);
     }
 
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static LocalDateTime toLocalDateTime(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toLocalDateTime();
     }
 
     @Override
@@ -153,38 +464,59 @@ public class JdbcBookingAdapter implements BookingPort {
                 Integer.class,
                 bookingId,
                 memberId);
+
         return count != null && count > 0;
     }
 
     @Override
     public boolean markPaid(Long bookingId) {
         var bookingRows = jdbcTemplate.query("""
-                SELECT member_id, point_used
+                SELECT member_id, point_used, coupon_discount
                 FROM booking
                 WHERE booking_id = ? AND status = 'PENDING'
                 FOR UPDATE
                 """, (rs, rowNum) -> new Object[] {
-                rs.getLong("member_id"), nz(rs.getBigDecimal("point_used"))
+                rs.getLong("member_id"),
+                nz(rs.getBigDecimal("point_used")),
+                nz(rs.getBigDecimal("coupon_discount"))
         }, bookingId);
+
         if (bookingRows.isEmpty()) return false;
 
         Object[] booking = bookingRows.get(0);
         long memberId = (Long) booking[0];
         long points = ((BigDecimal) booking[1]).longValue();
+        BigDecimal couponDiscount = (BigDecimal) booking[2];
+
         if (points > 0) {
             int deducted = jdbcTemplate.update("""
                     UPDATE member
                     SET point_balance = point_balance - ?, updated_at = NOW()
                     WHERE member_id = ? AND point_balance >= ?
                     """, points, memberId, points);
+
             if (deducted != 1) return false;
-            memberPointService.recordUse(memberId, bookingId, points, "예매 결제 포인트 사용");
         }
 
         int updated = jdbcTemplate.update(
                 "UPDATE booking SET status = 'CONFIRMED' WHERE booking_id = ? AND status = 'PENDING'",
                 bookingId);
+
         if (updated != 1) return false;
+
+        if (couponDiscount.compareTo(BigDecimal.ZERO) > 0) {
+            int used = jdbcTemplate.update("""
+                    UPDATE member_coupon
+                    SET status = 'USED',
+                        used_at = NOW()
+                    WHERE booking_id = ?
+                      AND status = 'RESERVED'
+                    """, bookingId);
+
+            if (used != 1) {
+                throw new BusinessException(ErrorCode.DATA_CONFLICT);
+            }
+        }
 
         jdbcTemplate.update("""
                 UPDATE schedule_seat ss
@@ -192,21 +524,47 @@ public class JdbcBookingAdapter implements BookingPort {
                 SET ss.status = 'BOOKED'
                 WHERE bs.booking_id = ?
                 """, bookingId);
+
         return true;
     }
 
     @Override
     public void restoreUsedPoints(Long bookingId) {
-        var rows = jdbcTemplate.query("""
-                SELECT member_id, point_used
-                FROM booking
-                WHERE booking_id = ? AND status = 'CONFIRMED' AND point_used > 0
-                """, (rs, rowNum) -> new long[] {
-                rs.getLong("member_id"), nz(rs.getBigDecimal("point_used")).longValue()
-        }, bookingId);
-        if (rows.isEmpty()) return;
-        // 잔액 복구 + 이력(REFUND)을 함께 남긴다. 같은 예매는 두 번 복구하지 않는다 (재시도·중복 호출 안전)
-        memberPointService.restore(rows.get(0)[0], bookingId, rows.get(0)[1], "예매 취소 포인트 복구");
+        jdbcTemplate.update("""
+            UPDATE member m
+            JOIN booking b ON b.member_id = m.member_id
+            SET m.point_balance = m.point_balance + b.point_used,
+                m.updated_at = NOW()
+            WHERE b.booking_id = ?
+              AND b.status = 'CONFIRMED'
+              AND b.point_used > 0
+            """, bookingId);
+
+        int restored = jdbcTemplate.update("""
+            UPDATE member_coupon
+            SET status = 'AVAILABLE',
+                booking_id = NULL,
+                used_at = NULL
+            WHERE booking_id = ?
+              AND status = 'USED'
+            """, bookingId);
+
+        System.out.println(
+                "[쿠폰 반환 확인] bookingId=" + bookingId
+                        + ", 변경된 쿠폰 수=" + restored
+        );
+    }
+
+    @Override
+    public void releaseReservedCoupon(Long bookingId) {
+        jdbcTemplate.update("""
+            UPDATE member_coupon
+            SET status = 'AVAILABLE',
+                booking_id = NULL,
+                used_at = NULL
+            WHERE booking_id = ?
+              AND status = 'RESERVED'
+            """, bookingId);
     }
 
     @Override

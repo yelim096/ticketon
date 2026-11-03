@@ -1,22 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../api/store';
 import { performanceService } from '../../services/performanceService';
 import scheduleService from '../../services/scheduleService';
-import { useAuth } from '../../api/store';
+import wishlistService from '../../services/wishlistService';
 import './Performance.css';
 
 export default function PerformanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const isAdmin = useAuth((s) => s.user?.role === 'ADMIN');
+
+    // 로그인한 사용자 정보 조회
+  const user = useAuth((s) => s.user);
 
   const [detail, setDetail] = useState(null);
   const [schedules, setSchedules] = useState([]);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
-  const [posterFailed, setPosterFailed] = useState(null);   // 불러오기에 실패한 포스터 주소
+  const [posterFailed, setPosterFailed] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [isWished, setIsWished] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
+
+  // 공연 상세 정보 및 회차 조회
   useEffect(() => {
     let cancelled = false;
 
@@ -84,6 +91,83 @@ export default function PerformanceDetail() {
     };
   }, [id]);
 
+  // 로그인 상태일 때만 찜 여부 조회
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadWishlistStatus = async () => {
+      setIsWished(false);
+
+      // 비회원이면 찜 API를 호출하지 않는다.
+      if (!user || !id) {
+        return;
+      }
+
+      try {
+        const response = await wishlistService.isWished(id);
+
+        if (!cancelled) {
+          setIsWished(Boolean(response?.data?.wished));
+        }
+      } catch (err) {
+        if (err.response?.status !== 401 && !cancelled) {
+          console.error('찜 여부 조회 실패:', err);
+        }
+
+        if (!cancelled) {
+          setIsWished(false);
+        }
+      }
+    };
+
+    loadWishlistStatus();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, user]);
+
+  // 찜 등록 및 해제
+  const handleWishlistToggle = async (event) => {
+    event?.stopPropagation();
+
+    if (!user) {
+      alert('로그인이 필요한 서비스입니다.');
+      return;
+    }
+
+    if (wishlistLoading) return;
+
+    setWishlistLoading(true);
+
+    try {
+      const response = isWished
+        ? await wishlistService.removeWishlist(id)
+        : await wishlistService.addWishlist(id);
+
+      if (!response?.success) {
+        throw new Error(response?.message || '찜 처리에 실패했습니다.');
+      }
+
+      setIsWished(!isWished);
+    } catch (err) {
+      if (err.response?.status === 401) {
+        alert('로그인이 필요한 서비스입니다.');
+        return;
+      }
+
+      console.error('찜 처리 실패:', err);
+
+      alert(
+        err.response?.data?.message ||
+        err.message ||
+        '찜 처리 중 오류가 발생했습니다.'
+      );
+    } finally {
+      setWishlistLoading(false);
+    }
+  };
+
   const formatDate = (value) => {
     if (!value) return '미정';
 
@@ -119,11 +203,6 @@ export default function PerformanceDetail() {
   };
 
   const handleBooking = () => {
-    // 관리자 계정은 예매할 수 없다 (예매 화면은 일반 회원 전용) → 메인으로 보내지 않고 이 자리에서 안내
-    if (isAdmin) {
-      alert('관리자 계정으로는 예매할 수 없습니다.\n예매는 일반 회원 계정으로 로그인해 주세요.');
-      return;
-    }
     if (!selectedSchedule) {
       alert('관람하실 회차를 선택해주세요.');
       return;
@@ -156,10 +235,34 @@ export default function PerformanceDetail() {
               onError={() => setPosterFailed(detail.poster)}
             />
           ) : (
-            <div className="detail-poster-empty" role="img" aria-label="포스터 없음">
+            <div
+              className="detail-poster-empty"
+              role="img"
+              aria-label="포스터 없음"
+            >
               포스터 준비중
             </div>
           )}
+
+          <button
+            type="button"
+            className={`wishlist-heart-btn detail-wishlist-btn ${
+              isWished ? 'active' : ''
+            }`}
+            onClick={handleWishlistToggle}
+            disabled={wishlistLoading}
+            aria-pressed={isWished}
+            aria-label={isWished ? '찜 해제하기' : '찜하기'}
+            title={isWished ? '찜 해제하기' : '찜하기'}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className="wishlist-heart-icon"
+            >
+              <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
+            </svg>
+          </button>
         </div>
 
         <div className="detail-info-wrapper">

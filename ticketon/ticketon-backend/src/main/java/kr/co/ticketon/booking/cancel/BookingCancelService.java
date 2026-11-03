@@ -68,18 +68,13 @@ public class BookingCancelService {
         // 본인 예매를 잠금 조회한다.
         Booking booking = bookingRepository
                 .findByBookingIdAndMemberIdWithLock(bookingId, memberId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "예매 내역을 찾을 수 없습니다."
-                ));
+                .orElseThrow(() -> new BusinessException(ErrorCode.BOOKING_NOT_FOUND)
+                );
 
         boolean pending = booking.getStatus() == BookingStatus.PENDING;
         boolean confirmed = booking.getStatus() == BookingStatus.CONFIRMED;
         if (!pending && !confirmed) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "취소할 수 있는 예매 상태가 아닙니다."
-            );
+            throw new BusinessException(ErrorCode.BOOKING_CANCEL_NOT_ALLOWED);
         }
 
         // 결제가 완료된 예매의 취소·환불은 공연 당일부터 막는다.
@@ -135,7 +130,8 @@ public class BookingCancelService {
         }
 
         if (confirmed) {
-            BigDecimal cancelFee = booking.getCancelFee() == null ? BigDecimal.ZERO : booking.getCancelFee();
+            BigDecimal cancelFee =
+                    cancellationPolicy.calculateCancelFee(booking.getScheduleId(), booking.getFinalAmount());
             paymentService.refund(bookingId, cancelFee,
                     reason == null || reason.isBlank() ? "예매 취소" : reason);
             booking.cancel("MEMBER", cancelFee);

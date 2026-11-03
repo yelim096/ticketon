@@ -309,6 +309,10 @@ export default function ScheduleManage() {
                           </span>
                         </td>
                         <td className="text-center nowrap">
+                          {/* 좌석 현황·판매 중지 (취소된 회차는 보기만) */}
+                          <Link className="admin-btn" to={`/admin/schedules/${s.scheduleId}/seats`}>
+                            좌석
+                          </Link>
                           {cancelled ? (
                             // 취소된 회차: 환불에 실패해 남은 예매가 있을 수 있어서 다시 확인·재시도할 수 있게
                             <button

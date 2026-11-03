@@ -55,3 +55,121 @@
 .to-payment__failure { color: var(--to-error); }
 @media (max-width: 900px) { .checkout-layout { grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; } .payment-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .checkout-page { padding: 18px 16px 40px; } .checkout-steps { justify-content: flex-start; gap: 9px; overflow-x: auto; white-space: nowrap; font-size: 11px; } .checkout-steps b { width: 25px; height: 25px; } .checkout-layout { grid-template-columns: 1fr; } .checkout-aside { position: static; grid-row: 1; } .buyer-fields { grid-template-columns: 1fr; } .checkout-panel { padding: 18px; } }
+
+/* 다른 예매에서 사용 중인 쿠폰 안내 */
+.checkout-coupon-notices {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.checkout-coupon-notice {
+  padding: 17px;
+  border: 1px solid #f2c7cd;
+  border-radius: 11px;
+  background: #fff8f8;
+}
+
+.checkout-coupon-notice__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.checkout-coupon-notice__icon {
+  display: grid;
+  flex: 0 0 25px;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #fb0929;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.checkout-coupon-notice__header strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #c9233b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.checkout-coupon-notice__header p {
+  margin: 0;
+  color: #765d60;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.checkout-coupon-notice__coupon {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 15px;
+  padding: 12px;
+  border: 1px dashed #e8b7bf;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.checkout-coupon-notice__coupon span {
+  color: #888;
+}
+
+.checkout-coupon-notice__coupon strong {
+  color: #333;
+  text-align: right;
+  word-break: break-word;
+}
+
+.checkout-coupon-notice__details {
+  display: grid;
+  gap: 9px;
+  padding: 14px 2px 11px;
+}
+
+.checkout-coupon-notice__details div {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.checkout-coupon-notice__details span {
+  flex-shrink: 0;
+  color: #999;
+}
+
+.checkout-coupon-notice__details strong {
+  color: #555;
+  font-weight: 500;
+  text-align: right;
+  word-break: break-word;
+}
+
+.checkout-coupon-notice__footer {
+  margin: 0;
+  padding-top: 11px;
+  border-top: 1px solid #f0dadd;
+  color: #a34b57;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+@media (max-width: 680px) {
+  .checkout-coupon-notice {
+    padding: 14px;
+  }
+
+  .checkout-coupon-notice__coupon {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+}

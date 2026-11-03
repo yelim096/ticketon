@@ -23,9 +23,12 @@ public record AdminBookingDetailResponse(
         LocalDateTime cancelledAt,
         BigDecimal totalAmount,
         BigDecimal discountAmount,
+        BigDecimal couponDiscount,       // 쿠폰 할인
+        BigDecimal pointUsed,            // 결제에 쓴 포인트 → 환불하면 전액 회원에게 복구됨 (PaymentService.refund → restoreUsedPoints)
         BigDecimal finalAmount,
         MemberInfo member,
         String performanceId,
+        Long scheduleId,             // 좌석 배치도 링크용 (/admin/schedules/{scheduleId}/seats)
         String performanceTitle,
         LocalDateTime startAt,
         String venueName,
@@ -37,6 +40,7 @@ public record AdminBookingDetailResponse(
 
     public record SeatItem(
             Long bookingSeatId,
+            Long scheduleSeatId,          // 배치도에서 이 좌석을 강조할 때 사용
             String seatGrade,
             String section,
             String rowLabel,
@@ -76,15 +80,22 @@ public record AdminBookingDetailResponse(
                 b.getCancelledAt(),
                 b.getTotalAmount(),
                 AdminBookingListResponse.discountOf(b),
+                zeroIfNull(b.getCouponDiscount()),
+                zeroIfNull(b.getPointUsed()),
                 b.getFinalAmount(),
                 new MemberInfo(b.getMember().getId(), b.getMember().getLoginId(),
                         b.getMember().getNickname(), b.getMember().getEmail()),
                 schedule != null ? schedule.getPerformance().getPerformanceId() : null,
+                b.getScheduleId(),
                 schedule != null ? schedule.getPerformance().getPrfnm() : null,
                 schedule != null ? schedule.getStartAt() : null,
                 schedule != null ? schedule.getVenue().getFcltynm() : null,
                 seats,
                 payment != null ? PaymentInfo.from(payment) : null
         );
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 }

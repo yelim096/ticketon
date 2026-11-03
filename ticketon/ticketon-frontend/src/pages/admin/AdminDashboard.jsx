@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { getDashboard } from '../../services/adminService';
 import { api, errorText, formatDateTime } from '../../api/api';
 import { TrendChart, GenreChart } from './DashboardCharts';
+import DashboardOperations from './DashboardOperations';
 import './Admin.css';
 
 const INQUIRY_STATUS_LABEL = {
@@ -272,6 +273,9 @@ export default function AdminDashboard() {
           </li>
         ))}
       </ul>
+
+      {/* 오늘 운영: 처리할 일 + 오늘·내일 회차 판매율·입장률 + 확인이 필요한 회차 */}
+      <DashboardOperations dashboard={dashboard} />
 
       <div className="dashboard-charts">
         <div className="dashboard-panel">

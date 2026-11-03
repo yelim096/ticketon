@@ -24,6 +24,8 @@ import javax.imageio.ImageIO;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
 import kr.co.ticketon.global.util.RandomUtil;
 
 /**
@@ -61,6 +63,10 @@ public class CaptchaService {
     public Map<String, Object> issue() {
         if (answers.size() >= MAX_ENTRIES) {
             removeExpired();
+			// 만료된 것을 지워도 가득 차 있으면 연타·공격 중 → 더 만들지 않는다 (메모리·CPU 보호)
+            if (answers.size() >= MAX_ENTRIES) {
+                throw BusinessException.withArgs(ErrorCode.TOO_MANY_REQUESTS, 60);
+            }
         }
         String captchaId = UUID.randomUUID().toString();
         String answer = RandomUtil.randomString(ALPHABET, LENGTH);

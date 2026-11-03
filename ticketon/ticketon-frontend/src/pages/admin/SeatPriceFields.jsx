@@ -4,6 +4,7 @@
  *   - 좌석을 만들 홀 이름과 등급별 좌석 수를 보여 주고
  *   - 공연 가격 안내에서 읽은 가격을 미리 채운다 (못 읽은 등급은 빈칸 → 관리자가 입력)
  */
+import { gradeLabel } from './gradeLabel';
 
 // info → 입력칸 처음 값 { VIP: 150000, R: '' }
 export const initialPrices = (info) =>
@@ -46,7 +47,7 @@ export default function SeatPriceFields({ info, error, prices, onChange }) {
             const isAuto = g.autoPrice !== null && Number(value) === g.autoPrice && value !== '';
             return (
               <tr key={g.grade}>
-                <th scope="row">{g.grade}석</th>
+                <th scope="row">{gradeLabel(g.grade)}</th>
                 <td className="admin-seat-price-count">{g.seatCount.toLocaleString()}석</td>
                 <td>
                   {/* 입력칸 + '원' 을 한 줄로 묶음 (공통 input 규칙의 width: 100% 를 덮어씀) */}
@@ -58,7 +59,7 @@ export default function SeatPriceFields({ info, error, prices, onChange }) {
                       step={1000}
                       value={value}
                       placeholder="가격 입력"
-                      aria-label={`${g.grade}석 가격`}
+                      aria-label={`${gradeLabel(g.grade)} 가격`}
                       onChange={(e) => onChange(g.grade, e.target.value)}
                     />
                     <span>원</span>

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
 import kr.co.ticketon.performance.entity.Performance;
 
@@ -52,6 +53,17 @@ public interface AdminPerformanceRepository extends JpaRepository<Performance, S
             @Param("to") LocalDate to,
             Pageable pageable
     );
+
+    /*
+     * 세부 공연장(홀) 코드 저장.
+     * Performance 엔티티(최현이 님)의 builder·updatePerformance 에 prfplccd 가 없어서 쿼리로 직접 바꾼다.
+     * flushAutomatically : 이 쿼리 전에 등록·수정한 공연 내용을 먼저 DB에 반영 (INSERT 전에 UPDATE 가 나가지 않게)
+     * clearAutomatically : 쿼리 뒤 영속성 컨텍스트를 비움 → 이후 조회는 DB의 새 prfplccd 를 읽고,
+     *                      예전 값을 가진 엔티티가 나중에 다시 저장되며 덮어쓰는 일이 없다
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Performance p set p.prfplccd = :placeId where p.performanceId = :performanceId")
+    int updatePlaceCode(@Param("performanceId") String performanceId, @Param("placeId") String placeId);
 
     // 관리자가 등록한 공연 ID(TO000001 형식) 중 가장 큰 값. 없으면 null
     // 자릿수가 같아서(TO + 숫자 6자리) 문자열 max가 숫자 max와 같다

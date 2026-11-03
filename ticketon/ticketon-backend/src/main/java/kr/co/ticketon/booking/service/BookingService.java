@@ -26,6 +26,8 @@ import kr.co.ticketon.member.entity.Member;
 import kr.co.ticketon.seat.entity.ScheduleSeat;
 import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
 import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
 
 @Service
 public class BookingService {
@@ -90,6 +92,18 @@ public class BookingService {
             }
         }
 
+        List<Long> active = bookingRepository
+                .findActivePendingIds(memberId, scheduleId, BookingStatus.PENDING, now);
+        if (!active.isEmpty()) {
+            List<Long> overlap = bookingSeatRepository
+                    .findPendingBookingIds(memberId, BookingStatus.PENDING, scheduleSeatIds);
+            if (!overlap.contains(active.get(0))) {
+                throw BusinessException.withData(ErrorCode.PENDING_BOOKING_EXISTS,
+                        Map.of("bookingId", active.get(0)));
+            }
+            // 겹치면 아래 117행 이후의 '권종까지 동일한지' 검사로 넘긴다.
+        }
+
         // 권종 확정: 휠체어석은 서버가 '장애인 및 국가유공자'로 고정한다.
         Map<Long, TicketType> requested = new LinkedHashMap<>();
         for (CreateBookingRequest.Item item : items) {
@@ -118,8 +132,8 @@ public class BookingService {
             if (same) {
                 return existing;
             }
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "결제 대기 중인 예매가 있습니다. 마이페이지에서 취소하거나 결제 대기 시간이 만료된 후 다시 선택해 주세요.");
+            throw BusinessException.withData(ErrorCode.PENDING_BOOKING_EXISTS,
+                    Map.of("bookingId", existing.getBookingId()));
         }
 
         Member member = entityManager.find(Member.class, memberId);
@@ -179,27 +193,18 @@ public class BookingService {
             LocalDateTime now
     ) {
         if (seat.getStatus() != ScheduleSeatStatus.HELD) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "임시 선점 상태가 아닌 좌석이 포함되어 있습니다."
-            );
+            throw new BusinessException(ErrorCode.SEAT_HOLD_EXPIRED);
         }
 
         if (seat.getHeldMemberId() == null
                 || !seat.getHeldMemberId().equals(memberId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "다른 회원이 선점한 좌석은 예매할 수 없습니다."
-            );
+            throw new BusinessException(ErrorCode.SEAT_HELD_BY_OTHER);
         }
 
         LocalDateTime expiresAt = seat.getHoldExpiresAt();
 
         if (expiresAt == null || !expiresAt.isAfter(now)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "좌석 임시 선점 시간이 만료되었습니다. 좌석을 다시 선택해 주세요."
-            );
+            throw new BusinessException(ErrorCode.SEAT_HOLD_EXPIRED);
         }
     }
 
@@ -226,10 +231,7 @@ public class BookingService {
         }
 
         if (scheduleSeatIds.size() > MAX_BOOKING_SEATS) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "한 번에 최대 4개 좌석까지 예매할 수 있습니다."
-            );
+            throw BusinessException.withArgs(ErrorCode.SEAT_LIMIT_EXCEEDED, MAX_BOOKING_SEATS);
         }
 
         if (scheduleSeatIds.stream().anyMatch(
@@ -259,10 +261,7 @@ public class BookingService {
     @Transactional(readOnly = true)
     public List<BookingResponse> getMyBookings(Long memberId) {
         if (memberId == null || memberId <= 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "회원 인증 정보가 올바르지 않습니다."
-            );
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
         return bookingRepository
@@ -290,10 +289,8 @@ public class BookingService {
 
         Booking booking = bookingRepository
                 .findByBookingIdAndMember_Id(bookingId, memberId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "예매 내역을 찾을 수 없습니다."
-                ));
+                .orElseThrow(() -> new BusinessException(ErrorCode.BOOKING_NOT_FOUND)
+                );
 
         List<BookingSeatResponse> seats = bookingSeatRepository
                 .findAllByBooking_BookingId(bookingId)
@@ -302,5 +299,14 @@ public class BookingService {
                 .collect(Collectors.toList());
 
         return BookingDetailResponse.from(booking, seats);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<BookingResponse> findMyActivePending(Long memberId, Long scheduleId) {
+        return bookingRepository
+                .findActivePendingIds(memberId, scheduleId, BookingStatus.PENDING, LocalDateTime.now())
+                .stream().findFirst()
+                .flatMap(bookingRepository::findById)
+                .map(BookingResponse::from);
     }
 }

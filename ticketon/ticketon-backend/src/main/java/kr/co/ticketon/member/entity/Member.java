@@ -96,6 +96,13 @@ public class Member {
     @Column(name = "withdrawn_at")
     private LocalDateTime withdrawnAt;
 
+    /** 관리자가 마지막으로 상태(정상·정지·탈퇴)를 바꾼 시각 · 그 관리자 아이디 (관리자 회원 상세에 표시) */
+    @Column(name = "status_changed_at")
+    private LocalDateTime statusChangedAt;
+
+    @Column(name = "status_changed_by", length = 50)
+    private String statusChangedBy;
+
     /** 마케팅 정보 수신 동의 일시 (선택, null = 미동의). 필수 약관 동의는 가입할 때 확인만 하고 따로 저장하지 않는다 */
     @Column(name = "marketing_agreed_at")
     private LocalDateTime marketingAgreedAt;
@@ -201,6 +208,12 @@ public class Member {
      * - 1년이 지나면 MemberLifecycleService 가 개인정보를 파기한다(purgePersonalInfo 와 같은 처리)
      * - 회원이 즉시 파기를 요청하면 관리자가 회원 상세에서 바로 파기할 수 있다
      */
+    /** 관리자가 상태를 바꿨을 때 누가·언제 바꿨는지 남긴다 */
+    public void recordStatusChange(String adminLoginId, LocalDateTime changedAt) {
+        this.statusChangedBy = adminLoginId;
+        this.statusChangedAt = changedAt;
+    }
+
     public void withdraw(LocalDateTime withdrawnAt) {
         this.marketingAgreedAt = null;
         this.status = MemberStatus.WITHDRAWN;

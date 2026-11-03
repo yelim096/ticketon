@@ -3,6 +3,8 @@ package kr.co.ticketon.seat.service;
 import java.sql.Timestamp;
 import java.util.List;
 
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -36,7 +38,7 @@ public class ScheduleInfoService {
         }, scheduleId);
 
         if (rows.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "공연 회차를 찾을 수 없습니다.");
+            throw new BusinessException(ErrorCode.SCHEDULE_NOT_FOUND);
         }
         Object[] row = rows.get(0);
         String performanceId = (String) row[0];

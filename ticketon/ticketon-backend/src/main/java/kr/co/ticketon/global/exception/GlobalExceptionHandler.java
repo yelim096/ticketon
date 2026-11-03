@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.method.ParameterValidationResult;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestCookieException;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -97,6 +99,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ApiResponse<Object>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
         return build(ErrorCode.METHOD_NOT_ALLOWED, null);
+    }
+
+/** 업로드 파일이 spring.servlet.multipart.max-file-size(10MB) 를 넘음 → 413 (이전에는 500 으로 나갔다) */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Object>> handleFileTooLarge(MaxUploadSizeExceededException e) {
+        log.debug("업로드 크기 초과: {}", e.getMessage());
+        return build(ErrorCode.FILE_TOO_LARGE, null);
+    }
+
+    /** JSON 이어야 할 요청을 다른 형식(Content-Type)으로 보냄 → 415 (이전에는 500 으로 나갔다) */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMediaType(HttpMediaTypeNotSupportedException e) {
+        log.debug("지원하지 않는 Content-Type: {}", e.getContentType());
+        return build(ErrorCode.UNSUPPORTED_MEDIA_TYPE, null);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

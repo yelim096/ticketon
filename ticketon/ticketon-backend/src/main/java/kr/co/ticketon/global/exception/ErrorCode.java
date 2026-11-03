@@ -20,6 +20,9 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
     DATA_CONFLICT(HttpStatus.CONFLICT),
     CONCURRENT_UPDATE(HttpStatus.CONFLICT),          // 같은 데이터를 동시에 고쳐 잠금·버전 충돌 (좌석 선점 경쟁 등) → 새로고침 후 재시도
+ 	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS), // 같은 IP 에서 짧은 시간에 너무 많이 요청 (RateLimitFilter, {0} = 다시 시도까지 초)
+    FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),    // 업로드 파일이 최대 크기(10MB)를 넘음
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE), // 요청 형식(Content-Type)이 맞지 않음
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR),
 
     // 인증·인가
@@ -32,6 +35,7 @@ public enum ErrorCode {
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED),
     CAPTCHA_REQUIRED(HttpStatus.BAD_REQUEST),
     CAPTCHA_INVALID(HttpStatus.BAD_REQUEST),
+    SMS_DAILY_LIMIT(HttpStatus.TOO_MANY_REQUESTS),   // 서버 전체 하루 문자 발송 상한 도달 → 이메일 인증 안내
 
     // 회원
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
@@ -40,6 +44,8 @@ public enum ErrorCode {
     DUPLICATE_ID(HttpStatus.CONFLICT),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),
     WITHDRAWN_EMAIL_RETAINED(HttpStatus.CONFLICT),   // 탈퇴 후 1년 보관 중인 회원의 이메일 → 즉시 파기 요청 안내
+    DUPLICATE_PHONE(HttpStatus.CONFLICT),            // 다른 회원이 쓰는 휴대폰 번호 (가입·번호 변경 불가)
+    WITHDRAWN_PHONE_RETAINED(HttpStatus.CONFLICT),   // 탈퇴 후 1년 보관 중인 회원의 휴대폰 번호 → 즉시 파기 요청 안내
     MEMBER_NOT_WITHDRAWN(HttpStatus.BAD_REQUEST),    // 개인정보 즉시 파기: 탈퇴한 회원만 가능
     CONTACT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입·비밀번호 찾기: 이메일 또는 휴대폰 중 하나로 인증해야 함
     LAST_CONTACT_REQUIRED(HttpStatus.BAD_REQUEST),   // 이메일이 없는 회원이 휴대폰 번호를 지우려 함
@@ -75,6 +81,8 @@ public enum ErrorCode {
     VENUE_NOT_FOUND(HttpStatus.NOT_FOUND),              // 없는 공연장
     PERFORMANCE_NOT_EDITABLE(HttpStatus.BAD_REQUEST),   // KOPIS 공연은 관리자 수정 불가 (관리자 등록 TO... 만)
     PERFORMANCE_SCHEDULE_CONFLICT(HttpStatus.CONFLICT), // 등록된 회차와 맞지 않음 (기간 밖 회차 / 회차 있는데 공연장 변경)
+    VENUE_PLACE_REQUIRED(HttpStatus.BAD_REQUEST),       // 세부 공연장(홀)이 있는 공연시설인데 홀을 고르지 않음
+    VENUE_PLACE_INVALID(HttpStatus.BAD_REQUEST),        // 고른 홀이 그 공연시설의 홀이 아님
 
     // 회차 (관리자)
     SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND),
@@ -102,6 +110,7 @@ public enum ErrorCode {
     SEAT_CAPTCHA_REQUIRED(HttpStatus.FORBIDDEN),   // 좌석 보안문자 인증 없음·세션 만료 → 보안문자 재인증
     SEAT_CAPTCHA_EXPIRED(HttpStatus.GONE),         // 보안문자 시간 만료·오답 횟수 초과
     BOOKING_CANCEL_NOT_ALLOWED(HttpStatus.CONFLICT), // 취소할 수 있는 예매 상태가 아님 (회원)
+    SEAT_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST),   // 한 번에 처리할 수 있는 좌석 수 초과 ({0} = 최대 개수)
 
     // 결제
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT),
@@ -121,6 +130,8 @@ public enum ErrorCode {
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND),
     BOOKING_NOT_CANCELLABLE(HttpStatus.CONFLICT), // 예매 확정(CONFIRMED)이 아니라 관리자 취소 불가
     BOOKING_CANCEL_CLOSED(HttpStatus.CONFLICT), // 공연 당일에는 확정 예매 취소·환불 불가
+    BOOKING_NOT_COMPENSABLE(HttpStatus.CONFLICT),      // 보상 포인트: 예매 확정·취소 건만 가능 (결제 대기·만료 X)
+    COMPENSATION_ALREADY_GIVEN(HttpStatus.CONFLICT),   // 보상 포인트: 이 예매에 이미 지급함 (추가 지급은 확인 후 다시 요청)
 
     // 포인트 (관리자)
     POINT_INSUFFICIENT(HttpStatus.BAD_REQUEST),

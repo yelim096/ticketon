@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, errorText, sendCode, confirmCode, notice, contactFormatError, ID_PATTERN, PASSWORD_PATTERN } from "../../api/api";
+import { errorText, notice, contactFormatError, ID_PATTERN, PASSWORD_PATTERN } from "../../api/api";
+import { checkIdAvailable, confirmCode, sendCode, signup } from "../../services/authService";
 import AddressField from "../member/AddressField";
 import WithdrawalNotice from "../member/WithdrawalNotice";
+import ClearableInput, { ClearButton } from "../../components/common/ClearableInput";
+import { clearInputValue } from "../../components/common/clearInput";
 import useFieldErrors from "../../hooks/useFieldErrors";
 import "./Auth.css";
 
@@ -93,7 +96,7 @@ export default function Signup() {
     async function checkId() {
         setIdMessage("");
         try {
-            const { data } = await api.get("/auth/id/availability", { params: { id: form.id } });
+            const { data } = await checkIdAvailable(form.id);
             if (data.data.available) {
                 setCheckedId(form.id);
                 setIdMessage(notice.success("사용할 수 있는 아이디입니다."));
@@ -148,7 +151,7 @@ export default function Signup() {
         setBusy(true);
         setMessage("");
         try {
-            await api.post("/auth/signup", {
+            await signup({
                 id: form.id,
                 password: form.password,
                 nickname: form.nickname,
@@ -185,7 +188,7 @@ export default function Signup() {
                             <label>
                                 아이디
                                 <span className="row">
-                                    <input
+                                    <ClearableInput
                                         name="id"
                                         value={form.id}
                                         onChange={change}
@@ -217,7 +220,7 @@ export default function Signup() {
                             )}
                             <label>
                                 닉네임
-                                <input
+                                <ClearableInput
                                     name="nickname"
                                     value={form.nickname}
                                     onChange={change}
@@ -620,9 +623,18 @@ function PhoneInput({ value, onChange, disabled, labelledBy, invalid, children }
    - 버튼은 type="button" 이라 눌러도 폼이 제출되지 않는다 */
 export function PasswordInput(props) {
     const [shown, setShown] = useState(false);
+    const inputRef = useRef(null);
+    // 값이 있으면 눈 아이콘 왼쪽에 [×] 지우기 버튼
+    const clearable = String(props.value ?? "") !== "" && !props.readOnly && !props.disabled;
     return (
         <span className="password-field">
-            <input {...props} type={shown ? "text" : "password"} />
+            <input
+                {...props}
+                ref={inputRef}
+                className={[props.className, clearable ? "has-clear" : ""].filter(Boolean).join(" ") || undefined}
+                type={shown ? "text" : "password"}
+            />
+            {clearable && <ClearButton onClear={() => clearInputValue(inputRef.current)} />}
             <button
                 type="button"
                 className="password-toggle"
