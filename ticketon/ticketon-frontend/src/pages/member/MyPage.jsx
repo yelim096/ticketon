@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
 import { api, errorText, formatPhone, formatDateTime, notice } from "../../api/api";
 import AdminPagination from "../admin/AdminPagination";
@@ -42,6 +42,19 @@ const RECENT_COUNT = 5; // 마이페이지에 먼저 보여줄 예매 수
 // 예매 API 는 공통 응답({ success, data }) 없이 바로 데이터를 줄 수도 있어서 둘 다 받는다
 const bodyOf = (res) => (res.data && typeof res.data === "object" && "success" in res.data ? res.data.data : res.data);
 const won = (v) => `${Number(v ?? 0).toLocaleString()}원`;
+// 회원 취소 수수료 (백엔드 BookingCancellationPolicy 와 같게 유지)
+//  관람일 8일 전 이상 0% / 7~4일 전 20% / 3~1일 전 30% / 당일·이후 취소 불가
+//  수수료 = 결제 금액 × 수수료율(%) ÷ 100, 원 단위 반올림 (백엔드 HALF_UP 과 같음)
+const cancelPolicyOf = (startAt, paidAmount) => {
+    if (!startAt) return null;
+    const showDay = new Date(`${startAt.slice(0, 10)}T00:00:00`);   // 관람일 0시
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);                                      // 오늘 0시
+    const days = Math.round((showDay - today) / 86_400_000);
+    if (days <= 0) return { days, rate: 0, fee: 0, closed: true };
+    const rate = days >= 8 ? 0 : days >= 4 ? 20 : 30;               // 퍼센트(정수)
+    return { days, rate, fee: Math.round((Number(paidAmount ?? 0) * rate) / 100), closed: false };
+};
 // 공연명이 없으면(이전 서버 응답 등) 예매번호로 보여준다
 const bookingTitle = (b) => b.performanceTitle ?? `예매번호 ${b.bookingNumber}`;
 const signed = (v) => `${v > 0 ? "+" : ""}${Number(v ?? 0).toLocaleString()}P`;
@@ -363,8 +376,12 @@ function BookingDetail() {
     async function cancelBooking(e) {
         e.preventDefault();
         const confirmed = detail?.booking?.status === "CONFIRMED";
+        const policy = confirmed ? cancelPolicyOf(summary?.startAt, detail.booking.finalAmount) : null;
         const prompt = confirmed
-            ? "확정된 예매를 취소하고 결제 환불을 요청할까요?\n환불 금액은 취소 수수료를 제외해 결제 수단으로 처리됩니다."
+            ? `확정된 예매를 취소하고 결제 환불을 요청할까요?\n` +
+              (policy && policy.fee > 0
+                  ? `취소 수수료 ${won(policy.fee)}(${policy.rate}%)를 제외한 ${won(Number(detail.booking.finalAmount ?? 0) - policy.fee)}이 환불됩니다.`
+                  : `결제 금액 ${won(detail.booking.finalAmount)}이 전액 환불됩니다.`)
             : "이 예매를 취소할까요?\n선점한 좌석이 풀리고 되돌릴 수 없습니다.";
         if (!window.confirm(prompt)) {
             return;
@@ -381,7 +398,7 @@ function BookingDetail() {
             alert(updated?.status === "EXPIRED"
                 ? "결제 기한이 지나 예매가 만료 처리되었습니다."
                 : confirmed
-                    ? `예매를 취소했습니다.${Number(detail?.booking?.finalAmount ?? 0) > 0 ? `\n결제 금액 ${won(detail.booking.finalAmount)} 환불을 요청했습니다.` : ""}${usedPoints > 0 ? `\n사용한 포인트 ${usedPoints.toLocaleString()}P 는 다시 적립됐어요. (마이페이지 > 포인트 내역)` : ""}`
+                    ? `예매를 취소했습니다.${Number(detail?.booking?.finalAmount ?? 0) > 0 ? `\n${won(Number(detail.booking.finalAmount ?? 0) - (policy?.fee ?? 0))} 환불을 요청했습니다.${policy?.fee > 0 ? ` (취소 수수료 ${won(policy.fee)} 제외)` : ""}` : ""}${usedPoints > 0 ? `\n사용한 포인트 ${usedPoints.toLocaleString()}P 는 다시 적립됐어요. (마이페이지 > 포인트 내역)` : ""}`
                     : "예매를 취소했습니다.");
         } catch (e) {
             setMessage(errorText(e));
@@ -419,6 +436,8 @@ function BookingDetail() {
     const pending = booking.status === "PENDING";
     const discount = Number(booking.couponDiscount ?? 0);
     const pointUsed = Number(booking.pointUsed ?? 0);
+    const cancelPolicy = cancelPolicyOf(summary?.startAt, booking.finalAmount);
+    const cancelFee = cancelPolicy?.fee ?? 0;
 
     return (
         <section className="panel wide member mypage">
@@ -567,42 +586,52 @@ function BookingDetail() {
                             <div className="mypage-actions">
                                 <Link className="button secondary" to="/tickets">내 티켓 보기</Link>
                             </div>
-                            <form className="mypage-cancel" onSubmit={cancelBooking}>
-                                <h2>예매 취소 및 환불</h2>
-                                <p className="muted">취소 수수료를 제외한 금액이 결제 수단으로 환불됩니다. 취소 후에는 되돌릴 수 없어요.</p>
-                                {/* 취소하면 돌려받는 것: 결제 금액(수수료 제외) + 사용한 포인트 */}
-                                <dl className="mypage-price mypage-refund">
-                                    <div>
-                                        <dt>환불 예정 금액</dt>
-                                        <dd>{won(Number(booking.finalAmount ?? 0) - Number(booking.cancelFee ?? 0))}</dd>
-                                    </div>
-                                    {Number(booking.cancelFee ?? 0) > 0 && (
+                            {cancelPolicy?.closed ? (
+                                /* 공연 당일·이후: 취소 폼 대신 안내만 (백엔드도 409 로 막음) */
+                                <p className="muted mypage-hint">
+                                    공연 당일·이후에는 예매를 취소할 수 없어요. 문의는 고객센터 1:1 문의로 남겨 주세요.
+                                </p>
+                            ) : (
+                                <form className="mypage-cancel" onSubmit={cancelBooking}>
+                                    <h2>예매 취소 및 환불</h2>
+                                    <p className="muted">
+                                        관람일 8일 전까지 무료 · 7~4일 전 20% · 3~1일 전 30%의 취소 수수료가 있어요.
+                                        취소 후에는 되돌릴 수 없어요.
+                                    </p>
+                                    {/* 취소하면 돌려받는 것: 결제 금액(수수료 제외) + 사용한 포인트 */}
+                                    <dl className="mypage-price mypage-refund">
                                         <div>
-                                            <dt>취소 수수료</dt>
-                                            <dd>-{won(booking.cancelFee)}</dd>
+                                            <dt>환불 예정 금액</dt>
+                                            <dd>{won(Number(booking.finalAmount ?? 0) - cancelFee)}</dd>
                                         </div>
-                                    )}
-                                    {pointUsed > 0 && (
-                                        <div>
-                                            <dt>포인트 복구</dt>
-                                            <dd>+{pointUsed.toLocaleString()}P</dd>
-                                        </div>
-                                    )}
-                                </dl>
-                                <label>
-                                    취소 사유 (선택)
-                                    <input
-                                        value={reason}
-                                        onChange={(e) => setReason(e.target.value)}
-                                        maxLength={100}
-                                        placeholder="예: 일정 변경"
-                                    />
-                                </label>
-                                <Message text={message} />
-                                <button className="danger" disabled={busy}>
-                                    {busy ? "환불 처리 중…" : "예매 취소 및 환불"}
-                                </button>
-                            </form>
+                                        {cancelFee > 0 && (
+                                            <div className="mypage-refund-fee">
+                                                <dt>취소 수수료 (관람 {cancelPolicy.days}일 전 · {cancelPolicy.rate}%)</dt>
+                                                <dd>-{won(cancelFee)}</dd>
+                                            </div>
+                                        )}
+                                        {pointUsed > 0 && (
+                                            <div>
+                                                <dt>포인트 복구</dt>
+                                                <dd>+{pointUsed.toLocaleString()}P</dd>
+                                            </div>
+                                        )}
+                                    </dl>
+                                    <label>
+                                        취소 사유 (선택)
+                                        <input
+                                            value={reason}
+                                            onChange={(e) => setReason(e.target.value)}
+                                            maxLength={100}
+                                            placeholder="예: 일정 변경"
+                                        />
+                                    </label>
+                                    <Message text={message} />
+                                    <button className="danger" disabled={busy}>
+                                        {busy ? "환불 처리 중…" : "예매 취소 및 환불"}
+                                    </button>
+                                </form>
+                            )}
                         </>
                     )}
 
@@ -629,10 +658,29 @@ const PAGE_SIZE = 10;
 const STATUS_BADGE = { SUSPENDED: "status-waiting", WITHDRAWN: "badge-hidden" };
 
 function MemberList() {
-    const [input, setInput] = useState(""); // 입력 중인 검색어
-    const [q, setQ] = useState(""); // 조회에 쓰는 검색어
-    const [status, setStatus] = useState("");
-    const [page, setPage] = useState(0);
+    // 검색어·상태·페이지는 주소에 저장 (?q=kim&status=ACTIVE&page=2)
+    // → 회원 상세에서 [목록으로]를 누르거나 뒤로 가기·새로고침해도 보던 목록 그대로
+    //   (주소의 page 는 사람이 보는 번호 1, 2, 3… / 서버에 보내는 page 는 0부터)
+    const [searchParams, setSearchParams] = useSearchParams();
+    const location = useLocation();
+    const q = searchParams.get("q") ?? ""; // 조회에 쓰는 검색어
+    const status = searchParams.get("status") ?? "";
+    const pageParam = Number(searchParams.get("page"));
+    const page = Number.isInteger(pageParam) && pageParam > 1 ? pageParam - 1 : 0; // 이상한 값이면 1페이지
+    const [input, setInput] = useState(q); // 입력 중인 검색어 (주소에 있던 검색어로 시작)
+
+    // 바꿀 값만 넘기면 나머지는 지금 값 그대로 주소에 저장 (빈 값·1페이지는 주소에서 뺌)
+    const updateParams = (next) => {
+        const merged = { q, status, page, ...next };
+        const params = {};
+        if (merged.q) params.q = merged.q;
+        if (merged.status) params.status = merged.status;
+        if (merged.page > 0) params.page = String(merged.page + 1);
+        setSearchParams(params);
+    };
+
+    // 상세 화면에 넘겨 줄 "지금 목록 주소" → 상세의 [목록으로]가 여기로 돌아옴
+    const listState = { listUrl: location.pathname + location.search };
     const [result, setResult] = useState(null); // { content: [MemberDto], page: { size, number, totalElements, totalPages } }
     const [message, setMessage] = useState("");
     const [detail, setDetail] = useState(null); // 선택한 회원 (목록의 MemberDto)
@@ -666,28 +714,24 @@ function MemberList() {
     // 조회 버튼: 입력한 검색어로 1페이지부터
     const handleSearch = (e) => {
         e.preventDefault();
-        setQ(input.trim());
-        setPage(0);
+        updateParams({ q: input.trim(), page: 0 });
         setDetail(null);
     };
 
     // 상태는 고르는 즉시 조회
     const changeStatus = (value) => {
-        setStatus(value);
-        setPage(0);
+        updateParams({ status: value, page: 0 });
         setDetail(null);
     };
 
     const handleReset = () => {
         setInput("");
-        setQ("");
-        setStatus("");
-        setPage(0);
+        setSearchParams({});
         setDetail(null);
     };
 
     const changePage = (next) => {
-        setPage(next);
+        updateParams({ page: next });
         setDetail(null);
     };
 
@@ -786,6 +830,7 @@ function MemberList() {
                                                     <Link
                                                         className="admin-btn"
                                                         to={`/admin/members/${m.memberId}`}
+                                                        state={listState}
                                                         onClick={(e) => e.stopPropagation()}
                                                     >
                                                         수정
@@ -833,7 +878,7 @@ function MemberList() {
                             <button type="button" className="admin-btn" onClick={() => setDetail(null)}>
                                 닫기
                             </button>
-                            <Link className="admin-btn admin-btn-primary" to={`/admin/members/${detail.memberId}`}>
+                            <Link className="admin-btn admin-btn-primary" to={`/admin/members/${detail.memberId}`} state={listState}>
                                 회원 정보 수정
                             </Link>
                         </div>

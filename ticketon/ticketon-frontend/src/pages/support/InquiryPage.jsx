@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createInquiry, getMyInquiries } from '../../services/supportService';
 import { errorText, formatDateTime } from '../../api/api';
+import ticketonIcon from '../../assets/logo/ticketon-icon.png';
 import './InquiryPage.css';
 
 const EMPTY_FORM = { title: '', content: '' };
@@ -131,9 +132,15 @@ export default function InquiryPage() {
                   <div className="inquiry-detail">
                     <p style={{ whiteSpace: 'pre-line' }}>{inquiry.content}</p>
 
-                    {inquiry.status === 'ANSWERED' ? (
+                     {inquiry.status === 'ANSWERED' ? (
                       <div className="inquiry-answer">
-                        <strong>답변</strong> <small>{formatDateTime(inquiry.answeredAt)}</small>
+                        {/* 누가 답했는지 보이게: 아이콘 + 고객센터 이름 + 공식 답변 뱃지, 오른쪽에 답변 일시 */}
+                        <div className="inquiry-answer-head">
+                          <img src={ticketonIcon} alt="" className="inquiry-answer-icon" />
+                          <strong>ticketOn 고객센터</strong>
+                          <span className="inquiry-answer-badge">공식 답변</span>
+                          <small>{formatDateTime(inquiry.answeredAt)}</small>
+                        </div>
                         <p style={{ whiteSpace: 'pre-line' }}>{inquiry.answer}</p>
                       </div>
                     ) : (

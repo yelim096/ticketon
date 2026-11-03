@@ -1469,6 +1469,99 @@ table.sr-only {
   white-space: nowrap;
 }
 
+/* ===================== 관리자 취소: 취소 수수료 선택 카드 (BookingManage) ===================== */
+.booking-fee {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.booking-fee legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.booking-fee-max {
+  display: block;
+  margin-top: 4px;
+  color: var(--admin-muted, #888);
+  font-size: 12px;
+}
+
+.booking-fee-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+/* 선택 카드: 평소 회색 테두리, 고르면 메인 컬러 테두리 + 연한 빨간 배경 */
+.booking-fee-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: #fff;
+  color: var(--admin-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.booking-fee-choice strong {
+  font-size: 14px;
+}
+
+.booking-fee-choice span {
+  color: var(--admin-sub);
+  font-size: 12px;
+}
+
+.booking-fee-choice:hover:not(:disabled) {
+  border-color: var(--admin-primary);
+}
+
+.booking-fee-choice.is-active {
+  border: 2px solid var(--admin-primary);
+  padding: 9px 11px;               /* 테두리가 1px 두꺼워진 만큼 줄여서 크기가 안 흔들리게 */
+  background: #fff1f2;
+}
+
+.booking-fee-choice.is-active strong {
+  color: var(--admin-primary);
+}
+
+.booking-fee-input {
+  margin-top: 10px;
+}
+
+/* 회원 정책 안내: 왼쪽 빨간 줄로 눈에 띄게 */
+.booking-fee-policy {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--admin-primary);
+  background: var(--admin-bg);
+  font-size: 12px;
+  color: var(--admin-text);
+}
+
+.booking-fee-policy.is-closed {
+  border-left-color: var(--admin-sub);
+  color: var(--admin-sub);
+}
+
+/* 환불 예정 박스: 수수료가 있으면 빨간 글씨 */
+.booking-refund-row.is-fee span:last-child {
+  color: var(--admin-primary);
+  font-weight: 700;
+}
+
+
 /* =========================================================
    회차 등록 — 좌석 등급별 가격 (SeatPriceFields.jsx)
    ========================================================= */

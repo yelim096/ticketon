@@ -1,0 +1,11 @@
+/* 알림용 작은 공연 포스터 (PosterThumb) — 크기는 쓰는 곳에서 className 으로 지정 */
+.poster-thumb {
+  display: block;
+  object-fit: cover;
+  background: #f1f1f1;
+}
+
+/* 포스터가 없을 때: 회색 칸 */
+.poster-thumb.is-empty {
+  background: #ececec;
+}

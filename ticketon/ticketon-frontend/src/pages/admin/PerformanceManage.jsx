@@ -11,6 +11,7 @@ import {
 } from '../../services/adminService';
 import { errorText } from '../../api/api';
 import AdminPagination from './AdminPagination';
+import useListParams from './useListParams';
 import './Admin.css';
 
 const PAGE_SIZE = 10;
@@ -74,10 +75,15 @@ const firstFieldError = (e) => {
 };
 
 export default function PerformanceManage() {
-  // 검색 조건: 입력 중인 값(form)과 실제로 조회에 쓰는 값(search)을 나눔
-  const [form, setForm] = useState(EMPTY_SEARCH);
-  const [search, setSearch] = useState(EMPTY_SEARCH);
-  const [page, setPage] = useState(0);
+  // 검색 조건·페이지는 주소에 저장 (?genre=뮤지컬&q=레미&page=3)
+  // → 회차 관리에 갔다가 [공연 관리]로 돌아오거나 새로고침해도 보던 목록 그대로
+  // 입력 중인 값(form)과 실제로 조회에 쓰는 값(search)을 나눔 (form 은 주소의 값으로 시작)
+  const { search, page, update, listUrl } = useListParams(EMPTY_SEARCH);
+  const [form, setForm] = useState(search);
+  const setPage = (next) => update({ page: next });
+  const [reloadKey, setReloadKey] = useState(0);   // 조건은 그대로 두고 목록만 다시 불러올 때 (+1)
+  const reload = () => setReloadKey((k) => k + 1);
+  const listState = { performanceListUrl: listUrl };   // 회차 관리·좌석 현황이 [공연 관리]로 돌아올 주소
 
   const [result, setResult] = useState({ content: [], page: { totalPages: 0, totalElements: 0 } });
   const [loading, setLoading] = useState(true);
@@ -115,21 +121,19 @@ export default function PerformanceManage() {
       }
     };
     load();
-  }, [search, page]);
+  }, [search, page, reloadKey]);
 
   // 조회 버튼: 입력값을 조회 조건으로 확정하고 1페이지로
   const handleSearch = (e) => {
     e.preventDefault();
-    setSearch({ ...form, q: form.q.trim() });
-    setPage(0);
+    update({ ...form, q: form.q.trim(), page: 0 });
     setDetail(null);
   };
 
   // 장르·상태는 고르는 즉시 조회 (검색어는 마지막으로 '조회'한 값 그대로 유지)
   const changeFilter = (name, value) => {
     setForm((prev) => ({ ...prev, [name]: value }));
-    setSearch((prev) => ({ ...prev, [name]: value }));
-    setPage(0);
+    update({ [name]: value, page: 0 });
     setDetail(null);
   };
 
@@ -137,8 +141,7 @@ export default function PerformanceManage() {
   // 초기화 버튼
   const handleReset = () => {
     setForm(EMPTY_SEARCH);
-    setSearch(EMPTY_SEARCH);
-    setPage(0);
+    update({ ...EMPTY_SEARCH, page: 0 });
     setDetail(null);
   };
 
@@ -210,7 +213,7 @@ export default function PerformanceManage() {
       setSaving(true);
       const result = await deleteAdminPerformance(detail.performanceId);
       setDetail(null);
-      setSearch((prev) => ({ ...prev }));   // 목록 다시 불러오기
+      reload();   // 목록 다시 불러오기
       alert(`공연을 삭제했습니다. (회차 ${result.deletedSchedules}개 함께 삭제)`);
     } catch (e) {
       alert('삭제에 실패했습니다. ' + errorText(e));
@@ -288,7 +291,7 @@ export default function PerformanceManage() {
         setSaving(false);
         setIsCreateOpen(false);
         setDetail(updated);                   // 오른쪽 상세를 바로 새 값으로
-        setSearch((prev) => ({ ...prev }));   // 목록도 다시 불러오기 (공연명·상태가 바뀌었을 수 있음)
+        reload();   // 목록도 다시 불러오기 (공연명·상태가 바뀌었을 수 있음)
         alert('공연 정보가 수정되었습니다.');
       } catch (err) {
         alert('수정에 실패했습니다. ' + (firstFieldError(err) ?? errorText(err)));
@@ -308,8 +311,8 @@ export default function PerformanceManage() {
 
       // 검색 조건을 비우고 1페이지부터 다시 불러오면 새 공연이 맨 위에 보인다 (등록일 최신순)
       setForm(EMPTY_SEARCH);
-      setSearch({ ...EMPTY_SEARCH });
-      setPage(0);
+      update({ ...EMPTY_SEARCH, page: 0 });
+      reload();   // 이미 조건이 비어 있고 1페이지여도 다시 불러오도록
       openDetail(newId);
     } catch (err) {
       alert('등록에 실패했습니다. ' + (firstFieldError(err) ?? errorText(err)));
@@ -451,6 +454,7 @@ export default function PerformanceManage() {
                           <Link
                             className="admin-btn"
                             to={`/admin/performances/${p.performanceId}/schedules`}
+                            state={listState}
                             onClick={(e) => e.stopPropagation()}
                           >
                             회차
@@ -532,6 +536,7 @@ export default function PerformanceManage() {
               <Link
                 className="admin-btn admin-btn-primary"
                 to={`/admin/performances/${detail.performanceId}/schedules`}
+                state={listState}
               >
                 회차 관리
               </Link>

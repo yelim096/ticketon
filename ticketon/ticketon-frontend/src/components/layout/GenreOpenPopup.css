@@ -1,0 +1,183 @@
+/* 곧 시작하는 선호 장르 공연 팝업 (GenreOpenPopup) — 화면 왼쪽 아래에 고정, 접기·펼치기 */
+.genre-pop {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 900;              /* 종 드롭다운(1000)보다 아래 */
+  width: 320px;
+  max-height: min(70vh, 480px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e5e5e5;
+  border-left: 4px solid #fb0929;
+  border-radius: 12px;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 16%);
+  animation: genre-pop-in 0.3s ease-out;
+}
+
+@keyframes genre-pop-in {
+  from { opacity: 0; transform: translateX(-24px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+.genre-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 14px;
+}
+
+.genre-pop-count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #fb0929;
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.genre-pop-list {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.genre-pop-item {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #f5f5f5;
+}
+
+/* 공연 포스터 (세로 3:4) */
+.genre-pop-thumb {
+  flex-shrink: 0;
+  width: 48px;
+  height: 64px;
+  border-radius: 6px;
+}
+
+.genre-pop-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.genre-pop-item:last-child {
+  border-bottom: 0;
+}
+
+/* 첫 공연까지 남은 날 (D-3) — 글씨만, D-DAY·D-1 은 빨간 글씨 */
+.genre-pop-dday {
+  display: block;
+  margin-bottom: 2px;
+  color: #888;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.genre-pop-dday.is-soon {
+  color: #fb0929;
+}
+
+.genre-pop-message {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.genre-pop-go {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #fb0929;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.genre-pop-go:hover {
+  opacity: 0.9;
+}
+
+/* 오른쪽 위 [접기] */
+.genre-pop-toggle {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #666;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.genre-pop-toggle:hover {
+  background: #f5f5f5;
+  color: #111;
+}
+
+/* 새 알림(안 읽음): 연한 빨간 배경 */
+.genre-pop-item.is-unread {
+  background: #fff5f6;
+}
+
+/* 접힌 상태: 왼쪽 아래 작은 알약 버튼 */
+.genre-pop-fold {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border: 1px solid #e5e5e5;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 14%);
+  cursor: pointer;
+}
+
+.genre-pop-fold:hover {
+  border-color: #fb0929;
+}
+
+/* 접힌 버튼의 새 알림 표시 점 */
+.genre-pop-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fb0929;
+}
+
+/* 휴대폰: 양옆 16px 띄우고 화면 폭에 맞춤 */
+@media (max-width: 480px) {
+  .genre-pop {
+    left: 16px;
+    right: 16px;
+    bottom: 96px;            /* 오른쪽 아래 TOP 버튼과 겹치지 않게 그 위로 */
+    width: auto;
+  }
+
+  .genre-pop-fold {
+    left: 16px;
+    bottom: 28px;
+  }
+}

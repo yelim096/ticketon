@@ -32,6 +32,7 @@ public class AdminPointService {
 
     private final AdminMemberPointRepository memberRepository;
     private final AdminPointHistoryRepository historyRepository;
+    private final AdminNotificationPublisher notificationPublisher;   // 회원 알림 (커밋 뒤 저장)
 
     /* 현재 잔액 + 이력 (최신순) */
     @Transactional(readOnly = true)
@@ -100,6 +101,9 @@ public class AdminPointService {
                 ? PointHistory.byAdmin(memberId, type, delta, balanceAfter, reason.trim())
                 : PointHistory.byAdminForBooking(memberId, bookingId, type, delta, balanceAfter, reason.trim());
         historyRepository.save(history);
+
+        // 6) 회원 알림 (커밋 뒤 저장)
+        notificationPublisher.pointChanged(memberId, delta, reason.trim());
 
         return AdminPointHistoryResponse.from(history);
     }

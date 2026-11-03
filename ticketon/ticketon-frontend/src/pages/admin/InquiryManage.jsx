@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { getAdminInquiries, answerInquiry, refreshAdminBadges } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import AdminPagination from './AdminPagination';
+import useListParams from './useListParams';
 import { ANSWER_TEMPLATES, insertTemplate, removeTemplate, hasTemplate } from './inquiryTemplates';
 import './Admin.css';
 
@@ -29,13 +29,12 @@ export default function InquiryManage() {
   //    헤더 링크(/admin/inquiries)        → 전체
   //    대시보드 링크(?status=WAITING)     → 답변 대기
   //    없거나 잘못된 값(?status=abc 등)   → 전체
-  const [searchParams, setSearchParams] = useSearchParams();
-  const statusParam = searchParams.get('status') ?? '';
-  const status = STATUS_TABS.some((tab) => tab.value === statusParam) ? statusParam : '';
-
-  const [page, setPage] = useState(0);
-  const [keyword, setKeyword] = useState('');
-  const [search, setSearch] = useState('');
+  // 검색어(?q=)·페이지(?page=)도 주소에 저장 → 새로고침해도 보던 목록 그대로
+  const { search: params, page, update } = useListParams({ status: '', q: '' });
+  const status = STATUS_TABS.some((tab) => tab.value === params.status) ? params.status : '';
+  const search = params.q;                         // 실제로 조회에 쓰는 검색어
+  const setPage = (next) => update({ page: next });
+  const [keyword, setKeyword] = useState(search);  // 입력 중인 검색어 (주소의 검색어로 시작)
 
   const [result, setResult] = useState({ content: [], page: { number: 0, totalPages: 0, totalElements: 0 } });
   const [loading, setLoading] = useState(true);
@@ -72,8 +71,8 @@ export default function InquiryManage() {
     }
   };
 
+  // 상태가 바뀌면(탭·대시보드 링크) 열려 있던 문의는 닫는다 (페이지는 changeStatus 에서 1페이지로)
   useEffect(() => {
-    setPage(0);
     setSelected(null);
   }, [status]);
 
@@ -83,26 +82,45 @@ export default function InquiryManage() {
   }, [status, page, search]);
 
 
+  /*
+   * 작성 중인 답변이 있는데 다른 문의로 옮기거나 창을 닫으면 확인을 받는다
+   * (원래 답변과 같거나 비어 있으면 묻지 않음) → 실수로 다른 줄을 눌러 쓰던 답변이 날아가는 것 방지
+   * @return 계속 진행해도 되면 true
+   */
+  const confirmDiscardAnswer = () => {
+    if (!selected) return true;
+    const edited = answer.trim() !== '' && answer !== (selected.answer ?? '');
+    return !edited || window.confirm('작성 중인 답변이 저장되지 않았습니다. 이동하면 사라져요. 계속할까요?');
+  };
+
   const changeStatus = (value) => {
-    setSearchParams(value ? { status: value } : {});
+    if (!confirmDiscardAnswer()) return;
+    update({ status: value, page: 0 });
   };
 
   // 검색: 상태 탭은 그대로 두고 검색어만 바꿔서 1페이지부터
   const handleSearch = (e) => {
     e.preventDefault();
-    setSearch(keyword.trim());
-    setPage(0);
+    if (!confirmDiscardAnswer()) return;
+    update({ q: keyword.trim(), page: 0 });
     setSelected(null);
   };
 
   const handleReset = () => {
+    if (!confirmDiscardAnswer()) return;
     setKeyword('');
-    setSearch('');
-    setPage(0);
+    update({ q: '', page: 0 });
     setSelected(null);
   };
 
+  const changePage = (next) => {
+    if (!confirmDiscardAnswer()) return;
+    setPage(next);
+  };
+
   const selectInquiry = (inquiry) => {
+    if (selected?.id === inquiry.id) return;          // 같은 문의를 다시 누르면 그대로
+    if (!confirmDiscardAnswer()) return;
     setSelected(inquiry);
     setAnswer(inquiry.answer ?? ''); // 이미 답변이 있으면 불러와서 수정할 수 있게
   };
@@ -161,6 +179,7 @@ export default function InquiryManage() {
   // ※ handleAnswer 바깥에 있어야 아래 화면(return)에서 쓸 수 있다
   const closeDetail = () => {
     if (saving) return;
+    if (!confirmDiscardAnswer()) return;
     setSelected(null);
   };
 
@@ -270,14 +289,15 @@ export default function InquiryManage() {
           </div>
         )}
 
-        <AdminPagination page={page} totalPages={pageInfo.totalPages} onChange={setPage} />
+        <AdminPagination page={page} totalPages={pageInfo.totalPages} onChange={changePage} />
       </div>
 
-      {/* 선택한 문의 상세 + 답변 (가운데 모달, FAQ 등록·수정과 같은 방식) */}
+      {/* 선택한 문의 상세 + 답변 (가운데 모달)
+          바깥(어두운 배경)을 눌러도 닫히지 않는다 → [닫기] 버튼으로만 닫힘
+          (답변을 쓰다가 글자를 드래그해서 선택할 때 마우스를 바깥에서 떼면 "바깥 클릭"이 되어 창이 닫히던 문제) */}
       {selected && (
-        <div className="admin-modal-backdrop" onClick={closeDetail}>
-          {/* 모달 안쪽을 클릭해도 닫히지 않도록 */}
-          <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="admin-modal-backdrop">
+          <div className="admin-modal">
             <h2>{selected.title}</h2>
             <p className="admin-side-meta">
               {writerText(selected)} · {formatDateTime(selected.createdAt)} · {STATUS_LABEL[selected.status]}

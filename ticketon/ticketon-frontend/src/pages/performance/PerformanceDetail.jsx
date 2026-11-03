@@ -4,12 +4,15 @@ import { useAuth } from '../../api/store';
 import { performanceService } from '../../services/performanceService';
 import scheduleService from '../../services/scheduleService';
 import './Performance.css';
+import wishlistService from '../../services/wishlistService';
 
 export default function PerformanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const [detail, setDetail] = useState(null);
+  // 로그인한 사용자 정보 조회
+  const user = useAuth((s) => s.user);
   const [schedules, setSchedules] = useState([]);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [posterFailed, setPosterFailed] = useState(null);

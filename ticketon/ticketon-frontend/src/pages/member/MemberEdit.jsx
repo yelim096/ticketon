@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
 import {
     api, errorText, sendCode, confirmCode, formatPhone, formatDateTime, notice, contactFormatError,
@@ -536,6 +536,11 @@ function purgeDueDate(withdrawnAt) {
 
 function AdminEdit() {
     const { memberId } = useParams();
+    // [목록으로]: 회원 목록에서 들어왔으면 그때 보던 목록(검색어·상태·페이지)으로, 아니면 처음 목록
+    const { state } = useLocation();
+    const listUrl = typeof state?.listUrl === "string" && state.listUrl.startsWith("/admin/members")
+        ? state.listUrl
+        : "/admin/members";
     const user = useAuth((s) => s.user);
     const update = useAuth((s) => s.update);
 
@@ -699,7 +704,7 @@ function AdminEdit() {
     return (
         <section className="admin-page">
             <p className="admin-breadcrumb">
-                관리자 › 회원 › <Link to="/admin/members">회원 관리</Link> › 회원 상세
+                관리자 › 회원 › <Link to={listUrl}>회원 관리</Link> › 회원 상세
             </p>
             <div className="admin-page-header">
                 <h1>회원 상세 / 수정</h1>
@@ -711,7 +716,7 @@ function AdminEdit() {
                     >
                         예매 내역
                     </Link>
-                    <Link className="admin-btn admin-btn-lg" to="/admin/members">
+                    <Link className="admin-btn admin-btn-lg" to={listUrl}>
                         목록으로
                     </Link>
                 </div>
