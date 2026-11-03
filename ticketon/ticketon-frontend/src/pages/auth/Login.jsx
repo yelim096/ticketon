@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../api/store";
 import { errorText, PASSWORD_PATTERN } from "../../api/api";
 import { getLoginCaptcha, login as loginRequest, resetPassword } from "../../services/authService";
@@ -44,6 +44,9 @@ function writeSavedId(id) {
 }
 
 export default function Login() {
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, []);
     const [form, setForm] = useState(() => ({
         id: readSavedId(),
         password: "",
@@ -58,6 +61,7 @@ export default function Login() {
     const server = useFieldErrors(); // 서버 검증 오류(INVALID_INPUT) 칸별 메시지
     const navigate = useNavigate();
     const login = useAuth((s) => s.login);
+    const location = useLocation();
 
     const change = (e) => {
         server.clear(e.target.name);
@@ -105,8 +109,20 @@ export default function Login() {
         // 로그인에 성공했을 때만 아이디 저장 여부를 반영한다
         writeSavedId(saveId ? form.id.trim() : "");
         login(member); // MemberDto
+
         // 일반 로그인 화면에서도 관리자는 관리자 대시보드로
-        navigate(member.role === "ADMIN" ? "/admin" : "/mypage");
+        // 로그인 전 이동하려던 페이지가 있으면 해당 페이지로 복귀
+        const from = location.state?.from;
+        const returnPath = from
+            ? `${from.pathname || ""}${from.search || ""}${from.hash || ""}`
+            : "/mypage";
+
+        navigate(
+            member.role === "ADMIN" ? "/admin" : returnPath.startsWith("/") && returnPath !== "/login"
+                ? returnPath
+                : "/mypage",
+            { replace: true }
+        );
     }
 
     if (resetMode) {
