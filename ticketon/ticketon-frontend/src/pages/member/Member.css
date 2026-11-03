@@ -769,7 +769,7 @@ section.panel:not(.auth) {
 .member .mypage-more {
     flex-shrink: 0;
     color: var(--to-sub);
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 700;
     text-decoration: none;
 }

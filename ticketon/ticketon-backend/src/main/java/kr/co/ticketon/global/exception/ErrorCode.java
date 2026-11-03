@@ -39,7 +39,7 @@ public enum ErrorCode {
 
     // 회원
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
-    MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),
+    MEMBER_SUSPENDED(HttpStatus.FORBIDDEN),            // 휴면 해제 요청인데 휴면 계정이 아님
     TERMS_AGREEMENT_REQUIRED(HttpStatus.BAD_REQUEST), // 가입: 필수 약관(이용약관·개인정보·만 14세)에 동의하지 않음
     DUPLICATE_ID(HttpStatus.CONFLICT),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT),

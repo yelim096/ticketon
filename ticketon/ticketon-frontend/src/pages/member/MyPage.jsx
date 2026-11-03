@@ -171,7 +171,12 @@ function MyInfo() {
 
     return (
         <section className="panel wide member mypage">
-            <h1>마이페이지</h1>
+            <div className="mypage-head">
+                <h1>마이페이지</h1>
+                <Link className="mypage-more" to="/mypage/wishlist">
+                    찜 목록 ›
+                </Link>
+            </div>
             <div className="member-grid">
                 {/* ===== 내 정보 — 누르면 회원정보 수정 페이지로 ===== */}
                 <div className="member-card">
@@ -343,8 +348,8 @@ function BookingDetail() {
                     setSummary(bodyOf(r));
                 }
             })
-            .catch(() => {});
-        getMyBookingSeats(bookingId)
+            .catch(() => { });
+        api.get(`/members/me/bookings/${encodeURIComponent(bookingId)}/seats`)
             .then((r) => {
                 if (live) {
                     setSeatInfo(bodyOf(r) ?? null);

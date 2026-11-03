@@ -7,6 +7,7 @@ import MainLayout from '../components/layout/MainLayout';
 import SupportLayout from '../pages/support/SupportLayout';
 import WishlistPage from '../pages/member/WishlistPage';
 
+
 // 관리자 전용 레이아웃
 import AdminLayout from '../components/layout/AdminLayout';
 
@@ -16,6 +17,7 @@ import TermsPage from '../pages/info/TermsPage';
 import PrivacyPage from '../pages/info/PrivacyPage';
 import YouthPolicyPage from '../pages/info/YouthPolicyPage';
 import TicketSalesPage from '../pages/info/TicketSalesPage';
+import NotFound from '../components/common/NotFound';
 
 // 접근 제한 (로그인 회원 / 관리자)
 import PrivateRoute from './PrivateRoute';
@@ -56,6 +58,8 @@ import BookingManage from '../pages/admin/BookingManage';
 import NoticeManage from '../pages/admin/NoticeManage';
 import FaqManage from '../pages/admin/FaqManage';
 import InquiryManage from '../pages/admin/InquiryManage';
+import TicketCheck from '../pages/admin/TicketCheck';
+
 
 import NoticePage from '../pages/support/NoticePage';
 import NoticeDetail from '../pages/support/NoticeDetail';
@@ -63,7 +67,6 @@ import InquiryPage from '../pages/support/InquiryPage';
 import FaqPage from '../pages/support/FaqPage'
 import ScheduleSeats from '../pages/admin/ScheduleSeats';
 import SuspiciousBookings from '../pages/admin/SuspiciousBookings';
-import TicketCheck from '../pages/admin/TicketCheck';  
 
 
 export default function AppRouter() {
