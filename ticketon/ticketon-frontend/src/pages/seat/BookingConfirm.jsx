@@ -4,8 +4,9 @@ import { getMySeatHolds, releaseSeats } from "../../services/seatService";
 import { createBooking, cancelPendingBySeats } from "../../services/bookingService";
 import useHoldCountdown, { formatRemaining } from "../../hooks/useHoldCountdown";
 import useReleaseOnLeave from "../../hooks/useReleaseOnLeave";
-import { formatSeatLabel, formatWheelchairTitle, WHEELCHAIR_TICKET_LABEL } from "../../utils/seatLabel";
+import { formatSeatLabel, formatWheelchairTitle, WHEELCHAIR_TICKET_LABEL, formatGradeLegend } from "../../utils/seatLabel";
 import "./BookingConfirm.css";
+import ErrorPage from "../../components/common/ErrorPage";
 
 const TICKET_ORDER = ["GENERAL", "STUDENT", "DISABLED_VETERAN"];
 
@@ -102,6 +103,11 @@ export default function BookingConfirm() {
       active = false;
     };
   }, [location.state]);
+
+  // 이 화면에 들어오면 항상 맨 위부터 보이게 (좌석 선택 화면에서 스크롤을 내린 채 넘어오는 경우)
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, []);
 
   const scheduleId = holds[0]?.scheduleId ?? location.state?.scheduleId;
 
@@ -296,7 +302,7 @@ export default function BookingConfirm() {
         return [
           {
             key: `${group.key}-${type}`,
-            label: `${group.grade} · ${option?.label ?? type} × ${count}`,
+            label: `${formatGradeLegend(group.grade)} · ${option?.label ?? type} × ${count}`,
             amount: count * priceOf(group.options, type),
           },
         ];
@@ -378,7 +384,7 @@ export default function BookingConfirm() {
             return (
               <section className="to-booking__panel" key={group.key}>
                 <h2>
-                  {group.grade}{" "}
+                  {formatGradeLegend(group.grade)}{" "}
                   <span
                     className={assigned === group.seats.length ? "is-done" : ""}
                   >

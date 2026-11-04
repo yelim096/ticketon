@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 공통 오류 코드.
  * 응답의 code 는 enum 이름 그대로, message 는 messages.properties 의 "error.{이름}" 키에서 가져온다.
- * 새 코드를 추가하면 messages.properties, messages_en.properties 에도 메시지를 추가한다.
+ * 새 코드를 추가하면 messages.properties에도 메시지를 추가한다.
  */
 @Getter
 @RequiredArgsConstructor
