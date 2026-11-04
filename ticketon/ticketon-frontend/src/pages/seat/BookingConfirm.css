@@ -422,7 +422,6 @@
 
   .to-booking__aside {
     position: static;
-    grid-row: 1;
   }
 
   .to-booking__panel {

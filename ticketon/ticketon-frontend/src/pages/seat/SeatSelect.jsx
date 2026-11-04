@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import SeatMapViewport from "./SeatMapViewport";
-import { formatSeatLabel, formatWheelchairTitle } from "../../utils/seatLabel";
+import { formatSeatLabel, formatWheelchairTitle, formatGradeLegend  } from "../../utils/seatLabel";
 import { buildBottomCurve } from "../../utils/seatCurve";
 import { getMyPendingBooking, cancelBooking } from "../../services/bookingService";
 import "./Seat.css";
@@ -273,15 +273,36 @@ const buildSeatMap = (positionedSeats) => {
         (sectionsByFloor.get(String(cluster.floor ?? ""))?.size ?? 0) > 1;
       if (!multiSection || !cluster.section) return;
 
+      // 같은 층에서 이 덩어리 바로 아래에 가로로 겹쳐 있는 구역의 맨 위 (곡선이 그 위 8px 에 그려진다)
+      const lowerTop = Math.min(
+        ...clusters
+          .filter(
+            (c) =>
+              c.key !== cluster.key &&
+              String(c.floor ?? "") === String(cluster.floor ?? "") &&
+              c.top >= cluster.bottom &&
+              c.right > cluster.left &&
+              c.left < cluster.right
+          )
+          .map((c) => c.top),
+        Infinity
+      );
+
+      // 기본은 덩어리 아래 LABEL_OFFSET. 아래 구역이 가까워 곡선과 겹치면 곡선 위 4px 에 맞춰 올린다
+      const labelTop = Math.max(
+        cluster.bottom + 1,
+        Math.min(cluster.bottom + LABEL_OFFSET, lowerTop - 8 - 6 - LABEL_HEIGHT)
+      );
+
       labels.push({
         key: `section-${index}`,
         text: cluster.section,
         left: (cluster.left + cluster.right) / 2,
-        top: cluster.bottom + LABEL_OFFSET,
+        top: labelTop,
       });
     });
 
-    // 3-2) 나머지 층: 층마다 한 개, 전체 좌석 범위의 가로 중앙 / 그 층 맨 아래 줄 높이
+    // 3-2) 나머지 층: 층마다 한 개. 아래 → 위 → 가운데 순으로 좌석과 겹치지 않는 자리에 둔다
     const floorGroups = new Map();
     clusters.forEach((cluster) => {
       if (isBaseFloor(cluster) || cluster.floor == null) return;
@@ -290,17 +311,134 @@ const buildSeatMap = (positionedSeats) => {
       floorGroups.get(floorKey).push(cluster);
     });
 
+    const mapBottom = Math.max(...clusters.map((c) => c.bottom));
+    const mapTop = Math.min(...clusters.map((c) => c.top));
+
+    // 지도 하단에는 맨 아래 좌석 밑에 라벨 한 줄 자리가 있다 (maxY 계산과 같은 값)
+    const stripBottom = mapBottom + LABEL_OFFSET + LABEL_HEIGHT + 1;
+
+    // 라벨 사각형이 좌석 덩어리나 지도 경계와 겹치는지 검사
+    const isFree = (cx, top, width, limitBottom = mapBottom) => {
+      const box = {
+        left: cx - width / 2,
+        right: cx + width / 2,
+        top,
+        bottom: top + LABEL_HEIGHT,
+      };
+      if (box.top < mapTop || box.bottom > limitBottom) return false;
+      return !clusters.some(
+        (c) =>
+          box.left < c.right &&
+          box.right > c.left &&
+          box.top < c.bottom &&
+          box.bottom > c.top
+      );
+    };
+
     floorGroups.forEach((group, floorKey) => {
+      const text = formatFloor(group[0].floor);
+      const floorLeft = Math.min(...group.map((c) => c.left));
+      const floorRight = Math.max(...group.map((c) => c.right));
+      const floorTop = Math.min(...group.map((c) => c.top));
       const floorBottom = Math.max(...group.map((c) => c.bottom));
+      const cx = (floorLeft + floorRight) / 2;
+      const width = text.length * 14 + 8; // 라벨 폭 대략치 (글꼴 크기에 맞게 조정)
+
+      // 이 층 맨 아래 줄의 세로 중앙
       const bottomRow = group.filter((c) => c.bottom >= floorBottom - SEAT_HEIGHT);
       const rowTop = Math.min(...bottomRow.map((c) => c.top));
+      const rowMidTop = (rowTop + floorBottom) / 2 - LABEL_HEIGHT / 2;
 
-      labels.push({
-        key: `floor-${floorKey}`,
-        text: formatFloor(group[0].floor),
-        left: centerX,
-        top: (rowTop + floorBottom) / 2 - LABEL_HEIGHT / 2,
-      });
+      // 바로 안쪽 층 구분선과 이 층 좌석 사이의 한가운데 (간격이 라벨보다 넉넉할 때만)
+      const lineAndSeatsSpot = () => {
+        const floorNumber = getFloorNumber(group[0].floor);
+        const inner = clusters.filter((c) => getFloorNumber(c.floor) < floorNumber);
+        if (inner.length === 0) return null;
+
+        const innerBottom = Math.max(...inner.map((c) => c.bottom));
+        const outerBelow = clusters.filter(
+          (c) => getFloorNumber(c.floor) >= floorNumber && c.top >= innerBottom
+        );
+        if (outerBelow.length === 0) return null;
+
+        const minTop = Math.min(...outerBelow.map((c) => c.top));
+        // 구분선 높이: 층 경계선을 그리는 계산(yB)과 같게
+        const labelRoom = inner.every(isBaseFloor)
+          ? LABEL_OFFSET + LABEL_HEIGHT + 3
+          : 0;
+        const lineY = Math.min(
+          Math.max((innerBottom + minTop) / 2, innerBottom + labelRoom),
+          minTop - 4
+        );
+
+        if (minTop - lineY < LABEL_HEIGHT + 6) return null; // 선과 좌석 사이가 좁으면 건너뜀
+
+        const top = (lineY + minTop) / 2 - LABEL_HEIGHT / 2;
+        return isFree(cx, top, width) ? { left: cx, top } : null;
+      };
+
+      // 아래·위가 모두 막힌 경우(층이 안쪽 층을 감싸는 구조): 지도 안에서 선과 좌석 사이의 한가운데를 찾는다
+      const findFreeSpot = () => {
+        for (let dx = 0; dx <= 200; dx += 6) {
+          for (const sign of dx === 0 ? [1] : [1, -1]) {
+            const x = cx + sign * dx;
+
+            let bottomT = null;
+            for (let t = mapBottom - LABEL_HEIGHT; t >= mapTop; t -= 2) {
+              if (isFree(x, t, width)) {
+                bottomT = t;
+                break;
+              }
+            }
+            if (bottomT === null) continue;
+
+            let topT = bottomT;
+            while (topT - 2 >= mapTop && isFree(x, topT - 2, width)) topT -= 2;
+
+            const lower = bottomT + LABEL_HEIGHT;
+            const upper = topT;
+            const lineY = (upper + lower) / 2;
+            const centerY = (lineY + lower) / 2;
+
+            return { left: x, top: centerY - LABEL_HEIGHT / 2 };
+          }
+        }
+        return null;
+      };
+
+      // 1) 안쪽 층 구분선과 이 층 좌석 사이
+      let position = lineAndSeatsSpot();
+
+      // 2) 맨 아래 줄 가운데 좌석 사이 (좌석에 닿지 않게 좌우 여유 12px)
+      if (!position && isFree(cx, rowMidTop, width + 12, stripBottom)) {
+        position = { left: cx, top: rowMidTop };
+      }
+
+      // 3) 맨 아래 줄 바로 아래
+      if (!position && isFree(cx, floorBottom + LABEL_OFFSET, width)) {
+        position = { left: cx, top: floorBottom + LABEL_OFFSET };
+      }
+
+      // 4) 맨 위 줄 바로 위
+      if (!position) {
+        const t = floorTop - LABEL_OFFSET - LABEL_HEIGHT;
+        if (isFree(cx, t, width)) position = { left: cx, top: t };
+      }
+
+      // 5) 지도 안 빈자리
+      if (!position) position = findFreeSpot();
+
+      // 6) 지도 하단 라벨 자리
+      if (!position && isFree(cx, floorBottom + LABEL_OFFSET, width, stripBottom)) {
+        position = { left: cx, top: floorBottom + LABEL_OFFSET };
+      }
+
+      // 7) 모두 안 되면 가운데
+      if (!position) {
+        position = { left: cx, top: (floorTop + floorBottom) / 2 - LABEL_HEIGHT / 2 };
+      }
+
+      labels.push({ key: `floor-${floorKey}`, text, left: position.left, top: position.top });
     });
 
     // 4) 구분선
@@ -615,6 +753,7 @@ export default function SeatSelect() {
   const [sameDayNoticeOpen, setSameDayNoticeOpen] = useState(false);
   const [captchaError, setCaptchaError] = useState("");
   const reloadRef = useRef(null);
+  const captchaInputRef = useRef(null);
 
   const [scheduleInfo, setScheduleInfo] = useState(null);
 
@@ -755,6 +894,15 @@ useEffect(() => {
       window.scrollTo({ top: 0, left: 0, behavior: "auto" });
     }
   }, [captchaOpen]);
+
+  // 보안문자가 뜰 때, 그리고 검증·재발급이 끝난 직후(오답 재입력 포함)에 입력창에 포커스 (PC 화면 너비에서만)
+  useEffect(() => {
+    if (!window.matchMedia("(min-width: 600px)").matches) return;
+
+    if (captchaOpen && !loading && !sameDayNoticeOpen && !pendingBooking && !captchaLoading) {
+      captchaInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [captchaOpen, loading, sameDayNoticeOpen, pendingBooking, captchaLoading, captchaImage]);
 
   // 다른 회차로 이동하면 이전 회차의 에러 화면 상태를 지운다
   useEffect(() => {
@@ -1142,9 +1290,6 @@ const handleCaptchaCompositionEnd = (event) => {
 
       <div className="to-seat__layout">
         <main className="to-seat__panel">
-          {!loading && seats.length === 0 && (
-            <div className="to-seat__stage">STAGE</div>
-          )}
 
           {loading ? (
             <div className="to-seat__loading" role="status" aria-live="polite">
@@ -1152,8 +1297,13 @@ const handleCaptchaCompositionEnd = (event) => {
               <p>좌석 정보를 불러오고 있어요</p>
             </div>
           ) : seats.length === 0 ? (
-            <p>조회된 좌석이 없습니다.</p>
-          ) : (
+            <div className="to-seat__empty" role="status">
+              <div className="to-seat__empty-message">
+                <strong>좌석 정보가 없습니다.</strong>
+                <span>다른 공연을 선택해 주세요.</span>
+              </div>
+            </div>
+                      ) : (
             <>
               {useFloorTabs && (
                 <div className="to-seat__floor-tabs" role="tablist" aria-label="층 선택">
@@ -1346,7 +1496,7 @@ const handleCaptchaCompositionEnd = (event) => {
               </SeatMapViewport>
             </>
           )}
-          {!loading && (
+          {!loading && seats.length > 0 && (
             <div className="to-seat__legend">
               {gradeLegend.map(({ grade, color }) => (
                 <span
@@ -1357,7 +1507,7 @@ const handleCaptchaCompositionEnd = (event) => {
                     className="to-seat__legend-color"
                     style={{ backgroundColor: color }}
                   />
-                  {grade}
+                  {formatGradeLegend(grade)}
                 </span>
               ))}
 
@@ -1434,7 +1584,7 @@ const handleCaptchaCompositionEnd = (event) => {
                   <small>
                     {isWheelchairSeat(seat)
                       ? formatWheelchairTitle(seat.seatGrade)
-                      : seat.seatGrade}
+                      : formatGradeLegend(seat.seatGrade)}
                   </small>
                 </span>
 
@@ -1520,6 +1670,7 @@ const handleCaptchaCompositionEnd = (event) => {
                 aria-hidden="true"
               />
               <input
+                ref={captchaInputRef}
                 className="to-seat__captcha-hidden-input"
                 type="text"
                 value={captchaInput}

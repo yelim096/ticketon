@@ -164,4 +164,27 @@ public class BookingCancelService {
             cancelMyBooking(bookingId, memberId, "좌석 재선택");
         }
     }
+
+    /** 같은 좌석의 권종을 바꿔 다시 예매할 때: 좌석 선점은 그대로 두고 기존 결제 대기 예매만 취소한다. */
+    @Transactional
+    public void cancelPendingKeepingHolds(Long bookingId, Long memberId) {
+        Booking booking = bookingRepository
+                .findByBookingIdAndMemberIdWithLock(bookingId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "예매 내역을 찾을 수 없습니다."));
+
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            return;
+        }
+
+        paymentService.cancelBeforePay(bookingId);
+
+        boolean paymentExpired = booking.getPaymentDueAt() != null
+                && !booking.getPaymentDueAt().isAfter(LocalDateTime.now());
+        if (paymentExpired) {
+            booking.expire();
+        } else {
+            booking.cancel("MEMBER", BigDecimal.ZERO);
+        }
+    }
 }

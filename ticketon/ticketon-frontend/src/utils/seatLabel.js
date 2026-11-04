@@ -36,3 +36,9 @@ export const formatWheelchairTitle = (grade) =>
     
 
 export const WHEELCHAIR_TICKET_LABEL = "휠체어석";
+
+// 좌석 등급 표기 형식: "VIP" → "VIP석", "일반석" → "일반석"
+export const formatGradeLegend = (grade) => {
+  const text = String(grade ?? "").trim();
+  return `${text}${text.endsWith("석") ? "" : "석"}`;
+};

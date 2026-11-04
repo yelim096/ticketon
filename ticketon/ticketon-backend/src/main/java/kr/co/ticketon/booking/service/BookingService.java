@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import kr.co.ticketon.booking.cancel.BookingCancelService;
 import kr.co.ticketon.booking.dto.BookingDetailResponse;
 import kr.co.ticketon.booking.dto.BookingResponse;
 import kr.co.ticketon.booking.dto.BookingSeatResponse;
@@ -38,17 +39,20 @@ public class BookingService {
     private final BookingSeatRepository bookingSeatRepository;
     private final ScheduleSeatRepository scheduleSeatRepository;
     private final EntityManager entityManager;
+    private final BookingCancelService bookingCancelService;
 
     public BookingService(
             BookingRepository bookingRepository,
             BookingSeatRepository bookingSeatRepository,
             ScheduleSeatRepository scheduleSeatRepository,
-            EntityManager entityManager
+            EntityManager entityManager,
+            BookingCancelService bookingCancelService
     ) {
         this.bookingRepository = bookingRepository;
         this.bookingSeatRepository = bookingSeatRepository;
         this.scheduleSeatRepository = scheduleSeatRepository;
         this.entityManager = entityManager;
+        this.bookingCancelService = bookingCancelService;
     }
 
     /**
@@ -92,19 +96,7 @@ public class BookingService {
             }
         }
 
-        List<Long> active = bookingRepository
-                .findActivePendingIds(memberId, scheduleId, BookingStatus.PENDING, now);
-        if (!active.isEmpty()) {
-            List<Long> overlap = bookingSeatRepository
-                    .findPendingBookingIds(memberId, BookingStatus.PENDING, scheduleSeatIds);
-            if (!overlap.contains(active.get(0))) {
-                throw BusinessException.withData(ErrorCode.PENDING_BOOKING_EXISTS,
-                        Map.of("bookingId", active.get(0)));
-            }
-            // 겹치면 아래 117행 이후의 '권종까지 동일한지' 검사로 넘긴다.
-        }
-
-        // 권종 확정: 휠체어석은 서버가 '장애인 및 국가유공자'로 고정한다.
+// 권종 확정: 휠체어석은 서버가 '장애인 및 국가유공자'로 고정한다.
         Map<Long, TicketType> requested = new LinkedHashMap<>();
         for (CreateBookingRequest.Item item : items) {
             requested.put(item.scheduleSeatId(), item.ticketType());
@@ -115,25 +107,49 @@ public class BookingService {
                     SeatPricing.resolve(seat, requested.get(seat.getScheduleSeatId())));
         }
 
-        // 이미 내 결제 대기 예매에 포함된 좌석이면: 완전히 같을 때만 기존 예매를 돌려준다.
+        // 같은 좌석이 이미 내 결제 대기 예매에 있으면
+        //  - 권종이 완전히 같으면 기존 예매를 그대로 쓰고
+        //  - 권종이 바뀌었으면 기존 예매를 취소한 뒤 새로 만든다 (좌석 선점은 유지)
         List<BookingSeat> pendingSeats = bookingSeatRepository
                 .findByMemberAndStatusAndSeatIds(memberId, BookingStatus.PENDING, scheduleSeatIds);
         if (!pendingSeats.isEmpty()) {
-            Booking existing = pendingSeats.get(0).getBooking();
-            boolean singleBooking = pendingSeats.stream()
-                    .allMatch(bs -> bs.getBooking().getBookingId().equals(existing.getBookingId()));
-            List<BookingSeat> existingSeats = singleBooking
-                    ? bookingSeatRepository.findAllByBooking_BookingId(existing.getBookingId())
-                    : List.of();
-            boolean same = singleBooking
-                    && existingSeats.size() == seats.size()
-                    && existingSeats.stream().allMatch(bs ->
-                    bs.getTicketType() == resolved.get(bs.getScheduleSeat().getScheduleSeatId()));
-            if (same) {
-                return existing;
+            Set<Long> pendingBookingIds = pendingSeats.stream()
+                    .map(bs -> bs.getBooking().getBookingId())
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+
+            if (pendingBookingIds.size() == 1) {
+                Booking existing = pendingSeats.get(0).getBooking();
+                List<BookingSeat> existingSeats =
+                        bookingSeatRepository.findAllByBooking_BookingId(existing.getBookingId());
+
+                Set<Long> existingSeatIds = existingSeats.stream()
+                        .map(bs -> bs.getScheduleSeat().getScheduleSeatId())
+                        .collect(Collectors.toSet());
+
+                if (existingSeatIds.equals(new HashSet<>(scheduleSeatIds))) {
+                    boolean sameTickets = existingSeats.stream().allMatch(bs ->
+                            bs.getTicketType() == resolved.get(bs.getScheduleSeat().getScheduleSeatId()));
+                    if (sameTickets) {
+                        return existing;                                           // 권종까지 같으면 기존 예매 사용
+                    }
+                    bookingCancelService.cancelPendingKeepingHolds(                // 권종만 바뀜 → 취소 후 재생성
+                            existing.getBookingId(), memberId);
+                } else {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "결제 대기 중인 예매가 있습니다. 마이페이지에서 취소하거나 결제 대기 시간이 만료된 후 다시 선택해 주세요.");
+                }
+            } else {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "결제 대기 중인 예매가 있습니다. 마이페이지에서 취소하거나 결제 대기 시간이 만료된 후 다시 선택해 주세요.");
             }
-            throw BusinessException.withData(ErrorCode.PENDING_BOOKING_EXISTS,
-                    Map.of("bookingId", existing.getBookingId()));
+        }
+
+        // 위에서 정리하고도 이 회차에 다른 좌석으로 만든 유효한 결제 대기 예매가 남아 있으면 거절한다.
+        List<Long> active = bookingRepository
+                .findActivePendingIds(memberId, scheduleId, BookingStatus.PENDING, now);
+        if (!active.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "PENDING_BOOKING_EXISTS:" + active.get(0));
         }
 
         Member member = entityManager.find(Member.class, memberId);
