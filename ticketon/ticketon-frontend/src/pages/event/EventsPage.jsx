@@ -9,6 +9,39 @@ import {
 } from '../../services/eventService';
 import './EventsPage.css';
 
+
+/*
+ * assets/event 폴더의 이미지를 한 번에 불러온다 (Vite import.meta.glob)
+ *  - eager: true      → 처음부터 다 불러옴 (이미지 주소만 가져오므로 가벼움)
+ *  - import: 'default'→ 빌드된 이미지 주소(문자열)만 받음
+ * 결과 예) { '../../assets/event/event-01.png': '/assets/event-01-a1b2c3.png', ... }
+ */
+const eventImageFiles = import.meta.glob('../../assets/event/*.{png,jpg,jpeg,webp}', {
+    eager: true,
+    import: 'default',
+});
+
+// 파일 이름 → 이미지 주소  예) 'event-01.png' → '/assets/event-01-a1b2c3.png'
+const eventImageByName = Object.fromEntries(
+    Object.entries(eventImageFiles).map(([path, url]) => [path.split('/').pop(), url])
+);
+
+const defaultEventImage = eventImageByName['ticketon-event-default.png'];
+
+/*
+ * DB image_url → 실제로 보여 줄 이미지 주소
+ *  - 비어 있으면 기본 이미지
+ *  - http(s):// 로 시작하는 외부 주소는 그대로
+ *  - '/images/events/event-01.png' 또는 'event-01.png' → 파일 이름(event-01.png)으로 assets/event 에서 찾음
+ *  - assets 에 없는 파일이면 원래 주소 그대로 (public 폴더 이미지 등)
+ */
+const resolveEventImage = (imageUrl) => {
+    if (!imageUrl) return defaultEventImage;
+    if (/^(https?:)?\/\//.test(imageUrl)) return imageUrl;
+    const fileName = imageUrl.split('/').pop();
+    return eventImageByName[fileName] ?? imageUrl;
+};
+
 const EVENT_STATUS_LABEL = {
     UPCOMING: '진행 예정',
     ACTIVE: '진행 중',
@@ -214,11 +247,11 @@ function EventsPage() {
                             >
                                 <div className="event-card-image">
                                     <img
-                                        src={item.imageUrl || '/images/ticketon-event-default.png'}
+                                        src={resolveEventImage(item.imageUrl)}
                                         alt={item.title}
                                         onError={(e) => {
                                             e.currentTarget.onerror = null;
-                                            e.currentTarget.src = '/images/ticketon-event-default.png';
+                                            e.currentTarget.src = defaultEventImage;
                                         }}
                                     />
                                 </div>
@@ -341,11 +374,11 @@ function EventsPage() {
 
                     <div className="event-detail-image">
                         <img
-                            src={event.imageUrl || '/images/ticketon-event-default.png'}
+                            src={resolveEventImage(event.imageUrl)}
                             alt={event.title}
                             onError={(e) => {
                                 e.currentTarget.onerror = null;
-                                e.currentTarget.src = '/images/ticketon-event-default.png';
+                                e.currentTarget.src = defaultEventImage;
                             }}
                         />
                     </div>

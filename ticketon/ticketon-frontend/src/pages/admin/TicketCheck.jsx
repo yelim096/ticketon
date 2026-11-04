@@ -194,7 +194,7 @@ export default function TicketCheck() {
     <div className="admin-page">
       <div className="admin-page-header">
         <div>
-          <p className="admin-breadcrumb">예매 운영</p>
+          <p className="admin-breadcrumb">관리자 › 입장 확인</p>
           <h1>입장 확인</h1>
         </div>
       </div>
