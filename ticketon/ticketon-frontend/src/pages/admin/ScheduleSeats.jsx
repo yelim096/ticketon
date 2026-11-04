@@ -10,6 +10,8 @@ import './Admin.css';
  * - 판매 가능·판매 중지 좌석을 클릭하거나 드래그로 묶어서 선택 → [판매 중지] / [판매 재개]
  * - 선점 중·예매 완료 좌석은 회원 결제와 엮여 있어 선택할 수 없다 (클릭하면 정보만 보임)
  * - 예매 상세 [배치도에서 보기]로 들어오면(?seats=&booking=) 그 예매의 좌석을 빨간 테두리로 강조
+ * - 층이 2개 이상인 공연장은 1층 · 2층 · 3층 · 전체 탭으로 나눠서 본다 (회원 좌석 화면 SeatSelect 와 같은 층 기준)
+ * - [좌석 찾기]에 "1층 B 5열 13번"처럼 입력하면 그 좌석이 있는 층으로 이동해 파란 테두리로 표시
  */
 
 const STATUS = {
@@ -33,6 +35,70 @@ const seatLabel = (s) =>
     .join(' ');
 
 const won = (v) => `${Number(v ?? 0).toLocaleString()}원`;
+
+// ----- 층 나누기 (회원 좌석 화면 SeatSelect 의 층 탭과 같은 기준) -----
+// 층 키: floor 를 문자열로 (층 정보가 없으면 '') → 숫자 순서로 정렬 (1층, 2층, 3층 …)
+const ALL_FLOORS = 'ALL';
+const floorKeyOf = (s) => String(s.floor ?? '');
+const floorNumber = (key) => {
+  const match = String(key).match(/-?\d+/);
+  return match ? Number(match[0]) : Number.POSITIVE_INFINITY;   // 층 정보 없음은 맨 뒤
+};
+const floorName = (key) => (key === '' ? '층 정보 없음' : `${key}층`);
+
+// ----- 좌석 찾기 -----
+// "1층 B 5열 13번", "1층 B구역 5열 13", "1층B5열13번", "B 5 13" 을 모두 같은 좌석으로 읽는다
+//  - 층·구역·열·번 꼬리말이 붙은 값은 그 자리로
+//  - 꼬리말 없는 값: 글자(B 등)는 구역, 숫자는 뒤에서부터 번호 → 열 → 층 순서 (1-B-5-13 = 1층 B구역 5열 13번)
+const SUFFIX_KEY = { 층: 'floor', 구역: 'section', 열: 'row', 번: 'number' };
+const normPart = (v) => String(v ?? '').trim().toUpperCase().replace(/^0+(?=\d)/, '');   // 대소문자·앞자리 0 무시
+const parseSeatQuery = (text) => {
+  const tokens = String(text)
+    .replace(/[,\-/·]/g, ' ')                  // 1-B-5-13 같은 구분자도 허용
+    .replace(/(층|구역|열|번)/g, '$1 ')          // 1층B5열 → 1층 B5열
+    .replace(/([A-Za-z])(?=\d)/g, '$1 ')        // B5열 → B 5열
+    .split(/\s+/)
+    .filter(Boolean);
+  const query = {};
+  const bare = [];
+  tokens.forEach((t) => {
+    const m = t.match(/^(.+?)(층|구역|열|번)$/);
+    if (m) query[SUFFIX_KEY[m[2]]] = m[1];
+    else bare.push(t);
+  });
+  const numbers = [];
+  bare.forEach((t) => {
+    if (query.section == null && !/^\d+$/.test(t)) query.section = t;
+    else numbers.push(t);
+  });
+  const order = ['number', 'row', 'floor', 'section'].filter((k) => query[k] == null);
+  numbers.reverse().forEach((t, i) => {
+    if (order[i]) query[order[i]] = t;
+  });
+  return query;
+};
+// 좌석도 화면에 보이는 이름(seatLabel, 예: "1층 B열 5번")을 같은 규칙으로 읽어서 비교한다
+// → 층이 floor 가 아니라 section 에 "1층"으로 들어 있는 데이터(로컬 더미 등)도 똑같이 찾힘
+const seatMatchesQuery = (s, q) => {
+  const seat = parseSeatQuery(seatLabel(s));
+  return Object.entries(q).every(([key, value]) => normPart(seat[key]) === normPart(value));
+};
+// 입력값으로 좌석 찾기. "1층 B 5" 처럼 꼬리말 없는 글자는 먼저 구역으로 보고,
+// 그런 좌석이 없으면 열로 다시 본다 (열 이름이 A·B·C 인 공연장)
+const findSeatsByText = (seats, text) => {
+  const query = parseSeatQuery(text);
+  if (Object.keys(query).length === 0) return null;
+  const candidates = [query];
+  if (query.section != null && query.row == null) {
+    const { section, ...rest } = query;
+    candidates.push({ ...rest, row: section });
+  }
+  for (const q of candidates) {
+    const hits = seats.filter((s) => seatMatchesQuery(s, q));
+    if (hits.length > 0) return hits;
+  }
+  return [];
+};
 
 // 관리자가 바꿀 수 있는 좌석인지 (판매 가능 ↔ 판매 중지)
 const isSelectable = (s) => s.status === 'AVAILABLE' || s.status === 'BLOCKED';
@@ -74,6 +140,10 @@ export default function ScheduleSeats() {
   const [gradeFilter, setGradeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [zoom, setZoom] = useState(2);
+  const [floorTab, setFloorTab] = useState(null);   // null = 아직 고르지 않음 → 가장 낮은 층
+  const [seatQuery, setSeatQuery] = useState('');    // 좌석 찾기 입력값
+  const [found, setFound] = useState(() => new Set());   // 찾은 좌석 scheduleSeatId (파란 테두리)
+  const [findMessage, setFindMessage] = useState('');
 
   // ----- 불러오기 -----
   const load = useCallback(async () => {
@@ -91,11 +161,32 @@ export default function ScheduleSeats() {
   useEffect(() => {
     setSelected(new Set());
     setFocusSeat(null);
+    setFloorTab(null);
+    setFound(new Set());
+    setFindMessage('');
     load();
   }, [load]);
 
   const seats = useMemo(() => data?.seats ?? [], [data]);
   const editable = Boolean(data?.editable);
+
+  // ----- 층 -----
+  // 층이 2개 이상일 때만 탭을 보여 준다. 기본은 가장 낮은 층, 마지막 탭 [전체]는 모든 층을 한 배치도로
+  const floorKeys = useMemo(
+    () => [...new Set(seats.map(floorKeyOf))].sort((a, b) => floorNumber(a) - floorNumber(b)),
+    [seats]
+  );
+  const hasFloors = floorKeys.length > 1;
+  const activeFloor = !hasFloors
+    ? ALL_FLOORS
+    : floorTab === ALL_FLOORS || floorKeys.includes(floorTab)
+      ? floorTab
+      : floorKeys[0];
+  // 지금 보고 있는 층의 좌석 (배치도·상태별 합계·등급별 현황·드래그 선택은 이 좌석 기준)
+  const floorSeats = useMemo(
+    () => (activeFloor === ALL_FLOORS ? seats : seats.filter((s) => floorKeyOf(s) === activeFloor)),
+    [seats, activeFloor]
+  );
 
   // 강조할 좌석 (이 회차에 실제로 있는 좌석만)
   const highlightSeats = useMemo(() => seats.filter((s) => highlight.has(s.scheduleSeatId)), [seats, highlight]);
@@ -108,21 +199,23 @@ export default function ScheduleSeats() {
     if (highlightSeats.length === 0 || shownHighlightRef.current === key) return;
     shownHighlightRef.current = key;
     setFocusSeat(highlightSeats[0]);
-    requestAnimationFrame(() => {
+    // 강조 좌석이 있는 층으로 탭을 옮긴 뒤(다시 그려진 다음) 그 좌석으로 스크롤
+    setFloorTab(floorKeyOf(highlightSeats[0]));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
       document
         .querySelector(`[data-seat-id="${highlightSeats[0].scheduleSeatId}"]`)
         ?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
-    });
+    }));
   }, [highlight, highlightSeats]);
 
   // 강조 해제: 주소의 좌석 정보만 지우고, 돌아갈 주소(state)는 그대로 둔다
   const clearHighlight = () => setSearchParams({}, { replace: true, state: navState });
 
-  // ----- 집계 (상태별 · 등급별) -----
+  // ----- 집계 (상태별 · 등급별) — 지금 보고 있는 층 기준 -----
   const summary = useMemo(() => {
     const byStatus = { AVAILABLE: 0, HELD: 0, BOOKED: 0, BLOCKED: 0 };
     const byGrade = new Map();   // 등급 → { price, total, AVAILABLE, ... }
-    seats.forEach((s) => {
+    floorSeats.forEach((s) => {
       byStatus[s.status] = (byStatus[s.status] ?? 0) + 1;
       const g = byGrade.get(s.seatGrade) ?? { price: s.price, total: 0, AVAILABLE: 0, HELD: 0, BOOKED: 0, BLOCKED: 0 };
       g.total += 1;
@@ -130,7 +223,7 @@ export default function ScheduleSeats() {
       byGrade.set(s.seatGrade, g);
     });
     return { byStatus, byGrade: [...byGrade.entries()] };
-  }, [seats]);
+  }, [floorSeats]);
 
   // 필터에 맞는 좌석 (맞지 않는 좌석은 흐리게)
   const matches = useCallback(
@@ -140,8 +233,9 @@ export default function ScheduleSeats() {
 
   // ----- 배치도 좌표 -----
   const layout = useMemo(() => {
-    const placed = seats.filter((s) => s.posX != null && s.posY != null);
-    if (placed.length === 0 || placed.length < seats.length / 2) return null;   // 좌표가 거의 없으면 목록으로
+    // 고른 층의 좌석만으로 범위를 다시 잡는다 → 2층·3층도 빈 공간 없이 왼쪽 위부터 그려짐
+    const placed = floorSeats.filter((s) => s.posX != null && s.posY != null);
+    if (placed.length === 0 || placed.length < floorSeats.length / 2) return null;   // 좌표가 거의 없으면 목록으로
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     placed.forEach((s) => {
       const x = Number(s.posX);
@@ -160,13 +254,13 @@ export default function ScheduleSeats() {
       width: maxX - minX + SEAT_W + MAP_PAD * 2,
       height: maxY - minY + SEAT_H + MAP_PAD * 2,
     };
-  }, [seats]);
+  }, [floorSeats]);
 
   // 좌표 없는 공연장: 층·구역·열 단위로 묶어서 보여 줌
   const rows = useMemo(() => {
     if (layout) return [];
     const map = new Map();
-    seats.forEach((s) => {
+    floorSeats.forEach((s) => {
       const key = [s.floor != null ? `${s.floor}층` : '', s.section, s.rowLabel ? `${s.rowLabel}열` : '']
         .filter(Boolean)
         .join(' ') || '좌석';
@@ -174,9 +268,20 @@ export default function ScheduleSeats() {
       map.get(key).push(s);
     });
     return [...map.entries()];
-  }, [seats, layout]);
+  }, [floorSeats, layout]);
 
-  // ----- 선택 -----
+  // 층별 좌석 수 · 선택 수 (탭에 표시)
+  const floorStats = useMemo(() => {
+    const stats = new Map(floorKeys.map((k) => [k, { total: 0, picked: 0 }]));
+    seats.forEach((s) => {
+      const st = stats.get(floorKeyOf(s));
+      st.total += 1;
+      if (selected.has(s.scheduleSeatId)) st.picked += 1;
+    });
+    return stats;
+  }, [seats, floorKeys, selected]);
+
+  // ----- 선택 (층과 상관없이 고른 좌석 전체 → 다른 층에서 고른 좌석도 함께 처리) -----
   const selectedSeats = useMemo(() => seats.filter((s) => selected.has(s.scheduleSeatId)), [seats, selected]);
   const toBlock = selectedSeats.filter((s) => s.status === 'AVAILABLE');
   const toUnblock = selectedSeats.filter((s) => s.status === 'BLOCKED');
@@ -201,7 +306,8 @@ export default function ScheduleSeats() {
     });
   };
 
-  const selectFiltered = () => addToSelection(seats.filter(matches));
+  // 지금 보고 있는 층에서만 고른다 (다른 층 좌석이 모르게 같이 선택되지 않게)
+  const selectFiltered = () => addToSelection(floorSeats.filter(matches));
   const clearSelection = () => setSelected(new Set());
 
   // ----- 드래그로 여러 좌석 선택 (배치도) -----
@@ -247,8 +353,8 @@ export default function ScheduleSeats() {
         x2: Math.max(d.startX, q.x),
         y2: Math.max(d.startY, q.y),
       };
-      // 상자와 조금이라도 겹치는 좌석 (필터로 흐려진 좌석은 제외)
-      const inside = seats.filter((s) => {
+      // 상자와 조금이라도 겹치는 좌석 (필터로 흐려진 좌석은 제외, 지금 보고 있는 층만)
+      const inside = floorSeats.filter((s) => {
         const pt = layout.pos.get(s.scheduleSeatId);
         if (!pt || !matches(s)) return false;
         return pt.x < box.x2 && pt.x + SEAT_W > box.x1 && pt.y < box.y2 && pt.y + SEAT_H > box.y1;
@@ -267,6 +373,53 @@ export default function ScheduleSeats() {
   const handleSeatClick = (seat) => {
     if (suppressClickRef.current) return;
     toggleSeat(seat);
+  };
+
+  // ----- 좌석 찾기 -----
+  const scrollToSeat = (seat) =>
+    // 층 탭이 바뀐 화면이 다 그려진 다음 스크롤 (강조 좌석과 같은 방식)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-seat-id="${seat.scheduleSeatId}"]`)
+        ?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    }));
+
+  const findSeat = (e) => {
+    e.preventDefault();
+    const hits = findSeatsByText(seats, seatQuery);
+    if (hits === null) {
+      setFindMessage('찾을 좌석을 입력하세요. 예) 1층 B 5열 13번');
+      return;
+    }
+    if (hits.length === 0) {
+      setFound(new Set());
+      // 이 회차 좌석 이름 형식을 예로 보여 준다 (공연장마다 구역·열 이름이 달라서)
+      setFindMessage(
+        `'${seatQuery.trim()}' 좌석을 찾지 못했습니다.` +
+          (seats.length > 0 ? ` 이 회차 좌석은 "${seatLabel(seats[0])}" 처럼 입력하세요.` : '')
+      );
+      return;
+    }
+    setFound(new Set(hits.map((s) => s.scheduleSeatId)));
+    setFocusSeat(hits[0]);
+    // 등급·상태 필터로 흐려져 있으면 잘 안 보이므로 필터를 푼다
+    setGradeFilter('');
+    setStatusFilter('');
+    // 찾은 좌석이 한 층에만 있으면 그 층으로, 여러 층에 걸치면 [전체]로
+    const hitFloors = new Set(hits.map(floorKeyOf));
+    setFloorTab(hitFloors.size > 1 ? ALL_FLOORS : floorKeyOf(hits[0]));
+    setFindMessage(
+      hits.length === 1
+        ? `${seatLabel(hits[0])} 좌석을 표시했습니다.`
+        : `${hits.length}석을 찾았습니다 (첫 좌석으로 이동): ${hits.slice(0, 5).map(seatLabel).join(', ')}${hits.length > 5 ? ' …' : ''}`
+    );
+    scrollToSeat(hits[0]);
+  };
+
+  const clearFind = () => {
+    setFound(new Set());
+    setFindMessage('');
+    setSeatQuery('');
   };
 
   // ----- 판매 중지 · 재개 -----
@@ -315,6 +468,7 @@ export default function ScheduleSeats() {
       STATUS[s.status]?.className ?? '',
       selected.has(s.scheduleSeatId) ? 'is-selected' : '',
       highlight.has(s.scheduleSeatId) ? 'is-highlight' : '',
+      found.has(s.scheduleSeatId) ? 'is-found' : '',
       s.wheelchair ? 'is-wheelchair' : '',
       matches(s) ? '' : 'is-dimmed',
       editable && isSelectable(s) ? '' : 'is-locked',
@@ -396,6 +550,34 @@ export default function ScheduleSeats() {
             </div>
           )}
 
+          {/* 층 탭 (층이 2개 이상인 공연장만): 아래 합계·배치도·등급별 현황이 이 층 기준으로 바뀜 */}
+          {hasFloors && (
+            <div className="admin-tabs admin-seat-floor-tabs" role="tablist" aria-label="층 선택">
+              {[...floorKeys, ALL_FLOORS].map((key) => {
+                const isAll = key === ALL_FLOORS;
+                const total = isAll ? seats.length : floorStats.get(key)?.total ?? 0;
+                const picked = isAll ? selected.size : floorStats.get(key)?.picked ?? 0;
+                return (
+                  <button
+                    type="button"
+                    role="tab"
+                    key={key}
+                    className="admin-tab"
+                    aria-selected={activeFloor === key}
+                    onClick={() => {
+                      setFloorTab(key);
+                      setDragBox(null);
+                    }}
+                  >
+                    {isAll ? '전체' : floorName(key)}
+                    <span className="admin-seat-floor-count">{total.toLocaleString()}</span>
+                    {picked > 0 && <b className="admin-seat-floor-badge" title="선택한 좌석">{picked}</b>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* 상태별 합계 (누르면 그 상태만 강조) */}
           <div className="admin-seat-summary">
             <button
@@ -403,8 +585,8 @@ export default function ScheduleSeats() {
               className={`admin-seat-summary-item ${statusFilter === '' ? 'is-active' : ''}`}
               onClick={() => setStatusFilter('')}
             >
-              <span>전체</span>
-              <strong>{seats.length.toLocaleString()}</strong>
+              <span>{activeFloor === ALL_FLOORS ? '전체' : `${floorName(activeFloor)} 전체`}</span>
+              <strong>{floorSeats.length.toLocaleString()}</strong>
             </button>
             {STATUS_ORDER.map((st) => (
               <button
@@ -443,6 +625,22 @@ export default function ScheduleSeats() {
                       ))}
                     </select>
                   </label>
+                  {/* 좌석 찾기: 입력한 좌석이 있는 층으로 이동해 파란 테두리로 표시 */}
+                  <form className="admin-seat-find" onSubmit={findSeat} role="search">
+                    <input
+                      type="search"
+                      value={seatQuery}
+                      onChange={(e) => setSeatQuery(e.target.value)}
+                      placeholder="좌석 찾기 예) 1층 B 5열 13번"
+                      aria-label="좌석 찾기"
+                    />
+                    <button type="submit" className="admin-btn">찾기</button>
+                    {found.size > 0 && (
+                      <button type="button" className="admin-btn admin-btn-text" onClick={clearFind}>
+                        표시 해제
+                      </button>
+                    )}
+                  </form>
                   {layout && (
                     <div className="admin-seat-zoom" role="group" aria-label="확대">
                       {ZOOMS.map((z) => (
@@ -464,6 +662,12 @@ export default function ScheduleSeats() {
                   )}
                 </div>
 
+                {findMessage && (
+                  <p className={`admin-form-help admin-seat-hint ${found.size > 0 ? '' : 'admin-error'}`} role="status">
+                    {findMessage}
+                  </p>
+                )}
+
                 {editable && (
                   <p className="admin-form-help admin-seat-hint">
                     좌석을 누르거나{layout ? ' 빈 곳에서 드래그해' : ''} 여러 좌석을 고른 뒤 아래에서 판매 중지·재개를 누르세요.
@@ -483,7 +687,7 @@ export default function ScheduleSeats() {
                         style={{ width: layout.width, height: layout.height, transform: `scale(${zoom})` }}
                         onPointerDown={handlePointerDown}
                       >
-                        {seats.map((s) => {
+                        {floorSeats.map((s) => {
                           const pt = layout.pos.get(s.scheduleSeatId);
                           if (!pt) return null;
                           return (
@@ -551,6 +755,11 @@ export default function ScheduleSeats() {
                       <i className="admin-seat-dot is-available is-highlight" /> 이 예매 좌석
                     </span>
                   )}
+                  {found.size > 0 && (
+                    <span>
+                      <i className="admin-seat-dot is-available is-found" /> 찾은 좌석
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -562,6 +771,15 @@ export default function ScheduleSeats() {
                     <p className="admin-form-help">
                       판매 가능 {toBlock.length.toLocaleString()}석 · 판매 중지 {toUnblock.length.toLocaleString()}석
                     </p>
+                    {/* 여러 층에서 골랐으면 층별 개수도 보여 준다 (다른 층 탭에서 고른 좌석도 함께 처리됨) */}
+                    {hasFloors && selected.size > 0 && (
+                      <p className="admin-form-help">
+                        {floorKeys
+                          .filter((k) => floorStats.get(k)?.picked > 0)
+                          .map((k) => `${floorName(k)} ${floorStats.get(k).picked}석`)
+                          .join(' · ')}
+                      </p>
+                    )}
                     <div className="admin-seat-action-buttons">
                       <button
                         type="button"
@@ -620,7 +838,9 @@ export default function ScheduleSeats() {
 
                 <div className="admin-card">
                   <div className="admin-card-header">
-                    <h2 className="admin-card-title">등급별 현황</h2>
+                    <h2 className="admin-card-title">
+                      등급별 현황{activeFloor !== ALL_FLOORS && ` (${floorName(activeFloor)})`}
+                    </h2>
                   </div>
                   <div className="admin-table-wrap">
                     <table className="admin-table admin-seat-grade-table">

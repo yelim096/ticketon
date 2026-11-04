@@ -186,7 +186,7 @@ export default function NoticeManage() {
   // ===== 화면 =====
   return (
     <section className="admin-page">
-      <p className="admin-breadcrumb">관리자 › 고객센터 › 공지사항 관리</p>
+      <p className="admin-breadcrumb">관리자 › 공지사항 관리</p>
       <div className="admin-page-header">
         <h1>공지사항 관리</h1>
         <button type="button" className="admin-btn admin-btn-primary admin-btn-lg" onClick={openCreateForm}>

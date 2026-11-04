@@ -2229,6 +2229,47 @@ table.sr-only {
   font-size: 12px;
 }
 
+/* 좌석 현황: 좌석 찾기 (예: 1층 B 5열 13번) */
+.admin-seat-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-seat-find input {
+  width: 220px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+}
+
+/* 좌석 현황: 층 탭 (1층 · 2층 · 3층 · 전체) */
+.admin-seat-floor-tabs {
+  margin-bottom: 12px;
+}
+
+.admin-seat-floor-count {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.admin-seat-floor-badge {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--admin-primary);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
 
 /* =========================================================
    회차 좌석 현황 · 판매 중지 (ScheduleSeats.jsx)
@@ -2405,6 +2446,12 @@ table.sr-only {
 .admin-seatmap-seat.is-dimmed {
   opacity: 0.18;
 }
+
+.admin-seatmap-seat.is-found {
+  /* [표시 해제] 전까지 계속 깜빡이고, 퍼지는 파란 테두리로 작은 좌석도 눈에 띄게 */
+  animation: admin-seat-found 0.9s ease-in-out infinite;
+}
+
 
 .admin-seatmap-seat:focus-visible {
   outline: 2px solid #2563eb;
@@ -2626,5 +2673,16 @@ table.sr-only {
 
   .dashboard-attention-list li {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+@keyframes admin-seat-found {
+  0%,
+  100% {
+    outline-color: #1f6feb;
+    box-shadow: 0 0 0 0 rgba(31, 111, 235, 0.7);
+  }
+  50% {
+    outline-color: transparent;
+    box-shadow: 0 0 0 6px rgba(31, 111, 235, 0);
   }
 }
