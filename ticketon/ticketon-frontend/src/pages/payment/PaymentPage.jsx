@@ -209,12 +209,8 @@ export default function PaymentPage() {
     : 0;
 
   const maxUsablePoints = Math.min(availablePoints, Math.max(0, total - couponDiscount));
-  const appliedPoints = usePoints
-    ? Math.min(
-      availablePoints,
-      Math.max(0, total - couponDiscount)
-    )
-    : 0;
+  const requestedPoints = Number.parseInt(pointAmount, 10) || 0;
+  const appliedPoints = Math.min(maxUsablePoints, Math.max(0, requestedPoints));
   
   const totalDiscount = couponDiscount + appliedPoints;
 
@@ -813,13 +809,15 @@ export default function PaymentPage() {
             onClick={() => {
               const scheduleId = summary.scheduleId ?? location.state?.scheduleId;
               if (scheduleId) {
-                navigate(`/schedules/${scheduleId}/seats`);
+                navigate('/booking/confirm', {
+                  state: { scheduleId, resumeTicketSelection: true },
+                });
               } else {
                 window.alert('좌석 선택 정보를 찾지 못했습니다. 예매 상세에서 다시 시도해 주세요.');
               }
             }}
           >
-            ‹ 좌석 다시 선택
+            ‹ 권종 다시 선택
           </button>
         </aside>
       </div>

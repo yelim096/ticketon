@@ -25,8 +25,7 @@ public record PaymentSummaryResponse(
         String poster,
         Long scheduleId,
         List<PaymentSummarySeat> seatDetails,
-        String buyerPhone) {}
-
+        String buyerPhone,
         String posterUrl
 ) {}
 

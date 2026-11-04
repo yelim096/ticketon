@@ -41,10 +41,9 @@ function loadCsrfToken() {
 
 api.interceptors.request.use(async (config) => {
     if (!["get", "head", "options"].includes(config.method?.toLowerCase())) {
-        // 변경 요청(POST·PUT·PATCH·DELETE)에 CSRF 토큰을 X-XSRF-TOKEN 헤더로 넣는다.
-        // 한 번 받은 토큰은 계속 쓴다 (요청마다 /auth/csrf 를 부르면 변경 요청마다 왕복이 한 번 더 생긴다)
-        // 서버가 CSRF_TOKEN_INVALID 로 거절하면 아래 응답 인터셉터가 새 토큰을 받아 한 번 다시 보낸다
-        if (!token) await loadCsrfToken();
+        // 변경 요청 직전에 서버의 현재 CSRF 토큰을 확인한다. 로그인·재시작·쿠키 갱신 뒤
+        // 모듈 메모리에 남은 토큰과 브라우저 쿠키가 달라져 모든 POST가 403 되는 상황을 막는다.
+        await loadCsrfToken();
         config.headers["X-XSRF-TOKEN"] = token;
     }
     return config;

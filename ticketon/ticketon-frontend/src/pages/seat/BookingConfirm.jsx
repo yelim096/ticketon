@@ -63,9 +63,10 @@ export default function BookingConfirm() {
         );
 
         const wanted = location.state?.scheduleSeatIds;
+        const resumeTicketSelection = location.state?.resumeTicketSelection === true;
 
         // 좌석 선택 페이지를 거치지 않고 들어온 경우(주소 직접 입력, 즐겨찾기 등)
-        if (!Array.isArray(wanted) || wanted.length === 0) {
+        if ((!Array.isArray(wanted) || wanted.length === 0) && !resumeTicketSelection) {
           navigate(
             targetScheduleId ? `/schedules/${targetScheduleId}/seats` : "/",
             { replace: true }
@@ -73,9 +74,9 @@ export default function BookingConfirm() {
           return;
         }
 
-        const mine = sameSchedule.filter((hold) =>
-          wanted.includes(hold.scheduleSeatId)
-        );
+        const mine = resumeTicketSelection
+          ? sameSchedule
+          : sameSchedule.filter((hold) => wanted.includes(hold.scheduleSeatId));
 
         // 이번 선택에 없는 예전 선점은 조용히 해제한다. 실패해도 화면은 계속 진행.
         const stale = sameSchedule

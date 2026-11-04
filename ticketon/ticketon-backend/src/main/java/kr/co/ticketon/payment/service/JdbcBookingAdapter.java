@@ -274,7 +274,8 @@ public class JdbcBookingAdapter implements BookingPort {
 
         var header = jdbcTemplate.query("""
                 SELECT b.booking_number, b.total_amount, b.coupon_discount, b.point_used, b.final_amount,
-                       b.payment_due_at, p.prfnm, v.fcltynm, ps.start_at, m.nickname, m.email,
+                       b.payment_due_at, b.schedule_id, p.prfnm, v.fcltynm, ps.start_at,
+                       m.nickname, m.email, m.phone,
                        m.point_balance,
                        (
                            SELECT pi.image_url
@@ -307,11 +308,10 @@ public class JdbcBookingAdapter implements BookingPort {
                     rs.getString("email"),
                     rs.getLong("point_balance"),
                     nz(rs.getBigDecimal("point_used")).longValue(),
-                    rs.getString("poster"),
+                    rs.getString("poster_url"),
                     rs.getLong("schedule_id"),
                     rs.getString("phone")
 
-                    rs.getString("poster_url")
 
             };
         }, bookingId, memberId);
@@ -487,8 +487,8 @@ public class JdbcBookingAdapter implements BookingPort {
                 (String) h[12],
                 (Long) h[13],
                 seatDetails,
-                (String) h[14]);
-
+                (String) h[14],
+                (String) h[12]);
     }
 
     private static BigDecimal nz(BigDecimal value) {

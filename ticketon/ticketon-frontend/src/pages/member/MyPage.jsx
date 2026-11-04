@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
-import { errorText, formatPhone, formatDateTime, notice } from "../../api/api";
+import { api, errorText, formatPhone, formatDateTime, notice } from "../../api/api";
 import {
     cancelBooking as cancelBookingRequest, getBooking, getBookings, getMyBookingSeats, getMyBookingSummary,
     getMyBookings, getMyInfo, getMyPoints, getMyPreferences, saveMyPreferences, searchMembers,
