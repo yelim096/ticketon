@@ -66,6 +66,7 @@ function EventsPage() {
 
     const user = useAuth((state) => state.user);
     const isLoggedIn = !!user;
+    const isAdmin = user?.role === 'ADMIN';
 
     const [events, setEvents] = useState([]);
     const [event, setEvent] = useState(null);
@@ -130,6 +131,12 @@ function EventsPage() {
                     from: location,
                 },
             });
+            return;
+        }
+
+        // 관리자 계정은 쿠폰을 발급받을 수 없음
+        if (isAdmin) {
+            setError('관리자 계정은 쿠폰을 발급받을 수 없습니다.');
             return;
         }
 
@@ -268,6 +275,7 @@ function EventsPage() {
 
     const canIssue =
         !!coupon &&
+        !isAdmin &&
         isCouponActive &&
         !isAlreadyIssued &&
         !isSoldOut &&
@@ -278,6 +286,8 @@ function EventsPage() {
 
     if (issuing) {
         issueButtonText = '발급 처리 중...';
+    } else if (isAdmin) {
+        issueButtonText = '관리자 계정은 발급받을 수 없습니다.';
     } else if (isAlreadyIssued) {
         issueButtonText = '이미 발급받은 쿠폰입니다.';
     } else if (isSoldOut) {

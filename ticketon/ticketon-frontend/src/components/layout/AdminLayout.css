@@ -1,3 +1,5 @@
+/* ===================== 기본 레이아웃 ===================== */
+
 .admin-shell {
   --admin-sidebar-width: 248px;
   min-height: 100vh;
@@ -7,33 +9,44 @@
   font-family: 'Pretendard', 'Noto Sans KR', system-ui, sans-serif;
 }
 
+/* ===================== 사이드바 ===================== */
+
 .admin-sidebar {
   width: var(--admin-sidebar-width);
+  height: 100vh;
+  height: 100dvh;
   flex: 0 0 var(--admin-sidebar-width);
   display: flex;
   flex-direction: column;
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 300;
-  overflow-y: auto;
+  overflow: hidden;
   background: #202127;
   color: #fff;
+  box-sizing: border-box;
   transition: width .2s, transform .2s;
 }
 
+/* ===================== 로고 영역 ===================== */
+
 .admin-sidebar-brand {
-  min-height: 76px;
+  height: 100px;
+  min-height: 100px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 20px;
+  justify-content: center;
+  padding: 16px 18px;
   border-bottom: 1px solid rgba(255, 255, 255, .1);
+  box-sizing: border-box;
 }
 
 .admin-brand-link {
   display: flex;
   align-items: center;
-  gap: 11px;
+  justify-content: center;
+  gap: 10px;
   color: #fff;
   text-decoration: none;
   min-width: 0;
@@ -42,15 +55,15 @@
 .admin-brand {
   display: flex;
   align-items: center;
-  gap: 0px;
+  gap: 0;
   flex-shrink: 0;
 }
 
 .admin-brand-mark {
   display: block;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
   background: url("../../assets/logo/ticketon-symbol.png") center / contain no-repeat;
 }
 
@@ -59,37 +72,12 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 2px;
-}
-
-.admin-brand-link { display: flex; align-items: center; gap: 11px; color: #fff; text-decoration: none; min-width: 0; }
-.admin-brand {
-    display: flex;
-    align-items: center;
-    gap: 0px;
-    flex-shrink: 0;
-}
-
-.admin-brand-mark {
-    display: block;
-    width: 36px;
-    height: 36px;
-    flex: 0 0 36px;
-    background: url("../../assets/logo/ticketon-symbol.png")
-        center / contain no-repeat;
-}
-
-.admin-brand-info {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 2px;
+  gap: 3px;
 }
 
 .admin-brand-name {
   display: block;
-  width: 180px;
+  width: 155px;
   height: 36px;
   background: url("../../assets/logo/ticketon-logo-dark.png") left center / contain no-repeat;
 }
@@ -98,10 +86,11 @@
   display: block;
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 1.5px;
-  color: #777;
-  padding: 0 30px;
+  letter-spacing: 2px;
+  color: #999;
+  padding-left: 25px;
 }
+
 .admin-mobile-close {
   display: none;
   border: 0;
@@ -111,13 +100,18 @@
   cursor: pointer;
 }
 
+/* ===================== 메뉴 영역 ===================== */
+
 .admin-sidebar-nav {
   flex: 1;
-  padding: 18px 12px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px 12px;
+  box-sizing: border-box;
 }
 
 .admin-nav-group {
-  margin-top: 22px;
+  margin-top: 19px;
 }
 
 .admin-nav-group-title {
@@ -125,41 +119,55 @@
   color: #90919e;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: .04em;
+  letter-spacing: .05em;
 }
 
+/* ===================== 메뉴 링크 ===================== */
+
 .admin-nav-link {
-  min-height: 42px;
+  min-height: 43px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 12px;
+  gap: 13px;
+  padding: 0 13px;
   margin: 3px 0;
   border-radius: 7px;
-  color: #d0d0d8;
+  color: #FFFFFF;
   text-decoration: none;
   font-size: 13px;
+  box-sizing: border-box;
+  position: relative;
   transition: background .15s, color .15s;
 }
 
 .admin-nav-link:hover {
-  background: rgba(255, 255, 255, .08);
-  color: #fff;
+  background: #F20D35;
+  color: #FFFFFF;
 }
 
 .admin-nav-link.is-active {
   background: #fb0929;
-  color: #fff;
+  color: #FFFFFF;
   font-weight: 700;
 }
 
+/* ===================== 메뉴 아이콘 ===================== */
+
 .admin-nav-icon {
-  width: 20px;
-  flex: 0 0 20px;
+  width: 21px;
+  height: 21px;
+  flex: 0 0 21px;
   display: inline-flex;
-  justify-content: center;
   align-items: center;
-  font-size: 17px;
+  justify-content: center;
+  color: currentColor;
+}
+
+.admin-nav-icon svg {
+  width: 21px;
+  height: 21px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .admin-nav-label {
@@ -168,10 +176,7 @@
   white-space: nowrap;
 }
 
-/* ===================== 사이드바 알림 숫자 (답변 대기 문의 · 환불 대기) ===================== */
-.admin-nav-link {
-  position: relative;
-}
+/* ===================== 알림 숫자 ===================== */
 
 .admin-nav-badge {
   min-width: 20px;
@@ -185,26 +190,30 @@
   font-weight: 700;
   line-height: 20px;
   text-align: center;
+  box-sizing: border-box;
 }
 
-/* 선택된 메뉴(빨간 배경) 위에서는 흰 바탕으로 뒤집어 보이게 */
 .admin-nav-link.is-active .admin-nav-badge {
   background: #fff;
   color: #fb0929;
 }
 
+/* ===================== 하단 메뉴 ===================== */
+
 .admin-sidebar-bottom {
+  flex-shrink: 0;
   padding: 12px;
   border-top: 1px solid rgba(255, 255, 255, .1);
+  box-sizing: border-box;
 }
 
 .admin-collapse-button {
   width: 100%;
+  min-height: 42px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 40px;
-  padding: 0 12px;
+  gap: 13px;
+  padding: 0 13px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -213,12 +222,15 @@
   font-size: 13px;
   text-align: left;
   cursor: pointer;
+  box-sizing: border-box;
 }
 
 .admin-collapse-button:hover {
   background: rgba(255, 255, 255, .08);
   color: #fff;
 }
+
+/* ===================== 메인 콘텐츠 ===================== */
 
 .admin-main-column {
   min-width: 0;
@@ -227,6 +239,8 @@
   margin-left: var(--admin-sidebar-width);
   transition: width .2s, margin-left .2s;
 }
+
+/* ===================== 상단바 ===================== */
 
 .admin-topbar {
   min-height: 76px;
@@ -248,7 +262,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .admin-topbar-avatar {
@@ -276,19 +290,23 @@
 }
 
 .admin-topbar-logout {
-  border: 1px solid #dedee2;
+  border: 2px solid #dedee2;
   border-radius: 6px;
   padding: 7px 10px;
   background: #fff;
   color: #333;
   font: inherit;
   cursor: pointer;
+  font-size: 14px;
+  font-weight: bolder;
 }
 
 .admin-topbar-logout:hover {
   border-color: #fb0929;
   color: #fb0929;
 }
+
+/* ===================== 메인 페이지 ===================== */
 
 .admin-main-content {
   min-width: 0;
@@ -308,13 +326,19 @@
   display: none;
 }
 
+/* ===================== 사이드바 접기 ===================== */
+
 .admin-shell--collapsed {
   --admin-sidebar-width: 76px;
 }
 
 .admin-shell--collapsed .admin-sidebar-brand {
   justify-content: center;
-  padding: 0 10px;
+  padding: 16px 8px;
+}
+
+.admin-shell--collapsed .admin-brand-link {
+  justify-content: center;
 }
 
 .admin-shell--collapsed .admin-brand-name,
@@ -324,7 +348,7 @@
 }
 
 .admin-shell--collapsed .admin-sidebar-nav {
-  padding-inline: 10px;
+  padding: 14px 10px;
 }
 
 .admin-shell--collapsed .admin-nav-link,
@@ -334,26 +358,69 @@
 }
 
 .admin-shell--collapsed .admin-nav-group {
-  margin-top: 18px;
+  margin-top: 19px;
 }
 
 .admin-shell--collapsed .admin-sidebar-bottom {
   padding-inline: 10px;
 }
 
-@media (max-width: 1000px) {
-  .admin-shell {
-    --admin-sidebar-width: 214px;
-  }
+.admin-shell--collapsed .admin-brand-info small {
+  display: none;
+}
 
-  .admin-topbar {
-    padding-inline: 20px;
-  }
+/* 접힌 메뉴의 알림 표시 */
 
-  .admin-topbar-user {
-    gap: 8px;
+@media (min-width: 761px) {
+  .admin-shell--collapsed .admin-nav-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    min-width: 8px;
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    font-size: 0;
   }
 }
+
+/* ===================== 작은 높이의 데스크톱 ===================== */
+
+@media (max-height: 850px) and (min-width: 761px) {
+  .admin-sidebar-brand {
+    height: 82px;
+    min-height: 82px;
+  }
+
+  .admin-sidebar-nav {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .admin-nav-group {
+    margin-top: 12px;
+  }
+
+  .admin-nav-group-title {
+    margin-bottom: 5px;
+  }
+
+  .admin-nav-link {
+    min-height: 38px;
+    margin: 2px 0;
+  }
+
+  .admin-sidebar-bottom {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  .admin-collapse-button {
+    min-height: 38px;
+  }
+}
+
+/* ===================== 모바일 ===================== */
 
 @media (max-width: 760px) {
 
@@ -365,6 +432,8 @@
   .admin-sidebar {
     width: 270px;
     max-width: calc(100vw - 48px);
+    height: 100vh;
+    height: 100dvh;
     transform: translateX(-100%);
   }
 
@@ -372,9 +441,30 @@
     transform: translateX(0);
   }
 
+  .admin-sidebar-brand {
+    height: 82px;
+    min-height: 82px;
+    justify-content: space-between;
+    padding: 12px 18px;
+  }
+
+  .admin-sidebar-nav {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 10px 12px;
+  }
+
+  .admin-nav-group {
+    margin-top: 16px;
+  }
+
+  .admin-nav-link {
+    min-height: 42px;
+  }
+
   .admin-shell--collapsed .admin-sidebar-brand {
     justify-content: space-between;
-    padding: 0 20px;
+    padding: 12px 18px;
   }
 
   .admin-shell--collapsed .admin-brand-name,
@@ -386,7 +476,7 @@
   .admin-shell--collapsed .admin-nav-link,
   .admin-shell--collapsed .admin-collapse-button {
     justify-content: flex-start;
-    padding-inline: 12px;
+    padding-inline: 13px;
   }
 
   .admin-shell--collapsed .admin-nav-group-title {
@@ -402,9 +492,16 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    border-radius: 25%;
+    background-color: white;
   }
 
   .admin-topbar {
+    position: sticky;
+    background-color: black;
+    color: white;
+    top: 0;
+    z-index: 200;
     min-height: 64px;
     padding: 0 14px;
     gap: 10px;
@@ -419,10 +516,7 @@
     gap: 8px;
   }
 
-  .admin-topbar-nickname {
-    display: none;
-  }
-
+  .admin-topbar-nickname,
   .admin-topbar-profile {
     display: none;
   }
@@ -443,6 +537,8 @@
   }
 }
 
+/* ===================== 작은 모바일 ===================== */
+
 @media (max-width: 420px) {
   .admin-topbar-logout {
     padding: 6px 8px;
@@ -452,19 +548,5 @@
   .admin-topbar-avatar {
     width: 29px;
     height: 29px;
-  }
-}
-
-/* 메뉴를 접었을 때(PC): 숫자 대신 아이콘 오른쪽 위 빨간 점 */
-@media (min-width: 761px) {
-  .admin-shell--collapsed .admin-nav-badge {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    min-width: 8px;
-    width: 8px;
-    height: 8px;
-    padding: 0;
-    font-size: 0;
   }
 }
