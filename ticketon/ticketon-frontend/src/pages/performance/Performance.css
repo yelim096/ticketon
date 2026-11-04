@@ -428,7 +428,8 @@
 }
 
 .more-link:hover {
-  color: #fb0929;
+  color: white;
+  background-color: #d90020;
 }
 
 .main-section-status {
@@ -529,7 +530,7 @@
   align-items: center;
   justify-content: center;
 
-  background: rgba(0, 0, 0, 0.8);
+  background: #888888;
   color: #fff;
 
   font-size: 20px;
@@ -538,10 +539,12 @@
   padding-bottom: 3px;
 }
 
+/* 1~3위 빨간색 */
 .rank-number.top-rank {
   background: #e50914;
 }
 
+/* 랭킹 그리드 위치 */
 .ranking-grid .ranking-card-wrapper .rank-number {
   bottom: 64px;
   left: 8px;

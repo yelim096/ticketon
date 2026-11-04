@@ -9,6 +9,7 @@ import {
 import AdminPagination from "../admin/AdminPagination";
 import ErrorPage from "../../components/common/ErrorPage";
 import { errorPageStatus, errorRequestId } from "../../components/common/errorPageStatus";
+import 'bootstrap-icons/font/bootstrap-icons.css';
 import "../admin/Admin.css";
 import "./Member.css";
 
@@ -201,7 +202,9 @@ function MyInfo() {
                     </div>
                     <Link className="mypage-info" to="/mypage/edit" aria-label="내 정보 — 회원정보 수정으로 이동">
                         <div className="profile">
-                            <span className="avatar" aria-hidden="true">{info.nickname.slice(0, 1)}</span>
+                            <span className="avatar" aria-hidden="true">
+                                <i className="bi bi-person-circle" style={{ fontSize: '55px' }}></i>
+                            </span>
                             <div>
                                 <p className="profile-name">{info.nickname}</p>
                                 <p className="muted">
@@ -381,9 +384,9 @@ function BookingDetail() {
         const policy = confirmed ? cancelPolicyOf(summary?.startAt, detail.booking.finalAmount) : null;
         const prompt = confirmed
             ? `확정된 예매를 취소하고 결제 환불을 요청할까요?\n` +
-              (policy && policy.fee > 0
-                  ? `취소 수수료 ${won(policy.fee)}(${policy.rate}%)를 제외한 ${won(Number(detail.booking.finalAmount ?? 0) - policy.fee)}이 환불됩니다.`
-                  : `결제 금액 ${won(detail.booking.finalAmount)}이 전액 환불됩니다.`)
+            (policy && policy.fee > 0
+                ? `취소 수수료 ${won(policy.fee)}(${policy.rate}%)를 제외한 ${won(Number(detail.booking.finalAmount ?? 0) - policy.fee)}이 환불됩니다.`
+                : `결제 금액 ${won(detail.booking.finalAmount)}이 전액 환불됩니다.`)
             : "이 예매를 취소할까요?\n선점한 좌석이 풀리고 되돌릴 수 없습니다.";
         if (!window.confirm(prompt)) {
             return;
@@ -791,14 +794,13 @@ function MemberList() {
                             <table className="admin-table">
                                 <thead>
                                     <tr>
-                                        <th>번호</th>
-                                        <th>아이디</th>
-                                        <th>이메일</th>
-                                        <th>닉네임</th>
+                                        <th className="text-center">번호</th>
+                                        <th className="text-center">아이디</th>
+                                        <th className="text-center">이메일</th>
+                                        <th className="text-center">닉네임</th>
                                         <th className="text-center">권한</th>
                                         <th className="text-center">상태</th>
-                                        <th>최근 로그인</th>
-                                        <th className="text-center">관리</th>
+                                        <th className="text-center">최근 로그인</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -810,6 +812,7 @@ function MemberList() {
                                         members.map((m) => (
                                             <tr
                                                 key={m.memberId}
+                                                style={{ textAlign: "center" }}
                                                 className={`is-clickable ${detail?.memberId === m.memberId ? "is-selected" : ""}`}
                                                 onClick={() => setDetail(m)}
                                                 // 키보드로도 열 수 있게 (Tab으로 이동 → Enter)
@@ -827,17 +830,6 @@ function MemberList() {
                                                     <span className={`admin-badge ${STATUS_BADGE[m.status] ?? ""}`}>{STATUS_TEXT[m.status]}</span>
                                                 </td>
                                                 <td className="nowrap">{formatDateTime(m.lastLoginAt)}</td>
-                                                <td className="text-center nowrap">
-                                                    {/* 줄 클릭(상세 열기)과 겹치지 않게 이벤트 전달을 막는다 */}
-                                                    <Link
-                                                        className="admin-btn"
-                                                        to={`/admin/members/${m.memberId}`}
-                                                        state={listState}
-                                                        onClick={(e) => e.stopPropagation()}
-                                                    >
-                                                        수정
-                                                    </Link>
-                                                </td>
                                             </tr>
                                         ))
                                     )}

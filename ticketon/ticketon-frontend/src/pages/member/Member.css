@@ -166,8 +166,7 @@ section.panel:not(.auth) {
     width: 60px;
     height: 60px;
     border-radius: 50%;
-    background: var(--to-black);
-    color: #ffffff;
+    color: #000000;
     font-size: 22px;
     font-weight: 800;
 }
@@ -1964,3 +1963,6 @@ section.panel.member.member-verify {
     }
 }
 
+.member .profile .avatar .bi::before {
+    vertical-align: 7.5px;
+}

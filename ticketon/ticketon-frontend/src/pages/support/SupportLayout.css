@@ -34,8 +34,8 @@
   margin: 0 0 8px;
   padding: 0 12px;
   color: #a5a0a0;
-  font-size: 12px;
-  font-weight: 400;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .support-menu-link {
@@ -48,8 +48,8 @@
   border-radius: 11px;
   color: #292929;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 400;
+  font-size: 16px;
+  font-weight: 800;
   text-decoration: none;
   transition:
     background-color 0.2s ease,
@@ -151,4 +151,15 @@
     margin-bottom: 22px;
     font-size: 22px;
   }
+}
+/* 고객센터 메뉴 아이콘 */
+.support-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  min-width: 22px;
+  margin-right: 9px;
+  font-size: 17px;
+  line-height: 1;
 }

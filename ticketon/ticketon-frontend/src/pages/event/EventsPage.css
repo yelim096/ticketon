@@ -770,3 +770,47 @@
         font-size: 15px;
     }
 }
+
+/* 종료 이벤트 카드 */
+.event-card--ended {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+/* 회색 반투명 레이어 */
+.event-card--ended::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(100, 100, 100, 0.45);
+    z-index: 2;
+    pointer-events: none;
+    border-radius: inherit;
+}
+
+/* 대각선 종료 리본 */
+.event-card--ended::before {
+    content: '종료';
+    position: absolute;
+    top: 25px;
+    right: -48px;
+    width: 190px;
+    padding: 11px 0;
+    background: #555;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    text-align: center;
+    transform: rotate(45deg);
+    z-index: 3;
+    letter-spacing: 2px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+/* 호버 시 회색 레이어만 살짝 옅게 */
+.event-card--ended:hover::after {
+    background: rgba(100, 100, 100, 0.35);
+}
