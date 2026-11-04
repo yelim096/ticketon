@@ -1,12 +1,11 @@
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     getAdminEvents,
     getAdminEvent,
     createAdminEvent,
     updateAdminEvent,
 } from '../../services/adminService';
-import './EventManage.css';
 
 const INITIAL_FORM = {
     title: '',
@@ -27,6 +26,67 @@ const STATUS_LABEL = {
     UPCOMING: '진행 예정',
     ONGOING: '진행 중',
     ENDED: '종료',
+};
+
+// 날짜를 YYYY-MM-DD 형식으로 변환
+const toDateText = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+};
+
+// 날짜에 일수 더하기
+const addDays = (date, days) => (
+    new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
+);
+
+// 빠른 기간 선택
+const PRESETS = [
+    {
+        key: '7d',
+        label: '최근 7일',
+        range: (today) => ({
+            from: addDays(today, -6),
+            to: today,
+        }),
+    },
+    {
+        key: '30d',
+        label: '최근 30일',
+        range: (today) => ({
+            from: addDays(today, -29),
+            to: today,
+        }),
+    },
+    {
+        key: 'month',
+        label: '이번 달',
+        range: (today) => ({
+            from: new Date(today.getFullYear(), today.getMonth(), 1),
+            to: today,
+        }),
+    },
+    {
+        key: '12m',
+        label: '최근 12개월',
+        range: (today) => ({
+            from: new Date(today.getFullYear(), today.getMonth() - 11, 1),
+            to: today,
+        }),
+    },
+];
+
+// 빠른 기간 선택값 생성
+const presetSearch = (key) => {
+    const preset = PRESETS.find((item) => item.key === key);
+    const { from, to } = preset.range(new Date());
+
+    return {
+        from: toDateText(from),
+        to: toDateText(to),
+    };
 };
 
 const formatDate = (value) => {
@@ -55,6 +115,11 @@ function EventManage() {
     const [editingEventId, setEditingEventId] = useState(null);
     const [form, setForm] = useState(INITIAL_FORM);
 
+    // 검색 조건
+    const [datePreset, setDatePreset] = useState('7d');
+    const [dateSearch, setDateSearch] = useState(() => presetSearch('7d'));
+    const [statusFilter, setStatusFilter] = useState('ALL');
+
     const isEditing = editingEventId !== null;
 
     const loadEvents = useCallback(async () => {
@@ -74,6 +139,54 @@ function EventManage() {
     useEffect(() => {
         loadEvents();
     }, [loadEvents]);
+
+    // 빠른 기간 선택
+    const chooseDatePreset = (key) => {
+        setDatePreset(key);
+        setDateSearch(presetSearch(key));
+    };
+
+    // 직접 날짜 선택
+    const changeDateSearch = (name, value) => {
+        setDatePreset('');
+
+        setDateSearch((prev) => ({
+            ...prev,
+            [name]: value,
+        }));
+    };
+
+    // 검색 조건 초기화
+    const resetSearch = () => {
+        setDatePreset('7d');
+        setDateSearch(presetSearch('7d'));
+        setStatusFilter('ALL');
+    };
+
+    // 기간 및 상태 필터링
+    const filteredEvents = useMemo(() => {
+        return events.filter((item) => {
+            // 이벤트 시작일 기준 검색
+            const eventStartDate = item.startAt
+                ? String(item.startAt).slice(0, 10)
+                : '';
+
+            if (dateSearch.from && (!eventStartDate || eventStartDate < dateSearch.from)) {
+                return false;
+            }
+
+            if (dateSearch.to && (!eventStartDate || eventStartDate > dateSearch.to)) {
+                return false;
+            }
+
+            // 이벤트 상태 검색
+            if (statusFilter !== 'ALL' && item.status !== statusFilter) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [events, dateSearch, statusFilter]);
 
     const handleChange = (event) => {
         const { name, value } = event.target;
@@ -99,31 +212,38 @@ function EventManage() {
     };
 
     const openEditForm = async (eventId) => {
-        setError('');
+    setError('');
 
-        try {
-            const event = await getAdminEvent(eventId);
+    try {
+        const event = await getAdminEvent(eventId);
 
-            if (!event) {
-                setError('이벤트 정보를 찾을 수 없습니다.');
-                return;
-            }
-
-            setEditingEventId(event.eventId);
-            setForm({
-                title: event.title ?? '',
-                description: event.description ?? '',
-                imageUrl: event.imageUrl ?? '',
-                startAt: toDateTimeLocal(event.startAt),
-                endAt: toDateTimeLocal(event.endAt),
-                status: event.status ?? 'UPCOMING',
-            });
-
-            setIsFormOpen(true);
-        } catch (err) {
-            setError(getErrorMessage(err));
+        if (!event) {
+            setError('이벤트 정보를 찾을 수 없습니다.');
+            return;
         }
-    };
+
+        setEditingEventId(event.eventId);
+
+        setForm({
+            title: event.title ?? '',
+            description: event.description ?? '',
+            imageUrl: event.imageUrl ?? '',
+            startAt: toDateTimeLocal(event.startAt),
+            endAt: toDateTimeLocal(event.endAt),
+            status: event.status ?? 'UPCOMING',
+        });
+
+        setIsFormOpen(true);
+
+        // 브라우저 최상단으로 부드럽게 이동
+        window.scrollTo({
+            top: 0,
+            behavior: 'smooth',
+        });
+    } catch (err) {
+        setError(getErrorMessage(err));
+    }
+};
 
     const validateForm = () => {
         if (!form.title.trim()) {
@@ -191,17 +311,31 @@ function EventManage() {
         }
     };
 
+    const getStatusClass = (status) => {
+        switch (status) {
+            case 'ONGOING':
+                return 'status-waiting';
+            case 'ENDED':
+                return 'badge-hidden';
+            default:
+                return '';
+        }
+    };
+
     return (
-        <div className="event-manage">
-            <div className="event-page-header">
+        <div className="admin-page">
+            <div className="admin-page-header">
                 <div>
+                    <p className="admin-breadcrumb">관리자 › 이벤트 관리</p>
                     <h1>이벤트 관리</h1>
-                    <p>이벤트를 등록하고 운영 정보를 관리할 수 있습니다.</p>
+                    <p className="admin-card-hint">
+                        이벤트를 등록하고 운영 정보를 관리할 수 있습니다.
+                    </p>
                 </div>
 
                 <button
                     type="button"
-                    className="event-primary-btn"
+                    className="admin-btn admin-btn-primary admin-btn-lg"
                     onClick={openCreateForm}
                 >
                     + 이벤트 등록
@@ -209,19 +343,22 @@ function EventManage() {
             </div>
 
             {error && (
-                <div className="event-error-message" role="alert">
+                <div className="admin-message admin-error" role="alert">
                     {error}
                 </div>
             )}
 
+            {/* 이벤트 등록 및 수정 */}
             {isFormOpen && (
-                <section className="event-form-section">
-                    <div className="event-section-header">
-                        <h2>{isEditing ? '이벤트 수정' : '신규 이벤트 등록'}</h2>
+                <section className="admin-card">
+                    <div className="admin-card-header">
+                        <h2 className="admin-card-title">
+                            {isEditing ? '이벤트 수정' : '신규 이벤트 등록'}
+                        </h2>
 
                         <button
                             type="button"
-                            className="event-close-btn"
+                            className="admin-btn admin-btn-text"
                             onClick={resetForm}
                             disabled={saving}
                         >
@@ -229,10 +366,12 @@ function EventManage() {
                         </button>
                     </div>
 
-                    <form onSubmit={handleSubmit}>
-                        <div className="event-form-grid">
-                            <div className="event-field event-field-full">
-                                <label htmlFor="event-title">이벤트 제목 *</label>
+                    <div className="admin-card-body">
+                        <form className="admin-form" onSubmit={handleSubmit}>
+                            <div className="admin-field">
+                                <label htmlFor="event-title">
+                                    이벤트 제목 *
+                                </label>
                                 <input
                                     id="event-title"
                                     name="title"
@@ -243,8 +382,10 @@ function EventManage() {
                                 />
                             </div>
 
-                            <div className="event-field event-field-full">
-                                <label htmlFor="event-description">이벤트 설명</label>
+                            <div className="admin-field">
+                                <label htmlFor="event-description">
+                                    이벤트 설명
+                                </label>
                                 <textarea
                                     id="event-description"
                                     name="description"
@@ -254,8 +395,10 @@ function EventManage() {
                                 />
                             </div>
 
-                            <div className="event-field event-field-full">
-                                <label htmlFor="event-image-url">이미지 URL</label>
+                            <div className="admin-field">
+                                <label htmlFor="event-image-url">
+                                    이미지 URL
+                                </label>
                                 <input
                                     id="event-image-url"
                                     name="imageUrl"
@@ -267,32 +410,40 @@ function EventManage() {
                                 />
                             </div>
 
-                            <div className="event-field">
-                                <label htmlFor="event-start-at">시작 일시 *</label>
-                                <input
-                                    id="event-start-at"
-                                    name="startAt"
-                                    type="datetime-local"
-                                    value={form.startAt}
-                                    onChange={handleChange}
-                                    required
-                                />
+                            <div className="admin-form-row">
+                                <div className="admin-field">
+                                    <label htmlFor="event-start-at">
+                                        시작 일시 *
+                                    </label>
+                                    <input
+                                        id="event-start-at"
+                                        name="startAt"
+                                        type="datetime-local"
+                                        value={form.startAt}
+                                        onChange={handleChange}
+                                        required
+                                    />
+                                </div>
+
+                                <div className="admin-field">
+                                    <label htmlFor="event-end-at">
+                                        종료 일시 *
+                                    </label>
+                                    <input
+                                        id="event-end-at"
+                                        name="endAt"
+                                        type="datetime-local"
+                                        value={form.endAt}
+                                        onChange={handleChange}
+                                        required
+                                    />
+                                </div>
                             </div>
 
-                            <div className="event-field">
-                                <label htmlFor="event-end-at">종료 일시 *</label>
-                                <input
-                                    id="event-end-at"
-                                    name="endAt"
-                                    type="datetime-local"
-                                    value={form.endAt}
-                                    onChange={handleChange}
-                                    required
-                                />
-                            </div>
-
-                            <div className="event-field">
-                                <label htmlFor="event-status">이벤트 상태 *</label>
+                            <div className="admin-field">
+                                <label htmlFor="event-status">
+                                    이벤트 상태 *
+                                </label>
                                 <select
                                     id="event-status"
                                     name="status"
@@ -310,46 +461,126 @@ function EventManage() {
                                     ))}
                                 </select>
                             </div>
-                        </div>
 
-                        <div className="event-form-actions">
-                            <button
-                                type="button"
-                                className="event-secondary-btn"
-                                onClick={resetForm}
-                                disabled={saving}
-                            >
-                                취소
-                            </button>
+                            <div className="admin-form-actions">
+                                <button
+                                    type="button"
+                                    className="admin-btn admin-btn-outline"
+                                    onClick={resetForm}
+                                    disabled={saving}
+                                >
+                                    취소
+                                </button>
 
-                            <button
-                                type="submit"
-                                className="event-primary-btn"
-                                disabled={saving}
-                            >
-                                {saving
-                                    ? '저장 중...'
-                                    : isEditing
-                                        ? '수정 저장'
-                                        : '이벤트 등록'}
-                            </button>
-                        </div>
-                    </form>
+                                <button
+                                    type="submit"
+                                    className="admin-btn admin-btn-primary"
+                                    disabled={saving}
+                                >
+                                    {saving
+                                        ? '저장 중...'
+                                        : isEditing
+                                            ? '수정 저장'
+                                            : '이벤트 등록'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
                 </section>
             )}
 
-            <section className="event-list-section">
-                <div className="event-section-header">
-                    <div>
-                        <h2>이벤트 목록</h2>
-                        <span className="event-count">
-                            총 {events.length}개
-                        </span>
+            {/* 이벤트 검색 */}
+            <section className="admin-card">
+                <div className="admin-card-body admin-filter">
+                    <div className="admin-field">
+                        빠른 기간 선택
+
+                        <div
+                            className="admin-tabs admin-sales-presets"
+                            role="tablist"
+                            aria-label="이벤트 시작일 빠른 검색"
+                        >
+                            {PRESETS.map((preset) => (
+                                <button
+                                    key={preset.key}
+                                    type="button"
+                                    role="tab"
+                                    className="admin-tab"
+                                    aria-selected={datePreset === preset.key}
+                                    onClick={() => chooseDatePreset(preset.key)}
+                                >
+                                    {preset.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
+
+                    <div className="admin-field">
+                        이벤트 시작일
+
+                        <div className="admin-date-range">
+                            <input
+                                type="date"
+                                aria-label="이벤트 시작일 검색 시작"
+                                value={dateSearch.from}
+                                max={dateSearch.to || undefined}
+                                onChange={(e) => changeDateSearch('from', e.target.value)}
+                            />
+
+                            <span>~</span>
+
+                            <input
+                                type="date"
+                                aria-label="이벤트 시작일 검색 종료"
+                                value={dateSearch.to}
+                                min={dateSearch.from || undefined}
+                                onChange={(e) => changeDateSearch('to', e.target.value)}
+                            />
+                        </div>
+                    </div>
+
+                    <label className="admin-field">
+                        이벤트 상태
+
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                        >
+                            <option value="ALL">전체</option>
+                            {STATUS_OPTIONS.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                    {option.label}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+
+                    <div className="admin-field">
+                        <span> </span>
+                        <button
+                            type="button"
+                            className="admin-btn admin-btn-outline"
+                            onClick={resetSearch}
+                        >
+                            검색 조건 초기화
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            {/* 이벤트 목록 */}
+            <section className="admin-card">
+                <div className="admin-card-header">
+                    <h2 className="admin-card-title">
+                        이벤트 목록
+                        <small>
+                            검색 결과 {filteredEvents.length}개 / 전체 {events.length}개
+                        </small>
+                    </h2>
 
                     <button
                         type="button"
-                        className="event-secondary-btn"
+                        className="admin-btn admin-btn-outline"
                         onClick={loadEvents}
                         disabled={loading}
                     >
@@ -358,16 +589,16 @@ function EventManage() {
                 </div>
 
                 {loading ? (
-                    <div className="event-empty">
+                    <div className="admin-empty">
                         이벤트 목록을 불러오는 중입니다.
                     </div>
-                ) : events.length === 0 ? (
-                    <div className="event-empty">
-                        등록된 이벤트가 없습니다.
+                ) : filteredEvents.length === 0 ? (
+                    <div className="admin-empty">
+                        검색 조건에 해당하는 이벤트가 없습니다.
                     </div>
                 ) : (
-                    <div className="event-table-wrapper">
-                        <table className="event-table">
+                    <div className="admin-table-wrap">
+                        <table className="admin-table">
                             <thead>
                                 <tr>
                                     <th>이벤트 정보</th>
@@ -379,41 +610,42 @@ function EventManage() {
                             </thead>
 
                             <tbody>
-                                {events.map((item) => (
+                                {filteredEvents.map((item) => (
                                     <tr key={item.eventId}>
                                         <td>
-                                            <div className="event-name">
-                                                {item.title}
-                                            </div>
-                                            <div className="event-subtext">
+                                            <strong>{item.title}</strong>
+                                            <div className="cell-sub">
                                                 이벤트 ID: {item.eventId}
                                             </div>
+
                                             {item.description && (
-                                                <div className="event-description">
+                                                <div className="cell-sub">
                                                     {item.description}
                                                 </div>
                                             )}
                                         </td>
 
-                                        <td>
+                                        <td className="nowrap">
                                             <div>{formatDate(item.startAt)}</div>
-                                            <div className="event-subtext">
+                                            <div className="cell-sub">
                                                 ~ {formatDate(item.endAt)}
                                             </div>
                                         </td>
 
                                         <td>
-                                            <span className={`event-status event-status-${item.status?.toLowerCase()}`}>
+                                            <span className={`admin-badge ${getStatusClass(item.status)}`}>
                                                 {STATUS_LABEL[item.status] || item.status || '-'}
                                             </span>
                                         </td>
 
-                                        <td>{formatDate(item.createdAt)}</td>
+                                        <td className="nowrap">
+                                            {formatDate(item.createdAt)}
+                                        </td>
 
                                         <td>
                                             <button
                                                 type="button"
-                                                className="event-small-btn"
+                                                className="admin-btn"
                                                 onClick={() => openEditForm(item.eventId)}
                                             >
                                                 수정

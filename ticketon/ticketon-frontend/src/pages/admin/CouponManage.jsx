@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react';
 import {
     getAdminCoupons,
@@ -6,7 +7,6 @@ import {
     updateAdminCoupon,
     deactivateAdminCoupon,
 } from '../../services/adminService';
-import './CouponManage.css';
 import { getMemberEvents } from '../../services/eventService';
 
 const INITIAL_FORM = {
@@ -31,17 +31,14 @@ const STATUS_LABEL = {
 
 const formatDate = (value) => {
     if (!value) return '-';
-
     return String(value).replace('T', ' ').slice(0, 16);
 };
 
-const getErrorMessage = (error) => {
-    return (
-        error?.response?.data?.message ||
-        error?.message ||
-        '요청 처리 중 오류가 발생했습니다.'
-    );
-};
+const getErrorMessage = (error) => (
+    error?.response?.data?.message ||
+    error?.message ||
+    '요청 처리 중 오류가 발생했습니다.'
+);
 
 function CouponManage() {
     const [events, setEvents] = useState([]);
@@ -72,17 +69,7 @@ function CouponManage() {
             setLoading(false);
         }
     }, []);
-    const getEventTitle = (eventId) => {
-        if (eventId == null) return '일반 쿠폰';
 
-        const event = events.find(
-            (item) => Number(item.eventId) === Number(eventId)
-        );
-
-        return event
-            ? `${event.title} (ID: ${event.eventId})`
-            : `이벤트 ID: ${eventId}`;
-    };
     const loadEvents = useCallback(async () => {
         setEventsLoading(true);
 
@@ -95,10 +82,23 @@ function CouponManage() {
             setEventsLoading(false);
         }
     }, []);
+
     useEffect(() => {
         loadCoupons();
         loadEvents();
     }, [loadCoupons, loadEvents]);
+
+    const getEventTitle = (eventId) => {
+        if (eventId == null) return '일반 쿠폰';
+
+        const event = events.find(
+            (item) => Number(item.eventId) === Number(eventId)
+        );
+
+        return event
+            ? `${event.title} (ID: ${event.eventId})`
+            : `이벤트 ID: ${eventId}`;
+    };
 
     const handleChange = (event) => {
         const { name, value } = event.target;
@@ -111,7 +111,6 @@ function CouponManage() {
             'eventId',
         ];
 
-        // 숫자 입력 항목은 정수만 허용
         if (
             integerFields.includes(name) &&
             value !== '' &&
@@ -142,15 +141,11 @@ function CouponManage() {
         setIsFormOpen(true);
     };
 
-
     const openEditForm = async (couponId) => {
-        console.log('[쿠폰 수정] 상세 조회 시작:', couponId);
         setError('');
 
         try {
             const coupon = await getAdminCoupon(couponId);
-
-            console.log('[쿠폰 수정] 상세 조회 결과:', coupon);
 
             if (!coupon) {
                 setError('쿠폰 정보를 찾을 수 없습니다.');
@@ -178,12 +173,16 @@ function CouponManage() {
             });
 
             setIsFormOpen(true);
+
+            // 브라우저 최상단으로 부드럽게 이동
+            window.scrollTo({
+                top: 0,
+                behavior: 'smooth',
+            });
         } catch (err) {
-            console.error('[쿠폰 수정] 상세 조회 실패:', err);
             setError(getErrorMessage(err));
         }
     };
-
 
     const validateForm = () => {
         if (!form.name.trim()) {
@@ -319,17 +318,33 @@ function CouponManage() {
         return Math.max(0, total - issued);
     };
 
+    const getStatusClass = (status) => {
+        switch (status) {
+            case 'ACTIVE':
+                return 'badge-active';
+            case 'EXPIRED':
+            case 'INACTIVE':
+            case 'EXHAUSTED':
+                return 'badge-hidden';
+            default:
+                return '';
+        }
+    };
+
     return (
-        <div className="coupon-manage">
-            <div className="coupon-page-header">
+        <div className="admin-page">
+            <div className="admin-page-header">
                 <div>
+                    <p class="admin-breadcrumb">관리자 › 쿠폰 관리</p>
                     <h1>쿠폰 관리</h1>
-                    <p>쿠폰을 등록하고 발급 현황을 관리할 수 있습니다.</p>
+                    <p className="admin-card-hint">
+                        쿠폰을 등록하고 발급 현황을 관리할 수 있습니다.
+                    </p>
                 </div>
 
                 <button
                     type="button"
-                    className="coupon-primary-btn"
+                    className="admin-btn admin-btn-primary admin-btn-lg"
                     onClick={openCreateForm}
                 >
                     + 쿠폰 등록
@@ -337,18 +352,21 @@ function CouponManage() {
             </div>
 
             {error && (
-                <div className="coupon-error-message" role="alert">
+                <div className="admin-message admin-error" role="alert">
                     {error}
                 </div>
             )}
 
             {isFormOpen && (
-                <section className="coupon-form-section">
-                    <div className="coupon-section-header">
-                        <h2>{isEditing ? '쿠폰 수정' : '신규 쿠폰 등록'}</h2>
+                <section className="admin-card">
+                    <div className="admin-card-header">
+                        <h2 className="admin-card-title">
+                            {isEditing ? '쿠폰 수정' : '신규 쿠폰 등록'}
+                        </h2>
+
                         <button
                             type="button"
-                            className="coupon-close-btn"
+                            className="admin-btn admin-btn-text"
                             onClick={resetForm}
                             disabled={saving}
                         >
@@ -356,166 +374,188 @@ function CouponManage() {
                         </button>
                     </div>
 
-                    {hasIssuedCoupons && (
-                        <div className="coupon-notice">
-                            이미 {issuedCount}개의 쿠폰이 발급되었습니다.
-                            이름과 설명만 수정할 수 있으며, 총 발급 수량은
-                            발급 수량보다 적게 설정할 수 없습니다.
-                        </div>
-                    )}
+                    <div className="admin-card-body">
+                        {hasIssuedCoupons && (
+                            <div className="admin-member-filter">
+                                이미 {issuedCount}개의 쿠폰이 발급되었습니다.
+                                이름과 설명을 수정할 수 있으며, 총 발급 수량은
+                                발급 수량보다 적게 설정할 수 없습니다.
+                            </div>
+                        )}
 
-                    <form onSubmit={handleSubmit}>
-                        <div className="coupon-form-grid">
-                            <div className="coupon-field">
-                                <label htmlFor="coupon-name">쿠폰명 *</label>
-                                <input
-                                    id="coupon-name"
-                                    name="name"
-                                    value={form.name}
-                                    onChange={handleChange}
-                                    maxLength={100}
-                                    required
-                                />
+                        <form className="admin-form" onSubmit={handleSubmit}>
+                            <div className="admin-form-row">
+                                <div className="admin-field">
+                                    <label htmlFor="coupon-name">
+                                        쿠폰명 *
+                                    </label>
+                                    <input
+                                        id="coupon-name"
+                                        name="name"
+                                        value={form.name}
+                                        onChange={handleChange}
+                                        maxLength={100}
+                                        required
+                                    />
+                                </div>
+
+                                <div className="admin-field">
+                                    <label htmlFor="coupon-event">
+                                        연결 이벤트
+                                    </label>
+                                    <select
+                                        id="coupon-event"
+                                        name="eventId"
+                                        value={form.eventId}
+                                        onChange={handleChange}
+                                        disabled={hasIssuedCoupons || eventsLoading}
+                                    >
+                                        <option value="">이벤트 연결 안 함</option>
+                                        {events.map((item) => (
+                                            <option
+                                                key={item.eventId}
+                                                value={item.eventId}
+                                            >
+                                                {item.title} (ID: {item.eventId})
+                                            </option>
+                                        ))}
+                                    </select>
+
+                                    {eventsLoading && (
+                                        <p className="admin-form-help">
+                                            이벤트 목록을 불러오는 중입니다.
+                                        </p>
+                                    )}
+
+                                    {!eventsLoading && events.length === 0 && (
+                                        <p className="admin-form-help">
+                                            등록된 이벤트가 없습니다.
+                                        </p>
+                                    )}
+                                </div>
                             </div>
 
-                            <div className="coupon-field">
-                                <label htmlFor="coupon-event">연결 이벤트</label>
-
-                                <select
-                                    id="coupon-event"
-                                    name="eventId"
-                                    value={form.eventId}
-                                    onChange={handleChange}
-                                    disabled={hasIssuedCoupons || eventsLoading}
-                                >
-                                    <option value="">이벤트 연결 안 함</option>
-
-                                    {events.map((item) => (
-                                        <option
-                                            key={item.eventId}
-                                            value={item.eventId}
-                                        >
-                                            {item.title} (ID: {item.eventId})
-                                        </option>
-                                    ))}
-                                </select>
-
-                                {eventsLoading && (
-                                    <small>이벤트 목록을 불러오는 중입니다.</small>
-                                )}
-
-                                {!eventsLoading && events.length === 0 && (
-                                    <small>등록된 이벤트가 없습니다.</small>
-                                )}
-                            </div>
-
-                            <div className="coupon-field coupon-field-full">
-                                <label htmlFor="coupon-description">쿠폰 설명</label>
+                            <div className="admin-field">
+                                <label htmlFor="coupon-description">
+                                    쿠폰 설명
+                                </label>
                                 <textarea
                                     id="coupon-description"
                                     name="description"
                                     value={form.description}
                                     onChange={handleChange}
-                                    rows="3"
+                                    rows={3}
                                     maxLength={500}
                                 />
                             </div>
 
-                            <div className="coupon-field">
-                                <label htmlFor="coupon-discount-type">할인 유형 *</label>
-                                <select
-                                    id="coupon-discount-type"
-                                    name="discountType"
-                                    value={form.discountType}
-                                    onChange={handleChange}
-                                    disabled={hasIssuedCoupons}
-                                >
-                                    <option value="FIXED">정액 할인</option>
-                                    <option value="RATE">정률 할인</option>
-                                </select>
-                            </div>
+                            <div className="admin-form-row">
+                                <div className="admin-field">
+                                    <label htmlFor="coupon-discount-type">
+                                        할인 유형 *
+                                    </label>
+                                    <select
+                                        id="coupon-discount-type"
+                                        name="discountType"
+                                        value={form.discountType}
+                                        onChange={handleChange}
+                                        disabled={hasIssuedCoupons}
+                                    >
+                                        <option value="FIXED">정액 할인</option>
+                                        <option value="RATE">정률 할인</option>
+                                    </select>
+                                </div>
 
-                            <div className="coupon-field">
-                                <label htmlFor="coupon-discount-value">
-                                    {form.discountType === 'FIXED'
-                                        ? '할인 금액 *'
-                                        : '할인율(%) *'}
-                                </label>
-                                <input
-                                    id="coupon-discount-value"
-                                    name="discountValue"
-                                    type="text"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    value={form.discountValue}
-                                    onChange={handleChange}
-                                    disabled={hasIssuedCoupons}
-                                    required
-                                />
-                            </div>
-
-                            <div className="coupon-field">
-                                <label htmlFor="coupon-min-order">
-                                    최소 주문 금액
-                                </label>
-                                <input
-                                    id="coupon-min-order"
-                                    name="minOrderAmount"
-                                    type="text"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    value={form.minOrderAmount}
-                                    onChange={handleChange}
-                                    disabled={hasIssuedCoupons}
-                                />
-                            </div>
-
-                            {form.discountType === 'RATE' && (
-                                <div className="coupon-field">
-                                    <label htmlFor="coupon-max-discount">
-                                        최대 할인 금액 *
+                                <div className="admin-field">
+                                    <label htmlFor="coupon-discount-value">
+                                        {form.discountType === 'FIXED'
+                                            ? '할인 금액 *'
+                                            : '할인율(%) *'}
                                     </label>
                                     <input
-                                        id="coupon-max-discount"
-                                        name="maxDiscountAmount"
+                                        id="coupon-discount-value"
+                                        name="discountValue"
                                         type="text"
                                         inputMode="numeric"
                                         pattern="[0-9]*"
-                                        value={form.maxDiscountAmount}
+                                        value={form.discountValue}
                                         onChange={handleChange}
                                         disabled={hasIssuedCoupons}
                                         required
                                     />
                                 </div>
-                            )}
-
-                            <div className="coupon-field">
-                                <label htmlFor="coupon-valid-from">사용 시작일 *</label>
-                                <input
-                                    id="coupon-valid-from"
-                                    name="validFrom"
-                                    type="datetime-local"
-                                    value={form.validFrom}
-                                    onChange={handleChange}
-                                    disabled={hasIssuedCoupons}
-                                    required
-                                />
                             </div>
 
-                            <div className="coupon-field">
-                                <label htmlFor="coupon-valid-until">사용 종료일 *</label>
-                                <input
-                                    id="coupon-valid-until"
-                                    name="validUntil"
-                                    type="datetime-local"
-                                    value={form.validUntil}
-                                    onChange={handleChange}
-                                    disabled={hasIssuedCoupons}
-                                    required
-                                />
+                            <div className="admin-form-row">
+                                <div className="admin-field">
+                                    <label htmlFor="coupon-min-order">
+                                        최소 주문 금액
+                                    </label>
+                                    <input
+                                        id="coupon-min-order"
+                                        name="minOrderAmount"
+                                        type="text"
+                                        inputMode="numeric"
+                                        pattern="[0-9]*"
+                                        value={form.minOrderAmount}
+                                        onChange={handleChange}
+                                        disabled={hasIssuedCoupons}
+                                    />
+                                </div>
+
+                                {form.discountType === 'RATE' && (
+                                    <div className="admin-field">
+                                        <label htmlFor="coupon-max-discount">
+                                            최대 할인 금액 *
+                                        </label>
+                                        <input
+                                            id="coupon-max-discount"
+                                            name="maxDiscountAmount"
+                                            type="text"
+                                            inputMode="numeric"
+                                            pattern="[0-9]*"
+                                            value={form.maxDiscountAmount}
+                                            onChange={handleChange}
+                                            disabled={hasIssuedCoupons}
+                                            required
+                                        />
+                                    </div>
+                                )}
                             </div>
 
-                            <div className="coupon-field">
+                            <div className="admin-form-row">
+                                <div className="admin-field">
+                                    <label htmlFor="coupon-valid-from">
+                                        사용 시작일 *
+                                    </label>
+                                    <input
+                                        id="coupon-valid-from"
+                                        name="validFrom"
+                                        type="datetime-local"
+                                        value={form.validFrom}
+                                        onChange={handleChange}
+                                        disabled={hasIssuedCoupons}
+                                        required
+                                    />
+                                </div>
+
+                                <div className="admin-field">
+                                    <label htmlFor="coupon-valid-until">
+                                        사용 종료일 *
+                                    </label>
+                                    <input
+                                        id="coupon-valid-until"
+                                        name="validUntil"
+                                        type="datetime-local"
+                                        value={form.validUntil}
+                                        onChange={handleChange}
+                                        disabled={hasIssuedCoupons}
+                                        required
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="admin-field">
                                 <label htmlFor="coupon-total-quantity">
                                     총 발급 수량 *
                                 </label>
@@ -529,50 +569,51 @@ function CouponManage() {
                                     onChange={handleChange}
                                     required
                                 />
+
                                 {hasIssuedCoupons && (
-                                    <small>최소 {issuedCount}개 이상 입력해야 합니다.</small>
+                                    <p className="admin-form-help">
+                                        최소 {issuedCount}개 이상 입력해야 합니다.
+                                    </p>
                                 )}
                             </div>
-                        </div>
 
-                        <div className="coupon-form-actions">
-                            <button
-                                type="button"
-                                className="coupon-secondary-btn"
-                                onClick={resetForm}
-                                disabled={saving}
-                            >
-                                취소
-                            </button>
+                            <div className="admin-form-actions">
+                                <button
+                                    type="button"
+                                    className="admin-btn admin-btn-outline"
+                                    onClick={resetForm}
+                                    disabled={saving}
+                                >
+                                    취소
+                                </button>
 
-                            <button
-                                type="submit"
-                                className="coupon-primary-btn"
-                                disabled={saving}
-                            >
-                                {saving
-                                    ? '저장 중...'
-                                    : isEditing
-                                        ? '수정 저장'
-                                        : '쿠폰 등록'}
-                            </button>
-                        </div>
-                    </form>
+                                <button
+                                    type="submit"
+                                    className="admin-btn admin-btn-primary"
+                                    disabled={saving}
+                                >
+                                    {saving
+                                        ? '저장 중...'
+                                        : isEditing
+                                            ? '수정 저장'
+                                            : '쿠폰 등록'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
                 </section>
             )}
 
-            <section className="coupon-list-section">
-                <div className="coupon-section-header">
-                    <div>
-                        <h2>쿠폰 목록</h2>
-                        <span className="coupon-count">
-                            총 {coupons.length}개
-                        </span>
-                    </div>
+            <section className="admin-card">
+                <div className="admin-card-header">
+                    <h2 className="admin-card-title">
+                        쿠폰 목록
+                        <small>총 {coupons.length}개</small>
+                    </h2>
 
                     <button
                         type="button"
-                        className="coupon-secondary-btn"
+                        className="admin-btn admin-btn-outline"
                         onClick={loadCoupons}
                         disabled={loading}
                     >
@@ -581,16 +622,16 @@ function CouponManage() {
                 </div>
 
                 {loading ? (
-                    <div className="coupon-empty">
+                    <div className="admin-empty">
                         쿠폰 목록을 불러오는 중입니다.
                     </div>
                 ) : coupons.length === 0 ? (
-                    <div className="coupon-empty">
+                    <div className="admin-empty">
                         등록된 쿠폰이 없습니다.
                     </div>
                 ) : (
-                    <div className="coupon-table-wrapper">
-                        <table className="coupon-table">
+                    <div className="admin-table-wrap">
+                        <table className="admin-table">
                             <thead>
                                 <tr>
                                     <th>쿠폰 정보</th>
@@ -611,16 +652,14 @@ function CouponManage() {
                                     return (
                                         <tr key={coupon.couponId}>
                                             <td>
-                                                <div className="coupon-name">
-                                                    {coupon.name}
-                                                </div>
-                                                <div className="coupon-subtext">
+                                                <strong>{coupon.name}</strong>
+                                                <div className="cell-sub">
                                                     쿠폰 ID: {coupon.couponId}
-                                                    {' · '}
+                                                    <span style={{ margin: '0 15px' }}>|</span>
                                                     {getEventTitle(coupon.eventId)}
                                                 </div>
                                                 {coupon.description && (
-                                                    <div className="coupon-description">
+                                                    <div className="cell-sub">
                                                         {coupon.description}
                                                     </div>
                                                 )}
@@ -634,9 +673,10 @@ function CouponManage() {
                                                             coupon.discountValue
                                                         ).toLocaleString()}원`}
                                                 </strong>
+
                                                 {coupon.discountType === 'RATE' &&
                                                     coupon.maxDiscountAmount != null && (
-                                                        <div className="coupon-subtext">
+                                                        <div className="cell-sub">
                                                             최대{' '}
                                                             {Number(
                                                                 coupon.maxDiscountAmount
@@ -646,60 +686,49 @@ function CouponManage() {
                                                     )}
                                             </td>
 
-                                            <td>
+                                            <td className="nowrap">
                                                 <div>{formatDate(coupon.validFrom)}</div>
-                                                <div className="coupon-subtext">
+                                                <div className="cell-sub">
                                                     ~ {formatDate(coupon.validUntil)}
                                                 </div>
                                             </td>
 
-                                            <td>
-                                                <div className="coupon-quantity">
+                                            <td className="nowrap">
+                                                <strong>
                                                     {issued.toLocaleString()} /{' '}
                                                     {total.toLocaleString()}개
-                                                </div>
-                                                <div className="coupon-subtext">
+                                                </strong>
+                                                <div className="cell-sub">
                                                     잔여 {remaining.toLocaleString()}개
                                                 </div>
                                             </td>
 
                                             <td>
-                                                <span
-                                                    className={`coupon-status ${coupon.status === 'ACTIVE'
-                                                        ? 'is-active'
-                                                        : 'is-inactive'
-                                                        }`}
-                                                >
+                                                <span className={`admin-badge ${getStatusClass(coupon.status)}`}>
                                                     {STATUS_LABEL[coupon.status] ||
                                                         coupon.status ||
                                                         '-'}
                                                 </span>
                                             </td>
 
-                                            <td>
-                                                <div className="coupon-row-actions">
+                                            <td className="nowrap">
+                                                <button
+                                                    type="button"
+                                                    className="admin-btn"
+                                                    onClick={() => openEditForm(coupon.couponId)}
+                                                >
+                                                    수정
+                                                </button>
+
+                                                {coupon.status === 'ACTIVE' && (
                                                     <button
                                                         type="button"
-                                                        className="coupon-small-btn"
-                                                        onClick={() =>
-                                                            openEditForm(coupon.couponId)
-                                                        }
+                                                        className="admin-btn perf-delete-btn"
+                                                        onClick={() => handleDeactivate(coupon)}
                                                     >
-                                                        수정
+                                                        비활성화
                                                     </button>
-
-                                                    {coupon.status === 'ACTIVE' && (
-                                                        <button
-                                                            type="button"
-                                                            className="coupon-small-btn danger"
-                                                            onClick={() =>
-                                                                handleDeactivate(coupon)
-                                                            }
-                                                        >
-                                                            비활성화
-                                                        </button>
-                                                    )}
-                                                </div>
+                                                )}
                                             </td>
                                         </tr>
                                     );

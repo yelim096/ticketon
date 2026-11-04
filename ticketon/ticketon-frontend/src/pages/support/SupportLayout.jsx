@@ -31,7 +31,7 @@ export default function SupportLayout() {
               `support-menu-link ${isNotice && isActive ? 'active' : ''}`
             }
           >
-            <span className="support-menu-icon" aria-hidden="true">♧</span>
+            <i className="bi bi-megaphone-fill support-menu-icon" aria-hidden="true"></i>
             <span>공지사항</span>
           </NavLink>
 
@@ -41,7 +41,7 @@ export default function SupportLayout() {
               `support-menu-link ${isActive ? 'active' : ''}`
             }
           >
-            <span className="support-menu-icon" aria-hidden="true">ⓘ</span>
+            <i className="bi bi-question-circle-fill support-menu-icon" aria-hidden="true"></i>
             <span>자주 묻는 질문</span>
           </NavLink>
         </div>
@@ -55,7 +55,7 @@ export default function SupportLayout() {
               `support-menu-link ${isActive ? 'active' : ''}`
             }
           >
-            <span className="support-menu-icon" aria-hidden="true">☏</span>
+            <i className="bi bi-chat-dots-fill support-menu-icon" aria-hidden="true"></i>
             <span>1:1 문의</span>
           </NavLink>
         </div>

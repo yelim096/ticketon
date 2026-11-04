@@ -70,6 +70,16 @@ function EventsPage() {
     const [events, setEvents] = useState([]);
     const [event, setEvent] = useState(null);
 
+    // 종료된 이벤트는 목록의 가장 아래에 표시
+    const sortedEvents = [...events].sort((a, b) => {
+        const aEnded = String(a.status || '').toUpperCase() === 'ENDED';
+        const bEnded = String(b.status || '').toUpperCase() === 'ENDED';
+
+        if (aEnded && !bEnded) return 1;
+        if (!aEnded && bEnded) return -1;
+        return 0;
+    });
+
     const [loading, setLoading] = useState(true);
     const [issuing, setIssuing] = useState(false);
 
@@ -196,10 +206,10 @@ function EventsPage() {
                     </div>
                 ) : (
                     <section className="events-list">
-                        {events.map((item) => (
+                        {sortedEvents.map((item) => (
                             <Link
                                 to={`/events/${item.eventId}`}
-                                className="event-card"
+                                className={`event-card ${String(item.status || '').toUpperCase() === 'ENDED' ? 'event-card--ended' : ''}`}
                                 key={item.eventId}
                             >
                                 <div className="event-card-image">
