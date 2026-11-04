@@ -5,15 +5,11 @@ import { performanceService } from '../../services/performanceService';
 import scheduleService from '../../services/scheduleService';
 import wishlistService from '../../services/wishlistService';
 import './Performance.css';
-import wishlistService from '../../services/wishlistService';
 
 export default function PerformanceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const user = useAuth((state) => state.user);
 
-  // 로그인한 사용자 정보 조회
-  const user = useAuth((s) => s.user);
   const [detail, setDetail] = useState(null);
   // 로그인한 사용자 정보 조회
   const user = useAuth((s) => s.user);
