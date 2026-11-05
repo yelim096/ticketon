@@ -326,13 +326,13 @@ export default function AdminDashboard() {
                       <td>
                         <Link
                           className="admin-link-btn"
-                          to="/admin/inquiries"
+                          to={`/admin/inquiries?inquiryId=${inquiry.id}`}
                         >
                           {inquiry.title}
                         </Link>
                       </td>
                       <td>
-                        {inquiry.loginId ?? inquiry.nickname}
+                        {inquiry.loginId ?? inquiry.name}
                       </td>
                       <td className="nowrap">
                         {formatDateTime(inquiry.createdAt)}
@@ -385,7 +385,7 @@ export default function AdminDashboard() {
                         {booking.bookingNumber}
                       </td>
                       <td>
-                        {booking.loginId ?? booking.nickname}
+                        {booking.loginId ?? booking.name}
                       </td>
                       <td className="nowrap">
                         {formatWon(booking.finalAmount)}

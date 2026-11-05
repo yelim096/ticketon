@@ -142,18 +142,22 @@ public class AdminScheduleSeatService {
      * 회차마다, 등급마다 INSERT ... SELECT 1번.
      * 호출하는 쪽 트랜잭션 안에서 실행된다 → 좌석 생성이 실패하면 회차 저장도 같이 취소됨
      * (JPA 로 저장한 회차가 DB 에 먼저 들어가 있어야 하므로, 부르기 전에 flush 할 것)
+     *
+     * batchUpdate 를 쓰지 않는 이유:
+     *   MariaDB 드라이버(3.x)는 batchUpdate 를 bulk 프로토콜로 보내는데, 이 프로토콜은 INSERT ... SELECT 를 지원하지 않는다
+     *   ("This command is not supported in the prepared statement protocol yet" → 500)
+     *   문장 수가 "회차 × 등급" (회차 1개·등급 4개면 4번)이라 한 번씩 보내도 충분히 빠르다
+     *   (좌석 2천 개를 한 문장으로 넣는 건 그대로라, 좌석마다 INSERT 하는 것보다 훨씬 적다)
      */
     @Transactional
     public void createSeats(List<Long> scheduleIds, SeatPlan plan) {
         if (!plan.hasSeats() || scheduleIds.isEmpty()) {
             return;
         }
-        List<Object[]> batch = new ArrayList<>();
         for (Long scheduleId : scheduleIds) {
             plan.prices().forEach((grade, price) ->
-                    batch.add(new Object[] {scheduleId, price, plan.placeId(), grade}));
+                    jdbcTemplate.update(INSERT_SEATS_SQL, scheduleId, price, plan.placeId(), grade));
         }
-        jdbcTemplate.batchUpdate(INSERT_SEATS_SQL, batch);
     }
 
     // ===================== 회차 취소: 좌석 판매 중지 =====================

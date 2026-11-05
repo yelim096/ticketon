@@ -32,7 +32,7 @@ export const showFaq = async(id) => {
 export const getAdminInquiries = async ({ status = '', q = '', page = 0, size = 10 } = {}) => {
   const params = { page, size };
   if (status) params.status = status;
-  if (q) params.q = q;   // 제목·내용·아이디·닉네임·이메일 검색 (비우면 전체)
+  if (q) params.q = q;   // 제목·내용·아이디·이름·이메일 검색 (비우면 전체)
   const { data } = await api.get('/admin/inquiries', { params });
   return data.data; // { content: [...], page: { size, number, totalElements, totalPages } }
 };
@@ -41,6 +41,12 @@ export const getAdminInquiries = async ({ status = '', q = '', page = 0, size = 
 export const answerInquiry = async(id, answer) => {
     await api.put(`/admin/inquiries/${id}/answer`, { answer });
 }
+
+// 문의 1건 상세 (대시보드 "최근 문의"에서 바로 열 때)
+export const getAdminInquiry = async (id) => {
+  const { data } = await api.get(`/admin/inquiries/${id}`);
+  return data.data;
+};
 
 //==== 대시보드 ====
 // 대시보드 요약
@@ -329,6 +335,12 @@ export const checkAdminTicket = async (code) => {
   return data.data;
 };
 
+// 회차별 티켓 명단 (입장·미입장, 취소 제외) → [검표 조회와 같은 모양 { ticketId, seatLabel, memberNickname, ticketStatus, usedAt, checkable, ... }]
+export const getScheduleTickets = async (scheduleId) => {
+  const { data } = await api.get(`/admin/tickets/schedules/${scheduleId}`);
+  return data.data;
+};
+
 // 입장 처리 → 처리 후 티켓 정보 (ticketStatus: 'USED', usedAt)
 export const checkInAdminTicket = async (ticketId) => {
   const { data } = await api.post(`/admin/tickets/${ticketId}/check-in`);
@@ -450,5 +462,88 @@ export const createAdminEvent = async (eventData) => {
 
 export const updateAdminEvent = async (eventId, eventData) => {
     const { data } = await api.put(`/admin/events/${eventId}`, eventData);
+    return data.data;
+};
+
+// 이벤트 이미지 업로드
+export const uploadAdminEventImage = async (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const { data } = await api.post('/admin/events/image', formData);
+
+    return data.data.imageUrl;
+};
+
+// 이벤트 이미지 정리
+export const deleteAdminEventImage = async (imageUrl) => {
+    const { data } = await api.delete('/admin/events/image', {
+        params: { imageUrl },
+    });
+
+    return data.data;
+};
+
+// 공연 이미지 파일 업로드
+export const uploadAdminPerformanceImage = async (performanceId, imageType, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const { data } = await api.post(
+        `/admin/performances/${performanceId}/images`,
+        formData,
+        {
+            params: { imageType }
+        }
+    );
+
+    return data.data;
+};
+
+// 공연 외부 이미지 URL 등록
+export const addAdminPerformanceImageUrl = async (performanceId, imageType, imageUrl) => {
+    const { data } = await api.post(
+        `/admin/performances/${performanceId}/images/url`,
+        {
+            imageType,
+            imageUrl
+        }
+    );
+
+    return data.data;
+};
+
+// 공연 이미지 목록 조회
+export const getAdminPerformanceImages = async (performanceId, imageType) => {
+    const { data } = await api.get(
+        `/admin/performances/${performanceId}/images`,
+        {
+            params: { imageType }
+        }
+    );
+
+    return data.data;
+};
+
+// 공연 이미지 삭제
+export const deleteAdminPerformanceImage = async (performanceId, imageId) => {
+    const { data } = await api.delete(
+        `/admin/performances/${performanceId}/images/${imageId}`
+    );
+
+    return data.data;
+};
+
+// INTRO 이미지 순서 변경
+export const updateAdminPerformanceImageOrder = async (
+    performanceId,
+    imageId,
+    displayOrder
+) => {
+    const { data } = await api.put(
+        `/admin/performances/${performanceId}/images/${imageId}/order`,
+        { displayOrder }
+    );
+
     return data.data;
 };

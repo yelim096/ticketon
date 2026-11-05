@@ -5,7 +5,7 @@ import kr.co.ticketon.support.entity.Notice;
 import java.time.LocalDateTime;
 
 /*
- * 사용자용 공지 (목록·상세 공통). 작성자는 닉네임만 보여준다.
+ * 사용자용 공지 (목록·상세 공통). 작성자는 이름만 보여준다.
  */
 public record NoticeResponse(
         Long id,
@@ -24,7 +24,7 @@ public record NoticeResponse(
                 notice.getContent(),
                 notice.isPinned(),
                 notice.getViewCount(),
-                notice.getMember().getNickname(),
+                notice.getMember().getName(),
                 notice.getCreatedAt(),
                 notice.getUpdatedAt()
         );

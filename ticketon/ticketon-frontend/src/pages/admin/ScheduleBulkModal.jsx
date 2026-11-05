@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { errorText, formatDateTime } from '../../api/api';
+import { errorText } from '../../api/api';
 import { createSchedulesBulk } from '../../services/adminService';
 import SeatPriceFields, { initialPrices, missingGrades, toSeatPriceRequest } from './SeatPriceFields';
 
 /*
  * 회차 일괄 등록 모달 (회차 관리 화면의 [일괄 등록] 버튼).
- * 1) 기간 + 요일·시간 규칙 + 공연 시간 + 예매 오픈·마감을 입력
+ * 1) 기간 + 요일·시간 규칙 + 공연 시간을 입력 (예매 오픈·마감은 없음 → 등록 즉시 예매 가능, 각 회차 시작 직전까지)
  * 2) [미리보기] → 서버가 만들 회차와 건너뛸 날(이유)을 계산해서 보여줌 (저장 안 함)
  * 3) [N개 등록] → 실제 저장
  * 입력을 바꾸면 미리보기를 지운다 → 항상 "지금 입력값으로 본 미리보기"만 등록할 수 있게
@@ -63,8 +63,6 @@ export default function ScheduleBulkModal({ performance, seatInfo, seatError, on
     fromDate: defaultFrom,
     toDate: performance.endDate ?? '',
     runningMinutes: parseRuntime(performance.runtime),
-    bookingOpenAt: '',
-    closeMinutesBefore: 60,
   });
   const [slots, setSlots] = useState([{ days: [], startTime: '19:30' }]);
   const [prices, setPrices] = useState(() => initialPrices(seatInfo));   // 좌석 등급별 가격 입력칸
@@ -115,8 +113,6 @@ export default function ScheduleBulkModal({ performance, seatInfo, seatError, on
     toDate: form.toDate,
     slots: slots.map((s) => ({ days: s.days, startTime: s.startTime })),
     runningMinutes: Number(form.runningMinutes),
-    bookingOpenAt: form.bookingOpenAt,
-    closeMinutesBefore: Number(form.closeMinutesBefore),
     dryRun,
     seatPrices: toSeatPriceRequest(prices),
   });
@@ -127,7 +123,6 @@ export default function ScheduleBulkModal({ performance, seatInfo, seatError, on
     if (form.toDate < form.fromDate) return '종료일은 시작일과 같거나 뒤여야 합니다.';
     if (slots.some((s) => s.days.length === 0)) return '요일을 하나 이상 골라 주세요.';
     if (slots.some((s) => !s.startTime)) return '시작 시각을 입력해 주세요.';
-    if (!form.bookingOpenAt) return '예매 오픈 일시를 입력해 주세요.';
     if (seatError) return '좌석 정보를 확인할 수 없어 회차를 등록할 수 없습니다.\n' + seatError;
     const missing = missingGrades(seatInfo, prices);
     if (missing.length > 0) return `좌석 가격을 입력해 주세요: ${missing.join(', ')}`;
@@ -255,20 +250,13 @@ export default function ScheduleBulkModal({ performance, seatInfo, seatError, on
             </button>
           </div>
 
-          <div className="admin-form-row">
+           <div className="admin-form-row">
             <label>
               공연 시간 (분)
               <input type="number" name="runningMinutes" min={10} max={1440} value={form.runningMinutes} onChange={changeForm} />
             </label>
-            <label>
-              예매 마감 (공연 몇 분 전)
-              <input type="number" name="closeMinutesBefore" min={0} max={10080} value={form.closeMinutesBefore} onChange={changeForm} />
-            </label>
           </div>
-          <label>
-            예매 오픈 (모든 회차 같음)
-            <input type="datetime-local" name="bookingOpenAt" value={form.bookingOpenAt} onChange={changeForm} />
-          </label>
+          <p className="admin-form-help">등록하면 바로 예매가 열리고, 각 회차 시작 전까지 예매할 수 있습니다.</p>
 
           {/* 좌석 등급별 가격 (모든 회차 같음) */}
           <SeatPriceFields info={seatInfo} error={seatError} prices={prices} onChange={changePrice} />
@@ -285,7 +273,6 @@ export default function ScheduleBulkModal({ performance, seatInfo, seatError, on
                   {preview.created.map((item) => (
                     <li key={item.startAt}>
                       <span>{shortDateTime(item.startAt)}</span>
-                      <span className="cell-sub">마감 {formatDateTime(item.bookingCloseAt)}</span>
                     </li>
                   ))}
                 </ul>

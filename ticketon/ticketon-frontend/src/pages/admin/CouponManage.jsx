@@ -8,6 +8,7 @@ import {
     deactivateAdminCoupon,
 } from '../../services/adminService';
 import { getMemberEvents } from '../../services/eventService';
+import { useSearchParams } from 'react-router-dom';
 
 const INITIAL_FORM = {
     eventId: '',
@@ -87,6 +88,51 @@ function CouponManage() {
         loadCoupons();
         loadEvents();
     }, [loadCoupons, loadEvents]);
+
+        /*
+     * 이벤트 관리에서 넘어온 경우 (/admin/coupons?eventId=3)
+     * - 그 이벤트 쿠폰이 이미 있으면 → 그 쿠폰 수정 폼
+     * - 없으면 → 이벤트 선택·쿠폰 이름·유효기간(=이벤트 기간)을 채운 등록 폼
+     * 쿠폰·이벤트 목록을 다 불러온 뒤 한 번만 처리하고, 주소의 eventId 는 지운다 (새로고침해도 다시 안 열리게)
+     */
+    const [searchParams, setSearchParams] = useSearchParams();
+    const fromEventId = searchParams.get('eventId');
+
+    useEffect(() => {
+        if (!fromEventId || loading || eventsLoading) return;
+
+        setSearchParams((prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete('eventId');
+            return next;
+        }, { replace: true });
+
+        const existing = coupons.find(
+            (coupon) => Number(coupon.eventId) === Number(fromEventId)
+        );
+
+        if (existing) {
+            openEditForm(existing.couponId);
+            return;
+        }
+
+        const event = events.find(
+            (item) => Number(item.eventId) === Number(fromEventId)
+        );
+
+        setForm({
+            ...INITIAL_FORM,
+            eventId: fromEventId,
+            name: event ? `${event.title} 쿠폰` : '',
+            validFrom: event?.startAt ? String(event.startAt).slice(0, 16) : '',
+            validUntil: event?.endAt ? String(event.endAt).slice(0, 16) : '',
+        });
+        setEditingCouponId(null);
+        setIssuedCount(0);
+        setError('');
+        setIsFormOpen(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fromEventId, loading, eventsLoading]);
 
     const getEventTitle = (eventId) => {
         if (eventId == null) return '일반 쿠폰';
@@ -635,11 +681,11 @@ function CouponManage() {
                             <thead>
                                 <tr>
                                     <th>쿠폰 정보</th>
-                                    <th>할인</th>
-                                    <th>유효기간</th>
-                                    <th>발급 현황</th>
-                                    <th>상태</th>
-                                    <th>관리</th>
+                                    <th className="text-center">할인</th>
+                                    <th className="text-center">유효기간</th>
+                                    <th className="text-center">발급 현황</th>
+                                    <th className="text-center">상태</th>
+                                    <th className="text-center">관리</th>
                                 </tr>
                             </thead>
 
@@ -665,7 +711,7 @@ function CouponManage() {
                                                 )}
                                             </td>
 
-                                            <td>
+                                            <td className="nowrap text-center">
                                                 <strong>
                                                     {coupon.discountType === 'RATE'
                                                         ? `${coupon.discountValue}%`
@@ -686,14 +732,14 @@ function CouponManage() {
                                                     )}
                                             </td>
 
-                                            <td className="nowrap">
+                                           <td className="nowrap text-center">
                                                 <div>{formatDate(coupon.validFrom)}</div>
                                                 <div className="cell-sub">
                                                     ~ {formatDate(coupon.validUntil)}
                                                 </div>
                                             </td>
 
-                                            <td className="nowrap">
+                                            <td className="nowrap text-center">
                                                 <strong>
                                                     {issued.toLocaleString()} /{' '}
                                                     {total.toLocaleString()}개
@@ -703,7 +749,7 @@ function CouponManage() {
                                                 </div>
                                             </td>
 
-                                            <td>
+                                            <td className="nowrap text-center">
                                                 <span className={`admin-badge ${getStatusClass(coupon.status)}`}>
                                                     {STATUS_LABEL[coupon.status] ||
                                                         coupon.status ||
@@ -711,7 +757,7 @@ function CouponManage() {
                                                 </span>
                                             </td>
 
-                                            <td className="nowrap">
+                                            <td className="nowrap text-center">
                                                 <button
                                                     type="button"
                                                     className="admin-btn"

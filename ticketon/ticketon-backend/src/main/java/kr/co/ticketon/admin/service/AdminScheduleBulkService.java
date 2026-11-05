@@ -31,7 +31,6 @@ import lombok.RequiredArgsConstructor;
  * 한 건 등록(AdminScheduleService.createSchedule)과 같은 기준으로 검사하지만,
  * 문제가 있는 날 하나 때문에 전체를 실패시키지 않고 "그 날만 건너뛰고 이유를 알려준다".
  *  - 이미 지난 시간
- *  - 예매 마감(공연 N분 전)이 예매 오픈보다 빠르거나 같음
  *  - 기존 회차와 시간이 겹침 / 같이 등록하는 회차끼리 겹침
  *  - 같은 홀(세부 공연장)에 다른 공연 회차가 있음
  * 기간(fromDate~toDate)이 공연 기간 밖이면 요청 자체를 거절한다 (화면에서 고친 뒤 다시)
@@ -89,13 +88,10 @@ public class AdminScheduleBulkService {
 
         for (LocalDateTime startAt : starts) {
             LocalDateTime endAt = startAt.plusMinutes(request.runningMinutes());
-            LocalDateTime closeAt = startAt.minusMinutes(request.closeMinutesBefore());
 
             String reason = null;
             if (startAt.isBefore(now)) {
                 reason = "이미 지난 시간";
-            } else if (!request.bookingOpenAt().isBefore(closeAt)) {
-                reason = "예매 마감이 예매 오픈보다 빠름";
             } else if (existing.stream().anyMatch(s -> overlaps(s.getStartAt(), s.getEndAt(), startAt, endAt))) {
                 reason = "기존 회차와 시간이 겹침";
             } else if (placeBusy.stream().anyMatch(s -> overlaps(s.getStartAt(), s.getEndAt(), startAt, endAt))) {
@@ -107,7 +103,7 @@ public class AdminScheduleBulkService {
             if (reason != null) {
                 skipped.add(new Skipped(startAt, reason));
             } else {
-                accepted.add(new Item(null, startAt, endAt, request.bookingOpenAt(), closeAt));
+                accepted.add(new Item(null, startAt, endAt));
             }
         }
 
@@ -123,8 +119,6 @@ public class AdminScheduleBulkService {
                         .venue(venue)
                         .startAt(i.startAt())
                         .endAt(i.endAt())
-                        .bookingOpenAt(i.bookingOpenAt())
-                        .bookingCloseAt(i.bookingCloseAt())
                         .status(ScheduleStatusConst.SCHEDULED)
                         .build())
                 .toList();
@@ -135,8 +129,7 @@ public class AdminScheduleBulkService {
         scheduleSeatService.createSeats(saved.stream().map(PerformanceSchedule::getScheduleId).toList(), seatPlan);
 
         List<Item> created = saved.stream()
-                .map(s -> new Item(s.getScheduleId(), s.getStartAt(), s.getEndAt(),
-                        s.getBookingOpenAt(), s.getBookingCloseAt()))
+                .map(s -> new Item(s.getScheduleId(), s.getStartAt(), s.getEndAt()))
                 .toList();
         return AdminScheduleBulkResponse.of(false, created, skipped);
     }

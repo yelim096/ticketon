@@ -11,6 +11,12 @@ public final class ValidationPatterns {
     /** 비밀번호: 8~20자, 영문·숫자·특수문자 각 1자 이상, 공백 불가 */
     public static final String PASSWORD = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[^A-Za-z\\d\\s])\\S{8,20}$";
 
+    /**
+     * 이름 (DB 는 member.nickname 칸에 저장): 한글(완성형)·영문만, 숫자·공백·특수문자·자음/모음 단독 불가.
+     * 길이(2~20자)는 @Size 가 따로 확인하고, 앞뒤 공백은 저장할 때 지우므로 허용한다.
+     */
+    public static final String NAME = "^\\s*[\\uAC00-\\uD7A3A-Za-z]+\\s*$";
+
     /** 휴대폰 번호: 010-1234-5678 / 01012345678 형식. 빈 문자열은 '입력 안 함'으로 허용 */
     public static final String PHONE_OR_EMPTY = "^$|^01[0-9]-?[0-9]{3,4}-?[0-9]{4}$";
 
