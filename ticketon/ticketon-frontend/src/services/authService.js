@@ -22,7 +22,7 @@ export const getLoginCaptcha = () => api.get(authPaths.captcha);
 // 아이디 사용 가능 여부 → data.data = { available }
 export const checkIdAvailable = (id) => api.get(authPaths.idAvailability, { params: { id } });
 
-// 회원가입 (MemberDto: id, password, nickname, email 또는 phone, 주소(선택), 약관 동의)
+// 회원가입 (MemberDto: id, password, name, email 또는 phone, 주소(선택), 약관 동의)
 export const signup = (body) => api.post(authPaths.signup, body);
 
 // 비밀번호 찾기 → 새 비밀번호 설정 { id, password, email 또는 phone }

@@ -415,7 +415,7 @@ section.panel:not(.auth) {
 /* ===== 태블릿 (960px 이하): 2열 → 1열 ===== */
 @media (max-width: 960px) {
     .member .member-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .member .member-card + .member-card {
@@ -522,7 +522,7 @@ section.panel:not(.auth) {
 /* =====================================================================
    내 정보 수정 (회원정보 수정 화면 = 비밀번호 변경 폼(form.section)이 있는 화면)
    같은 입력칸이 줄줄이 반복되지 않도록 구역마다 모양을 다르게 한다.
-   - 기본 정보: 구역 제목 + 아이디는 티켓 번호처럼 점선 칸, 아이디 | 닉네임 2열
+   - 기본 정보: 구역 제목 + 아이디는 티켓 번호처럼 점선 칸, 아이디 | 이름 2열
    - 비밀번호 변경: 연한 베이지 박스 안, 새 비밀번호 | 확인 2열, 검정 버튼
    - 회원 탈퇴: 작은 위험 구역(점선 레드 테두리), 입력칸과 버튼 한 줄
    (이 블록은 앞의 2열 배치 규칙보다 뒤에 있어야 한다)
@@ -848,15 +848,22 @@ section.panel:not(.auth) {
 /* 예매 목록: 한 줄 = 작은 티켓 (왼쪽 정보 | 점선 | 오른쪽 상태) */
 .member .mypage-bookings {
     display: grid;
+    /* 칸 너비를 카드에 고정: 긴 공연명(한 줄 말줄임)이 목록을 카드 밖으로 밀어내지 않게 */
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
+.member .mypage-bookings > li {
+    min-width: 0;
+}
+
 .member .mypage-booking {
     display: flex;
     align-items: center;
+    min-width: 0;
     border: 1px solid var(--to-field-line);
     border-radius: 14px;
     background: #ffffff;

@@ -48,7 +48,7 @@ public class AuthService {
      * 회원가입 (아이디). 본인 확인은 이메일 인증 또는 문자 인증 중 하나.
      * 입력한 email / phone 은 각각 인증을 마쳐야 하고, 둘 다 비어 있으면 가입할 수 없다.
      *
-     * @param request id, password, nickname + email 또는 phone
+     * @param request id, password, name + email 또는 phone
      */
     @Transactional
     public MemberDto signup(MemberDto request) {
@@ -78,7 +78,7 @@ public class AuthService {
         }
 
         Member member = Member.create(
-                loginId, email, passwordEncoder.encode(request.getPassword()), request.getNickname().trim(), phone);
+                loginId, email, passwordEncoder.encode(request.getPassword()), request.getName().trim(), phone);
         member.earnPoint(SIGNUP_POINT);
         // 동의 일시를 남긴다 (약관 개정 시 누가 언제 어떤 동의를 했는지 확인할 근거)
         member.agreeOnSignup(LocalDateTime.now(), Boolean.TRUE.equals(request.getMarketingAgreed()));

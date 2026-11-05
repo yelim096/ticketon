@@ -388,8 +388,8 @@ export default function AdminLayout() {
           </div>
 
           <div className="admin-topbar-user">
-            <span className="admin-topbar-nickname">
-              {user?.nickname || '관리자'}
+            <span className="admin-topbar-name">
+              {user?.name || '관리자'}
             </span>
 
             <NavLink

@@ -42,6 +42,8 @@ public record AdminPerformanceCreateRequest(
         String runtime,          // 예: 2시간 30분
 
         @Size(max = 100, message = "관람 연령은 100자 이하로 입력해 주세요.")
+        @Pattern(regexp = "^(전체 관람가|만 [0-9]{1,2}세 이상)$",
+                message = "관람 연령은 숫자로 입력해 주세요. (예: 만 8세 이상)")
         String age,              // 예: 만 8세 이상
 
         @Size(max = 2000, message = "출연진은 2000자 이하로 입력해 주세요.")
@@ -51,6 +53,9 @@ public record AdminPerformanceCreateRequest(
         String producer,
 
         @Size(max = 500, message = "가격 안내는 500자 이하로 입력해 주세요.")
+        @Pattern(regexp = "^[A-Za-z0-9가-힣]{1,10}석 (0|[1-9][0-9]{0,2}(,[0-9]{3})*)원"
+                + "(, [A-Za-z0-9가-힣]{1,10}석 (0|[1-9][0-9]{0,2}(,[0-9]{3})*)원)*$",
+                message = "가격 안내는 등급과 숫자 가격으로 입력해 주세요. (예: VIP석 150,000원)")
         String priceGuidance,    // 예: VIP석 150,000원, R석 120,000원
 
         @Size(max = 1000, message = "공연 시간 안내는 1000자 이하로 입력해 주세요.")

@@ -3,6 +3,7 @@ package kr.co.ticketon.member.service;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
+import kr.co.ticketon.wishlist.service.WishlistService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -13,7 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.servlet.http.HttpServletResponse;
-import kr.co.ticketon.wishlist.service.WishlistService;
 import kr.co.ticketon.auth.service.VerificationService;
 import kr.co.ticketon.auth.token.TokenService;
 import kr.co.ticketon.global.exception.BusinessException;
@@ -49,7 +49,7 @@ public class MemberService {
     private final MemberPreferenceService preferenceService;
     private final WishlistService wishlistService;
 
-    private static final String ADMIN_NICKNAME = "관리자";
+    private static final String ADMIN_NAME = "관리자";
 
     /** 최고 관리자 아이디 (app.admin.id). 이 계정의 권한(관리자)·상태(정상)는 바꿀 수 없다 */
     @Value("${app.admin.id:}")
@@ -71,8 +71,8 @@ public class MemberService {
             log.warn("관리자 계정({})이 없지만 ADMIN_PASSWORD 가 비어 있어 만들지 않았습니다. .env 에 ADMIN_PASSWORD 를 넣고 다시 시작하세요.", adminId);
             return;
         }
-        Member admin = Member.create(adminId, null, passwordEncoder.encode(password), ADMIN_NICKNAME, null);
-        admin.changeByAdmin(ADMIN_NICKNAME, Role.ADMIN, MemberStatus.ACTIVE);
+        Member admin = Member.create(adminId, null, passwordEncoder.encode(password), ADMIN_NAME, null);
+        admin.changeByAdmin(Role.ADMIN, MemberStatus.ACTIVE);
         memberRepository.save(admin);
         log.info("초기 관리자 계정을 만들었습니다: {}", adminId);
     }
@@ -82,12 +82,12 @@ public class MemberService {
     }
 
     /**
-     * 닉네임·이메일·휴대폰 수정.
+     * 이름·이메일·휴대폰 수정.
      * - 이메일을 새로 등록하거나 바꾸면 이메일 인증(email-change), 휴대폰은 문자 인증(phone-change) 필요
      * - 빈 값("")으로 보내면 삭제. 단 비밀번호 찾기에 써야 하므로 이메일·휴대폰 중 하나는 남아 있어야 한다
      * - email 을 아예 보내지 않으면(null) 이메일은 그대로 둔다
      *
-     * @param request nickname, email(선택), phone
+     * @param request name, email(선택), phone
      */
     @Transactional
     public MemberDto updateMyInfo(Long memberId, MemberDto request) {
@@ -108,7 +108,7 @@ public class MemberService {
             memberRepository.checkPhoneAvailable(newPhone);
             verificationService.consumeVerified(VerificationType.SMS, newPhone);
         }
-        member.changeProfile(request.getNickname().trim(), newEmail, newPhone);
+        member.changeProfile(request.getName().trim(), newEmail, newPhone);
         changeAddressIfSent(member, request);
         if (request.getMarketingAgreed() != null) {
             member.changeMarketingConsent(request.getMarketingAgreed(), LocalDateTime.now());
@@ -203,7 +203,7 @@ public class MemberService {
     /**
      * 회원 목록 (검색·상태 필터·페이징). 최근 가입 순.
      *
-     * @param q      아이디·이메일·닉네임 검색어 (없으면 전체)
+     * @param q      아이디·이메일·이름 검색어 (없으면 전체)
      * @param status 상태 필터 (없으면 전체)
      * @param page   0부터 시작
      */
@@ -219,13 +219,13 @@ public class MemberService {
     }
 
     /**
-     * 관리자 수정: 닉네임·권한·상태.
+     * 관리자 수정: 권한·상태. (이름은 회원 본인만 바꿀 수 있어 요청에 있어도 무시한다)
      * - 로그인한 관리자 본인의 권한을 내리거나 정지할 수 없다.
      * - 상태를 WITHDRAWN 으로 바꿀 수는 없다. 탈퇴는 withdrawByAdmin(관리자 탈퇴 처리) 또는 회원 본인 탈퇴로만.
      * - 권한이나 상태가 바뀌면 그 회원의 모든 로그인 기록을 지워 강제 로그아웃시킨다.
      *
      * @param actorId 요청한 관리자 ID
-     * @param request nickname, role, status
+     * @param request role, status
      */
     @Transactional
     public MemberDto changeByAdmin(Long actorId, Long memberId, MemberDto request) {
@@ -249,7 +249,7 @@ public class MemberService {
         boolean authorityChanged = member.getRole() != request.getRole() || member.getStatus() != request.getStatus();
         Role beforeRole = member.getRole();
         MemberStatus beforeStatus = member.getStatus();
-        member.changeByAdmin(request.getNickname().trim(), request.getRole(), request.getStatus());
+        member.changeByAdmin(request.getRole(), request.getStatus());
         if (beforeStatus != request.getStatus()) {
             // 상태를 바꾼 관리자·시각을 회원 정보에 남긴다 (관리자 회원 상세의 상태 뱃지 옆에 표시)
             member.recordStatusChange(findMember(actorId).getLoginId(), LocalDateTime.now());
@@ -266,7 +266,7 @@ public class MemberService {
 
     /**
      * 관리자 탈퇴 처리 (강제 탈퇴). 회원 본인 탈퇴와 같은 처리를 비밀번호 확인 없이 한다.
-     * - 선호 장르 삭제, 모든 기기 로그아웃, 이메일·휴대폰 삭제 후 WITHDRAWN (되돌릴 수 없음)
+     * - 모든 기기 로그아웃 후 WITHDRAWN (되돌릴 수 없음). 회원정보는 1년간 보관 후 파기
      * - 로그인한 관리자 본인, 다른 관리자 계정은 탈퇴 처리할 수 없다 (먼저 권한을 회원으로 변경)
      *
      * @param actorId 요청한 관리자 ID

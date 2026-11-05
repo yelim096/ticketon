@@ -28,7 +28,7 @@ import lombok.Setter;
  * | id            | id           | 로그인 아이디                                  |
  * | email         | email        | 이메일 인증으로 가입한 경우만                   |
  * | password      | password     | 요청으로만 받고 응답 JSON 에는 절대 나가지 않음 |
- * | nickname      | nickname     |                                               |
+ * | nickname      | name         |                                               |
  * | phone         | phone        |                                               |
  * | zip_code      | zipCode      | 선택. 우편번호 5자리                            |
  * | address       | address      | 선택. 기본 주소 (도로명/지번)                   |
@@ -44,13 +44,13 @@ import lombok.Setter;
  * | updated_at    | updatedAt    | 응답 전용                                      |
  *
  * 요청마다 필요한 필드가 달라서 검증 그룹으로 나눈다. 컨트롤러에서 @Validated(MemberDto.Signup.class) 처럼 사용.
- *   Signup        회원가입      id, password, nickname + email 또는 phone (인증한 쪽 하나)
+ *   Signup        회원가입      id, password, name + email 또는 phone (인증한 쪽 하나)
  *   Login         로그인        id, password
- *   Update        정보 수정     nickname, email(선택), phone(선택) — 둘 중 하나는 남아 있어야 함
+ *   Update        정보 수정     name, email(선택), phone(선택) — 둘 중 하나는 남아 있어야 함
  *                               zipCode·address·addressDetail(선택, 회원가입·내 정보 수정) — 셋 다 보내지 않으면 주소는 그대로, "" 이면 삭제
  *   PasswordReset 비밀번호 찾기 id, password(새 비밀번호) + email 또는 phone (인증한 쪽 하나)
  *   Withdraw      탈퇴          password(현재 비밀번호)
- *   AdminEdit     관리자 수정   nickname, role, status
+ *   AdminEdit     관리자 수정   role, status (이름은 관리자가 바꿀 수 없음 — 보내도 무시)
  *
  * 가입 동의 (Signup): agreeTerms·agreePrivacy·agreeAge 는 반드시 true, marketingAgreed 는 선택
  * marketingAgreed 는 정보 수정(Update)에서도 받고, 응답에서는 현재 동의 여부로 나간다.
@@ -100,10 +100,12 @@ public class MemberDto {
             message = "{validation.password.pattern}")
     private String password;
 
-    @NotBlank(groups = {Signup.class, Update.class, AdminEdit.class}, message = "{validation.nickname.required}")
-    @Size(min = 2, max = 20, groups = {Signup.class, Update.class, AdminEdit.class},
-            message = "{validation.nickname.size}")
-    private String nickname;
+    @NotBlank(groups = {Signup.class, Update.class}, message = "{validation.name.required}")
+    @Size(min = 2, max = 20, groups = {Signup.class, Update.class},
+            message = "{validation.name.size}")
+    @Pattern(regexp = ValidationPatterns.NAME, groups = {Signup.class, Update.class},
+            message = "{validation.name.pattern}")
+    private String name;
 
     /** 선택: 문자 인증으로 가입·비밀번호 찾기할 때, 정보 수정에서 변경할 때 */
     @Pattern(regexp = ValidationPatterns.PHONE_OR_EMPTY, groups = {Signup.class, Update.class, PasswordReset.class},
@@ -174,7 +176,7 @@ public class MemberDto {
                 .memberId(member.getId())
                 .id(member.getLoginId())
                 .email(member.getEmail())
-                .nickname(member.getNickname())
+                .name(member.getName())
                 .phone(member.getPhone())
                 .zipCode(member.getZipCode())
                 .address(member.getAddress())

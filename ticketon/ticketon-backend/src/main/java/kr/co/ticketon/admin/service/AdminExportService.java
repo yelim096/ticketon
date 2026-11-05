@@ -32,7 +32,7 @@ import lombok.RequiredArgsConstructor;
  *  - 줄바꿈 CRLF, 쉼표·따옴표·줄바꿈이 들어간 값은 "..." 로 감싼다
  *
  * 보안 (CSV 수식 주입 방지):
- *  - 닉네임 같은 글자 값이 = + - @ 로 시작하면 엑셀이 수식으로 실행할 수 있다 (예: 닉네임 "=HYPERLINK(...)")
+ *  - 이름 같은 글자 값이 = + - @ 로 시작하면 엑셀이 수식으로 실행할 수 있다 (예: 이름 "=HYPERLINK(...)")
  *  - 그런 값은 앞에 ' 를 붙여 글자로만 보이게 한다. 금액·건수 같은 숫자 칸은 그대로 둔다
  */
 @Service
@@ -69,7 +69,7 @@ public class AdminExportService {
         List<AdminBookingExportRow> rows = bookingService.getBookingsForExport(status, paymentStatus, from, to, keyword, memberId);
 
         List<List<String>> lines = new ArrayList<>();
-        lines.add(List.of("예매번호", "예매일시", "예매 상태", "아이디", "닉네임", "이메일",
+        lines.add(List.of("예매번호", "예매일시", "예매 상태", "아이디", "이름", "이메일",
                 "공연명", "회차 일시", "공연장", "좌석 수", "총액(원)", "할인(원)", "결제금액(원)",
                 "결제 상태", "결제수단", "결제일시", "환불액(원)", "취소일시", "취소 주체", "취소 수수료(원)"));
         for (AdminBookingExportRow r : rows) {
@@ -78,7 +78,7 @@ public class AdminExportService {
                     dateTime(r.createdAt()),
                     text(BOOKING_STATUS.getOrDefault(r.status(), String.valueOf(r.status()))),
                     text(r.loginId()),
-                    text(r.nickname()),
+                    text(r.name()),
                     text(r.email()),
                     text(r.performanceTitle()),
                     dateTime(r.startAt()),

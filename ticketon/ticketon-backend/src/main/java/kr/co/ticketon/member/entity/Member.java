@@ -38,8 +38,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member {
 
-    /** 개인정보를 파기한 탈퇴 회원의 닉네임 */
-    public static final String WITHDRAWN_NICKNAME = "탈퇴회원";
+    /** 개인정보를 파기한 탈퇴 회원의 이름 */
+    public static final String WITHDRAWN_NAME = "탈퇴회원";
 
     /** 개인정보를 파기한 탈퇴 회원의 비밀번호 칸 값. BCrypt 형식이 아니라 어떤 비밀번호와도 일치하지 않는다 */
     public static final String PURGED_PASSWORD = "{purged}";
@@ -61,7 +61,7 @@ public class Member {
     private String password;
 
     @Column(name = "nickname", nullable = false, length = 50)
-    private String nickname;
+    private String name;
 
     @Column(name = "phone", length = 20)
     private String phone;
@@ -115,11 +115,11 @@ public class Member {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    private Member(String loginId, String email, String encodedPassword, String nickname, String phone) {
+    private Member(String loginId, String email, String encodedPassword, String name, String phone) {
         this.loginId = loginId;
         this.email = email;
         this.password = encodedPassword;
-        this.nickname = nickname;
+        this.name = name;
         this.phone = phone;
         this.role = Role.USER;
         this.status = MemberStatus.ACTIVE;
@@ -130,8 +130,8 @@ public class Member {
      * 일반 회원 생성. loginId·email 은 정규화(소문자), password 는 암호화된 값.
      * email·phone 은 인증한 것만 넣는다 (둘 중 하나는 있어야 함, 관리자는 둘 다 없어도 됨)
      */
-    public static Member create(String loginId, String email, String encodedPassword, String nickname, String phone) {
-        return new Member(loginId, email, encodedPassword, nickname, phone);
+    public static Member create(String loginId, String email, String encodedPassword, String name, String phone) {
+        return new Member(loginId, email, encodedPassword, name, phone);
     }
 
     public boolean isActive() {
@@ -175,9 +175,9 @@ public class Member {
         }
     }
 
-    /** 회원정보 수정: 닉네임·이메일·휴대폰 (이메일·휴대폰은 인증을 마친 값 또는 null) */
-    public void changeProfile(String nickname, String email, String phone) {
-        this.nickname = nickname;
+    /** 회원정보 수정: 이름·이메일·휴대폰 (이메일·휴대폰은 인증을 마친 값 또는 null) */
+    public void changeProfile(String name, String email, String phone) {
+        this.name = name;
         this.email = email;
         this.phone = phone;
     }
@@ -189,9 +189,8 @@ public class Member {
         this.addressDetail = addressDetail;
     }
 
-    /** 관리자 수정: 닉네임·권한·상태 (정지 = SUSPENDED) */
-    public void changeByAdmin(String nickname, Role role, MemberStatus status) {
-        this.nickname = nickname;
+    /** 관리자 수정: 권한·상태 (정지 = SUSPENDED). 이름은 회원 본인만 바꿀 수 있다 */
+    public void changeByAdmin(Role role, MemberStatus status) {
         this.role = role;
         this.status = status;
     }
@@ -227,7 +226,7 @@ public class Member {
      */
     public void purgePersonalInfo() {
         this.email = null;
-        this.nickname = WITHDRAWN_NICKNAME;
+        this.name = WITHDRAWN_NAME;
         this.phone = null;
         this.zipCode = null;
         this.address = null;

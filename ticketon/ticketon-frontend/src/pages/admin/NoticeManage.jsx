@@ -267,7 +267,7 @@ export default function NoticeManage() {
                         {notice.pinned && <span className="admin-badge badge-pinned">고정</span>}
                         {notice.title}
                       </td>
-                      <td>{notice.writerNickname}</td>
+                      <td>{notice.writerName}</td>
                       <td className="text-right">{notice.viewCount.toLocaleString()}</td>
                       <td className="nowrap">{formatDateTime(notice.createdAt)}</td>
                       <td className="text-center">

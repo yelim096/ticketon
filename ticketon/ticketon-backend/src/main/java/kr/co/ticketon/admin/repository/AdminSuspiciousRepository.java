@@ -29,7 +29,7 @@ public interface AdminSuspiciousRepository extends Repository<Booking, Long> {
      */
     @Query("""
             select new kr.co.ticketon.admin.dto.AdminSuspiciousCountRow(
-                       m.id, m.loginId, m.nickname, m.status,
+                       m.id, m.loginId, m.name, m.status,
                        count(b),
                        sum(case when b.status = :confirmed then 1 else 0 end),
                        sum(case when b.status = :cancelled and b.cancelledBy = :byMember then 1 else 0 end),
@@ -40,7 +40,7 @@ public interface AdminSuspiciousRepository extends Repository<Booking, Long> {
             where b.createdAt >= :from
               and b.createdAt < :to
               and m.role = :role
-            group by m.id, m.loginId, m.nickname, m.status
+            group by m.id, m.loginId, m.name, m.status
             """)
     List<AdminSuspiciousCountRow> countByMember(@Param("from") LocalDateTime from,
                                                 @Param("to") LocalDateTime to,

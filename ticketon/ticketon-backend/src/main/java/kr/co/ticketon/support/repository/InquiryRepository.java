@@ -24,7 +24,7 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
      * 관리자 : 상태 + 검색어 목록 (최신순, 작성자 정보 함께 조회)
      * - status 가 null 이면 전체 상태
      * - keyword 가 빈 문자열("")이면 검색 안 함
-     *   검색 대상: 제목·내용·아이디·닉네임·이메일 중 하나라도 포함
+     *   검색 대상: 제목·내용·아이디·이름·이메일 중 하나라도 포함
      */
     @Query(
             value = """
@@ -36,7 +36,7 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
                            or i.title like concat('%', :keyword, '%')
                            or i.content like concat('%', :keyword, '%')
                            or m.loginId like concat('%', :keyword, '%')
-                           or m.nickname like concat('%', :keyword, '%')
+                           or m.name like concat('%', :keyword, '%')
                            or m.email like concat('%', :keyword, '%'))
                     order by i.id desc
                     """,
@@ -49,7 +49,7 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
                            or i.title like concat('%', :keyword, '%')
                            or i.content like concat('%', :keyword, '%')
                            or m.loginId like concat('%', :keyword, '%')
-                           or m.nickname like concat('%', :keyword, '%')
+                           or m.name like concat('%', :keyword, '%')
                            or m.email like concat('%', :keyword, '%'))
                     """
     )

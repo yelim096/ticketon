@@ -75,8 +75,8 @@ export const buildBottomCurve = (cluster, lowerClusters, sizes) => {
   if (!fit) return null;
 
   // 위쪽 구역 좌석 범위(곡선 맞춤이 유효한 구간)
-  const oMin = Math.min(...edge.map((p) => p.x)) - SEAT_WIDTH;
-  const oMax = Math.max(...edge.map((p) => p.x)) + SEAT_WIDTH;
+  const oMin = Math.min(...cluster.members.map((m) => m.left));
+  const oMax = Math.max(...cluster.members.map((m) => m.right));
 
   // 곡선 길이는 위쪽 구역(O)과 아래쪽 구역들의 '첫 줄'(맨 위 좌석 줄) 중 더 긴 쪽에 맞춘다.
   // 아래쪽 구역 전체 폭이 아니라 각 구역의 맨 위 줄 좌석만 보므로, 바깥으로 불룩한 아랫줄에는 끌려가지 않는다.

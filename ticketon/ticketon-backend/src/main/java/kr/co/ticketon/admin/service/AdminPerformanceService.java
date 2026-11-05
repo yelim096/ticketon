@@ -31,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 
 import java.util.Objects;
-import java.util.Optional;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -207,8 +206,6 @@ public class AdminPerformanceService {
                 request.priceGuidance(),
                 request.timeGuidance());
 
-        updatePoster(performanceId, request.posterUrl());
-
         // 홀 코드는 맨 마지막에 (위 변경을 flush 한 뒤 UPDATE → 영속성 컨텍스트를 비우고 아래에서 새로 조회)
         if (!Objects.equals(oldPlaceId, placeId)) {
             performanceRepository.updatePlaceCode(performanceId, placeId);
@@ -217,28 +214,6 @@ public class AdminPerformanceService {
         return getPerformance(performanceId);
     }
 
-    /*
-     * 포스터: 주소가 있으면 기존 POSTER 를 고치거나 새로 만들고, 비우면 POSTER 를 지운다.
-     * (수정 폼에는 지금 포스터 주소가 미리 채워져 있으므로, 빈 칸 = 관리자가 지운 것)
-     */
-    private void updatePoster(String performanceId, String posterUrl) {
-        Optional<PerformanceImage> poster = performanceImageRepository.findByPerformanceId(performanceId).stream()
-                .filter(image -> "POSTER".equals(image.getImageType()))
-                .findFirst();
-
-        if (posterUrl.isEmpty()) {
-            poster.ifPresent(performanceImageRepository::delete);
-        } else if (poster.isPresent()) {
-            poster.get().updateImageUrl(posterUrl);
-        } else {
-            performanceImageRepository.save(PerformanceImage.builder()
-                    .performanceId(performanceId)
-                    .imageType("POSTER")
-                    .imageUrl(posterUrl)
-                    .displayOrder(1)
-                    .build());
-        }
-    }
 
     /*
      * 세부 공연장(홀) 검사 → 저장할 홀 ID (홀이 없는 공연시설이면 null).

@@ -8,7 +8,6 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.LocaleResolver;
@@ -55,10 +54,9 @@ public class SecurityExceptionHandler implements AuthenticationEntryPoint, Acces
         ErrorCode errorCode = accessDeniedException instanceof CsrfException
                 ? ErrorCode.CSRF_TOKEN_INVALID
                 : ErrorCode.ACCESS_DENIED;
-        if (accessDeniedException instanceof CsrfException) {
-            // 프런트엔드가 /auth/csrf 를 다시 호출할 때 만료된 쿠키 대신 새 토큰을 받도록 한다.
-            CookieCsrfTokenRepository.withHttpOnlyFalse().saveToken(null, request, response);
-        }
+        // CSRF 쿠키는 여기서 지우지 않는다.
+        // 여러 요청이 동시에 거절되면 늦게 도착한 403 의 '쿠키 삭제'가 방금 새로 받은 토큰 쿠키까지 지워
+        // 프런트의 재시도마저 CSRF_TOKEN_INVALID 로 실패한다. 쿠키 값은 만료되지 않으므로 지울 필요도 없다.
         write(request, response, errorCode);
     }
 
