@@ -326,7 +326,7 @@ export default function AdminDashboard() {
                       <td>
                         <Link
                           className="admin-link-btn"
-                          to="/admin/inquiries"
+                          to={`/admin/inquiries?inquiryId=${inquiry.id}`}
                         >
                           {inquiry.title}
                         </Link>

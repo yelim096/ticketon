@@ -28,6 +28,11 @@ public interface PerformanceRepository
                    OR p.prfnm LIKE %:keyword%)
               AND (:region IS NULL OR :region = ''
                    OR p.venue.area = :region)
+              AND (p.performanceId NOT LIKE 'TO%'
+                   OR EXISTS (SELECT 1
+                                FROM PerformanceSchedule s
+                               WHERE s.performance = p
+                                 AND s.status <> 'CANCELLED'))
             """)
     Page<Performance> findActivePerformances(
             @Param("category") String category,

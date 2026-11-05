@@ -171,7 +171,7 @@ export default function ScheduleSeats() {
   const editable = Boolean(data?.editable);
 
   // ----- 층 -----
-  // 층이 2개 이상일 때만 탭을 보여 준다. 기본은 가장 낮은 층, 마지막 탭 [전체]는 모든 층을 한 배치도로
+  // 층이 2개 이상일 때만 탭을 보여 준다. 기본은 [전체] (2층에만 있는 예매도 바로 보이게), 층 탭을 누르면 그 층만
   const floorKeys = useMemo(
     () => [...new Set(seats.map(floorKeyOf))].sort((a, b) => floorNumber(a) - floorNumber(b)),
     [seats]
@@ -181,7 +181,7 @@ export default function ScheduleSeats() {
     ? ALL_FLOORS
     : floorTab === ALL_FLOORS || floorKeys.includes(floorTab)
       ? floorTab
-      : floorKeys[0];
+      : ALL_FLOORS;   // 아직 고르지 않았으면(null) 전체
   // 지금 보고 있는 층의 좌석 (배치도·상태별 합계·등급별 현황·드래그 선택은 이 좌석 기준)
   const floorSeats = useMemo(
     () => (activeFloor === ALL_FLOORS ? seats : seats.filter((s) => floorKeyOf(s) === activeFloor)),
@@ -553,7 +553,7 @@ export default function ScheduleSeats() {
           {/* 층 탭 (층이 2개 이상인 공연장만): 아래 합계·배치도·등급별 현황이 이 층 기준으로 바뀜 */}
           {hasFloors && (
             <div className="admin-tabs admin-seat-floor-tabs" role="tablist" aria-label="층 선택">
-              {[...floorKeys, ALL_FLOORS].map((key) => {
+              {[ALL_FLOORS, ...floorKeys].map((key) => {
                 const isAll = key === ALL_FLOORS;
                 const total = isAll ? seats.length : floorStats.get(key)?.total ?? 0;
                 const picked = isAll ? selected.size : floorStats.get(key)?.picked ?? 0;

@@ -42,6 +42,12 @@ export const answerInquiry = async(id, answer) => {
     await api.put(`/admin/inquiries/${id}/answer`, { answer });
 }
 
+// 문의 1건 상세 (대시보드 "최근 문의"에서 바로 열 때)
+export const getAdminInquiry = async (id) => {
+  const { data } = await api.get(`/admin/inquiries/${id}`);
+  return data.data;
+};
+
 //==== 대시보드 ====
 // 대시보드 요약
 export const getDashboard = async () => {
@@ -326,6 +332,12 @@ export const refreshAdminBadges = () => window.dispatchEvent(new Event(ADMIN_BAD
 //     performanceTitle, scheduleId, startAt, scheduleStatus, venueName, seatLabel, seatGrade, wheelchair, checkable, blockReason }
 export const checkAdminTicket = async (code) => {
   const { data } = await api.get('/admin/tickets/check', { params: { code } });
+  return data.data;
+};
+
+// 회차별 티켓 명단 (입장·미입장, 취소 제외) → [검표 조회와 같은 모양 { ticketId, seatLabel, memberNickname, ticketStatus, usedAt, checkable, ... }]
+export const getScheduleTickets = async (scheduleId) => {
+  const { data } = await api.get(`/admin/tickets/schedules/${scheduleId}`);
   return data.data;
 };
 

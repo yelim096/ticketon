@@ -19,6 +19,7 @@ import PerformancePriceFields, {
   validatePriceRows,
 } from './PerformancePriceFields';
 import PerformanceImageManage from './PerformanceImageManage';
+
 import './Admin.css';
 
 const PAGE_SIZE = 10;
@@ -701,7 +702,7 @@ export default function PerformanceManage() {
                     placeholder="예: 2시간 30분"
                   />
                 </label>
-                <label>
+                 <label>
                   관람 연령 (만 나이, 숫자만 · 0 = 전체 관람가)
                   <input
                     name="ageMin"
