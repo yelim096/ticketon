@@ -3,7 +3,7 @@ import { Link, useLocation, useParams, useSearchParams } from "react-router-dom"
 import { useAuth } from "../../api/store";
 import { api, errorText, formatPhone, formatDateTime, notice } from "../../api/api";
 import {
-    cancelBooking as cancelBookingRequest, getBooking, getBookings, getMyBookingSeats, getMyBookingSummary,
+    cancelBooking as cancelBookingRequest, getBooking, getBookings, getMyBookingSummary,
     getMyBookings, getMyInfo, getMyPoints, getMyPreferences, saveMyPreferences, searchMembers,
 } from "../../services/memberService";
 import AdminPagination from "../admin/AdminPagination";
@@ -42,7 +42,8 @@ const STATUS_TEXT = { ACTIVE: "정상", SUSPENDED: "정지", WITHDRAWN: "탈퇴"
    목록·요약: GET /api/members/me/bookings(/{id}) — 공연명·공연일시·공연장·좌석 수가 함께 온다 (member/mypage 패키지)
    좌석·취소: GET /api/bookings/{id}, POST /api/bookings/{id}/cancel (booking 패키지) ===== */
 const BOOKING_STATUS = { PENDING: "결제 대기", CONFIRMED: "예매 확정", CANCELLED: "취소", EXPIRED: "기한 만료" };
-const RECENT_COUNT = 5; // 마이페이지에 먼저 보여줄 예매 수
+const RECENT_COUNT = 6; // 마이페이지에 먼저 보여줄 예매 수
+const COUPON_COUNT = 2; // 마이페이지에 먼저 보여줄 쿠폰 수 (2열 × 2줄)
 
 // 예매 API 는 공통 응답({ success, data }) 없이 바로 데이터를 줄 수도 있어서 둘 다 받는다
 const bodyOf = (res) => (res.data && typeof res.data === "object" && "success" in res.data ? res.data.data : res.data);
@@ -102,7 +103,7 @@ function MyInfo() {
     const [message, setMessage] = useState("");
     const [loadError, setLoadError] = useState(null); // 내 정보 불러오기 실패 (axios 오류)
     const [busy, setBusy] = useState(false);
-    const [bookings, setBookings] = useState(null); // 내 예매 목록 (최근순)
+    const [bookings, setBookings] = useState(null); // 내 예매 목록 (예매 확정 먼저, 그 안에서 최근순)
     const [bookingError, setBookingError] = useState("");
     const [showAll, setShowAll] = useState(false);
 
@@ -115,7 +116,11 @@ function MyInfo() {
             .then((r) => {
                 if (live) {
                     const list = bodyOf(r) ?? [];
-                    setBookings([...list].sort((x, y) => (y.createdAt ?? "").localeCompare(x.createdAt ?? "")));
+                    // 예매 확정을 위로 모으고, 같은 묶음 안에서는 최근 예매가 위로
+                    const confirmedFirst = (b) => (b.status === "CONFIRMED" ? 0 : 1);
+                    setBookings([...list].sort((x, y) =>
+                        confirmedFirst(x) - confirmedFirst(y)
+                        || (y.createdAt ?? "").localeCompare(x.createdAt ?? "")));
                 }
             })
             .catch((e) => {
@@ -134,7 +139,7 @@ function MyInfo() {
             .then(([me, prefs]) => {
                 if (live) {
                     setInfo(me.data.data);
-                    update(me.data.data); // 헤더의 닉네임 등도 최신으로
+                    update(me.data.data); // 헤더의 이름 등도 최신으로
                     setSelected(prefs.data.data.map((p) => p.category));
                 }
             })
@@ -206,7 +211,7 @@ function MyInfo() {
                                 <i className="bi bi-person-circle" style={{ fontSize: '55px' }}></i>
                             </span>
                             <div>
-                                <p className="profile-name">{info.nickname}</p>
+                                <p className="profile-name">{info.name}</p>
                                 <p className="muted">
                                     {info.id}
                                     {info.email && ` · ${info.email}`}
@@ -766,7 +771,7 @@ function MemberList() {
                         <input
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
-                            placeholder="아이디, 이메일 또는 닉네임으로 검색"
+                            placeholder="아이디, 이메일 또는 이름으로 검색"
                         />
                     </label>
                     <button type="submit" className="admin-btn admin-btn-outline admin-btn-lg">
@@ -797,7 +802,7 @@ function MemberList() {
                                         <th className="text-center">번호</th>
                                         <th className="text-center">아이디</th>
                                         <th className="text-center">이메일</th>
-                                        <th className="text-center">닉네임</th>
+                                        <th className="text-center">이름</th>
                                         <th className="text-center">권한</th>
                                         <th className="text-center">상태</th>
                                         <th className="text-center">최근 로그인</th>
@@ -824,7 +829,7 @@ function MemberList() {
                                                 <td className="nowrap">{m.memberId}</td>
                                                 <td className="nowrap">{m.id}</td>
                                                 <td>{m.email ?? "-"}</td>
-                                                <td>{m.nickname}</td>
+                                                <td>{m.name}</td>
                                                 <td className="text-center nowrap">{m.role === "ADMIN" ? "관리자" : "회원"}</td>
                                                 <td className="text-center">
                                                     <span className={`admin-badge ${STATUS_BADGE[m.status] ?? ""}`}>{STATUS_TEXT[m.status]}</span>
@@ -844,7 +849,7 @@ function MemberList() {
                 {/* 상세 (오른쪽 패널) */}
                 {detail && (
                     <aside className="admin-side-panel">
-                        <h2>{detail.nickname}</h2>
+                        <h2>{detail.name}</h2>
                         <p className="admin-side-meta">
                             {detail.id} · 회원 번호 {detail.memberId}
                         </p>
@@ -885,9 +890,42 @@ function MemberList() {
 
 
 /* 쿠폰함 (GET /api/coupons/my) */
+// 쿠폰 상태: 사용 상태를 우선하고, 사용 가능한 쿠폰만 유효기간 확인
+// now: 비교 기준 시각 (쿠폰함을 연 순간 한 번만 잡아 넘긴다 — 렌더링 중 Date.now() 호출 금지)
+function getCouponStatus(coupon, now) {
+    const status = String(coupon.status ?? "").toUpperCase();
+
+    if (status === "USED") {
+        return { label: "사용 완료", className: "is-used" };
+    }
+
+    if (status === "CANCELLED") {
+        return { label: "취소됨", className: "is-cancelled" };
+    }
+
+    if (status === "EXPIRED") {
+        return { label: "기간 만료", className: "is-expired" };
+    }
+
+    if (
+        status === "AVAILABLE" &&
+        coupon.validUntil &&
+        new Date(coupon.validUntil).getTime() < now
+    ) {
+        return { label: "기간 만료", className: "is-expired" };
+    }
+
+    if (status === "AVAILABLE") {
+        return { label: "사용 가능", className: "is-available" };
+    }
+
+    return { label: status || "상태 확인 필요", className: "is-unknown" };
+}
 function CouponHistory() {
     const [coupons, setCoupons] = useState(null);
     const [error, setError] = useState("");
+    const [now] = useState(() => Date.now()); // 유효기간 비교 기준 시각
+    const [showAll, setShowAll] = useState(false);
 
     useEffect(() => {
         let live = true;
@@ -909,6 +947,12 @@ function CouponHistory() {
         };
     }, []);
 
+    // 사용 가능한 쿠폰을 위로 모은다 (기간이 지난 쿠폰은 사용 가능에서 제외). 같은 묶음 안에서는 받은 순서 그대로
+    const isUsable = (coupon) => getCouponStatus(coupon, now).className === "is-available";
+    const sortedCoupons = coupons ? [...coupons].sort((x, y) => Number(isUsable(y)) - Number(isUsable(x))) : [];
+    const shownCoupons = showAll ? sortedCoupons : sortedCoupons.slice(0, COUPON_COUNT);
+    const usableCount = sortedCoupons.filter(isUsable).length;
+
     // 할인 유형에 따라 표시 문구 구성
     const discountText = (coupon) => {
         const value = Number(coupon.discountValue ?? 0);
@@ -921,43 +965,12 @@ function CouponHistory() {
         return `${value.toLocaleString()}원 할인`;
     };
 
-    // 쿠폰 상태: 사용 상태를 우선하고, 사용 가능한 쿠폰만 유효기간 확인
-    const getCouponStatus = (coupon) => {
-        const status = String(coupon.status ?? "").toUpperCase();
-
-        if (status === "USED") {
-            return { label: "사용 완료", className: "is-used" };
-        }
-
-        if (status === "CANCELLED") {
-            return { label: "취소됨", className: "is-cancelled" };
-        }
-
-        if (status === "EXPIRED") {
-            return { label: "기간 만료", className: "is-expired" };
-        }
-
-        if (
-            status === "AVAILABLE" &&
-            coupon.validUntil &&
-            new Date(coupon.validUntil).getTime() < Date.now()
-        ) {
-            return { label: "기간 만료", className: "is-expired" };
-        }
-
-        if (status === "AVAILABLE") {
-            return { label: "사용 가능", className: "is-available" };
-        }
-
-        return { label: status || "상태 확인 필요", className: "is-unknown" };
-    };
-
     return (
         <section className="mypage-coupons">
             <div className="mypage-head">
                 <h2>
                     쿠폰함
-                    {coupons && <small>{coupons.length}장</small>}
+                    {coupons && <small>{coupons.length}장{usableCount > 0 ? ` · 사용 가능 ${usableCount}장` : ""}</small>}
                 </h2>
                 <Link className="mypage-more" to="/events">
                     이벤트 보기 ›
@@ -981,8 +994,8 @@ function CouponHistory() {
 
             {coupons && coupons.length > 0 && (
                 <ul className="mypage-coupon-list">
-                    {coupons.map((coupon) => {
-                        const status = getCouponStatus(coupon);
+                    {shownCoupons.map((coupon) => {
+                        const status = getCouponStatus(coupon, now);
 
                         return (
                             <li
@@ -1048,6 +1061,12 @@ function CouponHistory() {
                         );
                     })}
                 </ul>
+		)}
+
+            {sortedCoupons.length > COUPON_COUNT && (
+                <button type="button" className="mypage-toggle" onClick={() => setShowAll(!showAll)}>
+                    {showAll ? "접기" : `전체 ${sortedCoupons.length}장 보기`}
+                </button>
             )}
         </section>
     );

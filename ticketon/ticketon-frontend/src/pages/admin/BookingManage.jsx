@@ -403,7 +403,7 @@ function BookingManageView({ memberId, memberLabel, initialBookingId }) {
                         }}
                       >
                         <td className="nowrap">{b.bookingNumber}</td>
-                        <td>{b.loginId ?? b.nickname}</td>
+                        <td>{b.loginId ?? b.name}</td>
                         <td>
                           <div className="cell-main">{b.performanceTitle ?? '-'}</div>
                           <div className="cell-sub">{formatDateTime(b.startAt)}</div>
@@ -459,7 +459,7 @@ function BookingManageView({ memberId, memberLabel, initialBookingId }) {
               <dd>
                 {/* 회원 상세로 이동 (예매 내역 ↔ 회원 상세 왕복) */}
                 <Link className="admin-link" to={`/admin/members/${detail.member.memberId}`}>
-                  {detail.member.nickname} · {detail.member.loginId}
+                  {detail.member.name} · {detail.member.loginId}
                 </Link>
                 {detail.member.email && <div className="cell-sub">{detail.member.email}</div>}
               </dd>

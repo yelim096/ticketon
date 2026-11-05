@@ -32,7 +32,7 @@ export const showFaq = async(id) => {
 export const getAdminInquiries = async ({ status = '', q = '', page = 0, size = 10 } = {}) => {
   const params = { page, size };
   if (status) params.status = status;
-  if (q) params.q = q;   // 제목·내용·아이디·닉네임·이메일 검색 (비우면 전체)
+  if (q) params.q = q;   // 제목·내용·아이디·이름·이메일 검색 (비우면 전체)
   const { data } = await api.get('/admin/inquiries', { params });
   return data.data; // { content: [...], page: { size, number, totalElements, totalPages } }
 };

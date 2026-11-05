@@ -35,9 +35,9 @@ export const ANSWER_TEMPLATES = [
 // 맺음말 (답변 끝에 한 번만 들어감)
 export const ANSWER_CLOSING = '추가로 궁금하신 점이 있으면 언제든 문의해 주세요. 감사합니다.';
 
-// 인사말 (닉네임이 없으면 "고객님")
-export const answerGreeting = (nickname) =>
-  `안녕하세요, ${nickname ? `${nickname}님` : '고객님'}. ticketOn 고객센터입니다.`;
+// 인사말 (이름이 없으면 "고객님")
+export const answerGreeting = (name) =>
+  `안녕하세요, ${name ? `${name}님` : '고객님'}. ticketOn 고객센터입니다.`;
 
 /*
 지금 답변(current)에 템플릿 문구(body)를 넣은 새 답변을 돌려준다
@@ -45,11 +45,11 @@ export const answerGreeting = (nickname) =>
 2) 맺음말로 끝나면  → 맺음말 바로 앞에 문구 추가 (맺음말은 맨 끝에 한 번만)
 3) 그 밖(직접 쓴 글) → 맨 뒤에 문구만 이어 붙임
 */
-export const insertTemplate = (current, body, nickname) => {
+export const insertTemplate = (current, body, name) => {
   const text = current.trimEnd();
 
   if (!text) {
-    return `${answerGreeting(nickname)}\n\n${body}\n\n${ANSWER_CLOSING}`;
+    return `${answerGreeting(name)}\n\n${body}\n\n${ANSWER_CLOSING}`;
   }
   if (text.endsWith(ANSWER_CLOSING)) {
     const withoutClosing = text.slice(0, -ANSWER_CLOSING.length).trimEnd();
@@ -63,13 +63,13 @@ export const insertTemplate = (current, body, nickname) => {
 - 문구를 빼고 생긴 빈 줄 3개 이상은 2개(문단 사이 한 줄)로 정리
 - 빼고 나니 인사말 + 맺음말만 남으면 → 빈 칸으로 (아무것도 안 쓴 상태로 돌아감)
 */
-export const removeTemplate = (current, body, nickname) => {
+export const removeTemplate = (current, body, name) => {
   const text = current
     .replace(body, '')              // 처음 나오는 한 곳만 지움
     .replace(/\n{3,}/g, '\n\n')     // 지운 자리에 남은 빈 줄 정리
     .trim();
 
-  const onlyFrame = `${answerGreeting(nickname)}\n\n${ANSWER_CLOSING}`;
+  const onlyFrame = `${answerGreeting(name)}\n\n${ANSWER_CLOSING}`;
   return text === onlyFrame ? '' : text;
 };
 

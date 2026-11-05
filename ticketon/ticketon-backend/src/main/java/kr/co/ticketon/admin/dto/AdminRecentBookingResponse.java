@@ -12,7 +12,7 @@ public record AdminRecentBookingResponse(
         String bookingNumber,
         Long memberId,
         String loginId,
-        String nickname,
+        String name,
         BigDecimal finalAmount,
         BookingStatus status,
         LocalDateTime createdAt
@@ -24,7 +24,7 @@ public record AdminRecentBookingResponse(
                 booking.getBookingNumber(),
                 booking.getMember().getId(),
                 booking.getMember().getLoginId(),
-                booking.getMember().getNickname(),
+                booking.getMember().getName(),
                 booking.getFinalAmount(),
                 booking.getStatus(),
                 booking.getCreatedAt()

@@ -5,6 +5,7 @@ import {
   createPayment,
   fetchPaymentSummary,
 } from '../../api/paymentApi';
+import { PHONE_PATTERN, formatPhone } from '../../api/api';
 import Loading from '../../components/common/Loading';
 import './PaymentPage.css';
 
@@ -84,6 +85,8 @@ export default function PaymentPage() {
   const [posterFailed, setPosterFailed] = useState(false);
   const [method, setMethod] = useState('CARD');
   const [buyerTel, setBuyerTel] = useState('');
+  const telValid = new RegExp(`^${PHONE_PATTERN}$`).test(buyerTel.trim());
+  const [telMessage, setTelMessage] = useState('');
   const [agreed, setAgreed] = useState([false, false, false]);
   const [pointAmount, setPointAmount] = useState('0');
   const [selectedCouponId, setSelectedCouponId] = useState('');
@@ -109,7 +112,7 @@ export default function PaymentPage() {
 
         setSummary(data);
         setPosterFailed(false);
-        setBuyerTel(data.buyerPhone || '');
+        setBuyerTel(formatPhone(data.buyerPhone || ''));
         // Start with no points applied so loading a prior booking summary cannot
         // silently turn the payment into a zero amount points-only checkout.
         setPointAmount('0');
@@ -237,7 +240,19 @@ export default function PaymentPage() {
   };
 
   const handleSubmit = async () => {
-    if ((!USE_MOCK && (!allAgreed || !buyerTel.trim())) || remaining <= 0) {
+    if (!USE_MOCK) {
+      if (!buyerTel.trim()) {
+        setTelMessage('휴대폰 번호를 입력해 주세요.');
+        buyerTelInputRef.current?.focus();
+        return;
+      }
+      if (!telValid) {
+        setTelMessage('휴대폰 번호 형식에 맞지 않습니다. (예: 010-1234-5678)');
+        buyerTelInputRef.current?.focus();
+        return;
+      }
+    }
+    if ((!USE_MOCK && !allAgreed) || remaining <= 0) {
       return;
     }
 
@@ -424,9 +439,9 @@ export default function PaymentPage() {
 
             <div className="buyer-fields">
               <label>
-                이름(닉네임)
+                이름
                 <input
-                  value={summary.buyerName || '[닉네임]'}
+                  value={summary.buyerName || '[이름]'}
                   readOnly
                 />
               </label>
@@ -447,13 +462,29 @@ export default function PaymentPage() {
                       ref={buyerTelInputRef}
                       type="tel"
                       autoComplete="tel"
+                      inputMode="numeric"
+                      maxLength={13}
+                      pattern={PHONE_PATTERN}
+                      title="010-1234-5678 형식으로 입력해 주세요."
                       value={buyerTel}
-                      onChange={(event) => setBuyerTel(event.target.value)}
+                      onChange={(event) => {
+                        setBuyerTel(formatPhone(event.target.value));
+                        setTelMessage('');
+                      }}
                       placeholder="010-1234-5678"
+                      aria-invalid={Boolean(telMessage) || (Boolean(buyerTel.trim()) && !telValid)}
                     />
-                    {!buyerTel.trim() && (
+		    {telMessage ? (
+                      <span className="checkout-required" role="alert">
+                        {telMessage}
+                      </span>
+                    ) : !buyerTel.trim() ? (
                       <span className="checkout-required" role="status">
                         연락처 입력은 필수입니다.
+                      </span>
+                    ) : !telValid && (
+                      <span className="checkout-required" role="status">
+                        휴대폰 번호 형식이 올바르지 않아요.<br/> (예: 010-1234-5678)
                       </span>
                     )}
                   </span>
@@ -790,7 +821,7 @@ export default function PaymentPage() {
           <button
             className="checkout-pay-button"
             disabled={
-              (!USE_MOCK && (!allAgreed || !buyerTel.trim())) ||
+              (!USE_MOCK && !allAgreed) ||
               submitting ||
               remaining <= 0
             }

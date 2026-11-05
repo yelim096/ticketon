@@ -17,7 +17,7 @@ public record AdminNoticeResponse(
         int viewCount,
         Long writerId,
         String writerLoginId,
-        String writerNickname,
+        String writerName,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
@@ -31,7 +31,7 @@ public record AdminNoticeResponse(
                 notice.getViewCount(),
                 notice.getMember().getId(),
                 notice.getMember().getLoginId(),
-                notice.getMember().getNickname(),
+                notice.getMember().getName(),
                 notice.getCreatedAt(),
                 notice.getUpdatedAt()
         );

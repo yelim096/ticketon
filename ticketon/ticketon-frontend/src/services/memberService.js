@@ -9,7 +9,7 @@ import { memberPaths } from "../api/endpoints";
 // ===== 내 정보 =====
 export const getMyInfo = () => api.get(memberPaths.me);
 
-// { nickname, email, phone, zipCode, address, addressDetail, marketingAgreed } — 빈 값은 삭제
+// { name, email, phone, zipCode, address, addressDetail, marketingAgreed } — 빈 값은 삭제
 export const updateMyInfo = (body) => api.patch(memberPaths.me, body);
 
 // { currentPassword, newPassword } → 다른 기기는 로그아웃
@@ -49,7 +49,7 @@ export const cancelBooking = (bookingId, reason) =>
 export const searchMembers = (params) => api.get(memberPaths.adminMembers, { params });
 export const getMember = (memberId) => api.get(memberPaths.adminMember(memberId));
 
-// { nickname, role, status } → 권한·상태가 바뀌면 그 회원은 강제 로그아웃
+// { role, status } (이름은 관리자가 바꿀 수 없음) → 권한·상태가 바뀌면 그 회원은 강제 로그아웃
 export const updateMember = (memberId, body) => api.put(memberPaths.adminMember(memberId), body);
 
 // 로그인 기기 목록 / 모든 기기 강제 로그아웃

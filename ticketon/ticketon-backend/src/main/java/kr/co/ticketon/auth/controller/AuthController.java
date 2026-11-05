@@ -47,7 +47,7 @@ public class AuthController {
         return ApiResponse.ok(Map.of("token", token.getToken()));
     }
 
-    /** 회원가입. 요청: { id, password, nickname, email 또는 phone (인증을 마친 쪽) } */
+    /** 회원가입. 요청: { id, password, name, email 또는 phone (인증을 마친 쪽) } */
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<MemberDto> signup(@Validated(MemberDto.Signup.class) @RequestBody MemberDto request) {
