@@ -53,6 +53,19 @@ public interface AdminTicketRepository extends JpaRepository<Ticket, Long> {
     Optional<AdminTicketCheckRow> findCheckRowById(@Param("ticketId") Long ticketId);
 
     /*
+     * 회차별 티켓 명단 (오늘 입장 현황에서 회차를 펼칠 때). 취소된 티켓은 뺀다.
+     * 검표 조회와 같은 CHECK_SELECT 를 써서 한 줄 모양(AdminTicketCheckRow)이 같다 → 응답 DTO 도 그대로 재사용
+     * 좌석 순서는 공연장 좌석 등록 순서(venue_seat_id) = 배치도 순서
+     */
+    @Query(CHECK_SELECT + """
+             where ps.scheduleId = :scheduleId
+               and t.status <> :cancelled
+             order by vs.venueSeatId
+            """)
+    List<AdminTicketCheckRow> findScheduleTicketRows(@Param("scheduleId") Long scheduleId,
+                                                     @Param("cancelled") TicketStatus cancelled);
+
+    /*
      * 입장 처리 전에 티켓을 잠근다.
      * 입구 두 곳에서 같은 QR 을 거의 동시에 찍어도 한 쪽만 입장 처리되고, 다른 쪽은 "이미 입장" 으로 막힌다
      */

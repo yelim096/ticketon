@@ -40,6 +40,12 @@ public class AdminTicketController {
         return ApiResponse.ok(adminTicketCheckService.checkIn(ticketId));
     }
 
+    /* 회차별 티켓 명단 (입장·미입장). 예) GET /api/admin/tickets/schedules/41 */
+    @GetMapping("/schedules/{scheduleId}")
+    public ApiResponse<List<AdminTicketCheckResponse>> scheduleTickets(@PathVariable Long scheduleId) {
+        return ApiResponse.ok(adminTicketCheckService.scheduleTickets(scheduleId));
+    }
+
     /* 오늘 회차별 입장 현황. 예) GET /api/admin/tickets/today */
     @GetMapping("/today")
     public ApiResponse<List<AdminTodayEntryResponse>> today() {

@@ -230,8 +230,8 @@ export default function SuspiciousBookings() {
                   <th className="text-right">직접 취소</th>
                   <th className="text-right">미결제 만료</th>
                   <th>한 회차 최대 좌석</th>
-                  <th className="text-right">10분 내 최대</th>
-                  <th>마지막 예매</th>
+                  <th className="text-center">10분 내 최대</th>
+                  <th className="text-center">마지막 예매</th>
                   <th className="text-center">바로가기</th>
                 </tr>
               </thead>
@@ -277,8 +277,8 @@ export default function SuspiciousBookings() {
                           '-'
                         )}
                       </td>
-                      <td className="text-right nowrap">{m.maxBurstCount > 0 ? `${m.maxBurstCount}건` : '-'}</td>
-                      <td className="nowrap">{formatDateTime(m.lastBookingAt)}</td>
+                      <td className="text-center nowrap">{m.maxBurstCount > 0 ? `${m.maxBurstCount}건` : '-'}</td>
+                      <td className="text-center nowrap">{formatDateTime(m.lastBookingAt)}</td>
                       <td className="text-center nowrap">
                         {/* 예매 관리 화면의 "이 회원 예매만 보기" 주소 (?memberId=&member=) 를 그대로 사용 */}
                         <Link

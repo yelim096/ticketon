@@ -15,8 +15,7 @@ public record AdminScheduleBulkResponse(
         List<Item> created,
         List<Skipped> skipped
 ) {
-    public record Item(Long scheduleId, LocalDateTime startAt, LocalDateTime endAt,
-                       LocalDateTime bookingOpenAt, LocalDateTime bookingCloseAt) {
+    public record Item(Long scheduleId, LocalDateTime startAt, LocalDateTime endAt) {
     }
 
     public record Skipped(LocalDateTime startAt, String reason) {

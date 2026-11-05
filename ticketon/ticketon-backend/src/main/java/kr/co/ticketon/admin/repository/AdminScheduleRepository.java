@@ -50,6 +50,7 @@ public interface AdminScheduleRepository extends JpaRepository<PerformanceSchedu
 
     /*
      * 회차 시간 변경 — 취소되지 않은 회차만.
+     * 예매 오픈·마감은 NULL 로 지운다 → 예전에 마감을 넣어 둔 회차도 "공연 시작 전까지 예매"로 맞춰짐
      * @return 실제로 바뀐 행 수 (1: 성공, 0: 이미 취소됨)
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -57,8 +58,8 @@ public interface AdminScheduleRepository extends JpaRepository<PerformanceSchedu
             update PerformanceSchedule s
                set s.startAt = :startAt,
                    s.endAt = :endAt,
-                   s.bookingOpenAt = :bookingOpenAt,
-                   s.bookingCloseAt = :bookingCloseAt
+                   s.bookingOpenAt = null,
+                   s.bookingCloseAt = null
              where s.scheduleId = :scheduleId
                and s.status <> :cancelledStatus
             """)
@@ -66,8 +67,6 @@ public interface AdminScheduleRepository extends JpaRepository<PerformanceSchedu
             @Param("scheduleId") Long scheduleId,
             @Param("startAt") LocalDateTime startAt,
             @Param("endAt") LocalDateTime endAt,
-            @Param("bookingOpenAt") LocalDateTime bookingOpenAt,
-            @Param("bookingCloseAt") LocalDateTime bookingCloseAt,
             @Param("cancelledStatus") String cancelledStatus
     );
 

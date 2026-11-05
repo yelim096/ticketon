@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { getAdminInquiries, answerInquiry, refreshAdminBadges } from '../../services/adminService';
+import { useSearchParams } from 'react-router-dom';
+import { getAdminInquiries, getAdminInquiry, answerInquiry, refreshAdminBadges } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import AdminPagination from './AdminPagination';
 import useListParams from './useListParams';
@@ -45,6 +46,13 @@ export default function InquiryManage() {
   const [saving, setSaving] = useState(false);
   const answerRef = useRef(null);                            // 템플릿을 넣은 뒤 답변 칸으로 커서 이동
 
+  // 대시보드 "최근 문의"에서 글을 누르면 /admin/inquiries?inquiryId=12 로 들어온다
+  // → 목록은 그대로 보여 주고, 그 문의 상세(답변 모달)를 바로 연다
+  //   (목록의 몇 페이지에 있는지 몰라도 되게 목록에서 찾지 않고 상세 API 로 1건만 조회)
+  const [searchParams] = useSearchParams();
+  const inquiryIdParam = searchParams.get('inquiryId') ?? '';
+  const openInquiryId = /^\d+$/.test(inquiryIdParam) ? Number(inquiryIdParam) : null;
+
   // 탭·페이지를 빠르게 바꿀 때 늦게 도착한 예전 응답이 화면을 덮어쓰지 않도록,
   // 요청마다 번호를 붙이고 가장 마지막 요청의 응답만 반영한다.
   const requestIdRef = useRef(0);
@@ -81,6 +89,26 @@ export default function InquiryManage() {
     loadInquiries(status, page, search);
   }, [status, page, search]);
 
+  // 주소에 inquiryId 가 있으면 그 문의 상세를 연다
+  useEffect(() => {
+    if (!openInquiryId) return undefined;
+    let live = true;
+    getAdminInquiry(openInquiryId)
+      .then((inquiry) => {
+        if (!live) return;
+        setSelected(inquiry);
+        setAnswer(inquiry.answer ?? '');
+      })
+      .catch((e) => {
+        if (!live) return;
+        alert(errorText(e));            // 없는 문의 등 → 안내만 하고 목록은 그대로
+        update({ inquiryId: null });
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openInquiryId]);
 
   /*
    * 작성 중인 답변이 있는데 다른 문의로 옮기거나 창을 닫으면 확인을 받는다
@@ -95,7 +123,7 @@ export default function InquiryManage() {
 
   const changeStatus = (value) => {
     if (!confirmDiscardAnswer()) return;
-    update({ status: value, page: 0 });
+    update({ status: value, page: 0, inquiryId: null });   // ← 탭을 바꾸면 주소의 inquiryId 도 지움
   };
 
   // 검색: 상태 탭은 그대로 두고 검색어만 바꿔서 1페이지부터
@@ -123,6 +151,7 @@ export default function InquiryManage() {
     if (!confirmDiscardAnswer()) return;
     setSelected(inquiry);
     setAnswer(inquiry.answer ?? ''); // 이미 답변이 있으면 불러와서 수정할 수 있게
+    if (openInquiryId) update({ inquiryId: null });  // ← 대시보드에서 연 문의 대신 다른 문의를 고르면 주소에서 지움
   };
 
   // 템플릿 버튼: 문구가 없으면 넣고, 이미 있으면 뺀다 (규칙은 inquiryTemplates.js)
@@ -167,6 +196,7 @@ export default function InquiryManage() {
       refreshAdminBadges();   // 사이드바 '문의 관리' 대기 숫자 바로 갱신
       alert('답변이 저장되었습니다.');
       setSelected(null);
+      update({ inquiryId: null });   // ← 주소에 남아 있으면 새로고침할 때 다시 열리므로 지운다
       await loadInquiries();
     } catch (e) {
       alert(errorText(e));
@@ -181,6 +211,7 @@ export default function InquiryManage() {
     if (saving) return;
     if (!confirmDiscardAnswer()) return;
     setSelected(null);
+    update({ inquiryId: null });     // ← 닫은 문의가 새로고침할 때 다시 열리지 않게
   };
 
   const { content: inquiries, page: pageInfo } = result;

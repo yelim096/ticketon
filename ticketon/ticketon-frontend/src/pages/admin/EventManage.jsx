@@ -6,6 +6,7 @@ import {
     createAdminEvent,
     updateAdminEvent,
 } from '../../services/adminService';
+import { useNavigate } from 'react-router-dom'; 
 
 const INITIAL_FORM = {
     title: '',
@@ -15,6 +16,10 @@ const INITIAL_FORM = {
     endAt: '',
     status: 'UPCOMING',
 };
+// 목록에서 긴 설명은 앞부분만 보여 준다 (전체는 마우스를 올리면 보임)
+const DESCRIPTION_PREVIEW = 30;
+const previewText = (text) =>
+    text.length > DESCRIPTION_PREVIEW ? `${text.slice(0, DESCRIPTION_PREVIEW)}...` : text;
 
 const STATUS_OPTIONS = [
     { value: 'UPCOMING', label: '진행 예정' },
@@ -26,6 +31,16 @@ const STATUS_LABEL = {
     UPCOMING: '진행 예정',
     ONGOING: '진행 중',
     ENDED: '종료',
+};
+
+// 컴포넌트 밖 (STATUS_LABEL 아래)
+// 운영 기간으로 상태 미리보기 (백엔드 calculateStatus 와 같은 기준)
+const previewStatus = (startAt, endAt) => {
+    if (!startAt || !endAt) return '기간을 입력하면 자동으로 정해집니다';
+    const now = new Date();
+    if (now < new Date(startAt)) return STATUS_LABEL.UPCOMING;
+    if (now > new Date(endAt)) return STATUS_LABEL.ENDED;
+    return STATUS_LABEL.ONGOING;
 };
 
 // 날짜를 YYYY-MM-DD 형식으로 변환
@@ -44,6 +59,11 @@ const addDays = (date, days) => (
 
 // 빠른 기간 선택
 const PRESETS = [
+    {
+        key: 'all',
+        label: '전체',
+        range: () => null,
+    },
     {
         key: '7d',
         label: '최근 7일',
@@ -78,14 +98,18 @@ const PRESETS = [
     },
 ];
 
-// 빠른 기간 선택값 생성
+// presetSearch: '전체'면 기간 조건 없음
 const presetSearch = (key) => {
     const preset = PRESETS.find((item) => item.key === key);
-    const { from, to } = preset.range(new Date());
+    const range = preset.range(new Date());
+
+    if (!range) {
+        return { from: '', to: '' };
+    }
 
     return {
-        from: toDateText(from),
-        to: toDateText(to),
+        from: toDateText(range.from),
+        to: toDateText(range.to),
     };
 };
 
@@ -106,6 +130,7 @@ const getErrorMessage = (error) => (
 );
 
 function EventManage() {
+    const navigate = useNavigate();
     const [events, setEvents] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -116,8 +141,8 @@ function EventManage() {
     const [form, setForm] = useState(INITIAL_FORM);
 
     // 검색 조건
-    const [datePreset, setDatePreset] = useState('7d');
-    const [dateSearch, setDateSearch] = useState(() => presetSearch('7d'));
+    const [datePreset, setDatePreset] = useState('all');
+    const [dateSearch, setDateSearch] = useState(() => presetSearch('all'));
     const [statusFilter, setStatusFilter] = useState('ALL');
 
     const isEditing = editingEventId !== null;
@@ -158,8 +183,8 @@ function EventManage() {
 
     // 검색 조건 초기화
     const resetSearch = () => {
-        setDatePreset('7d');
-        setDateSearch(presetSearch('7d'));
+        setDatePreset('all');
+        setDateSearch(presetSearch('all'));
         setStatusFilter('ALL');
     };
 
@@ -295,14 +320,25 @@ function EventManage() {
         setSaving(true);
         setError('');
 
-        try {
+       try {
+            let created = null;
+
             if (isEditing) {
                 await updateAdminEvent(editingEventId, payload);
             } else {
-                await createAdminEvent(payload);
+                created = await createAdminEvent(payload);
             }
 
             resetForm();
+
+            // 새 이벤트를 등록하면 바로 쿠폰 만들기로 이어 간다
+            // (쿠폰 관리에서 이벤트 선택·기간이 미리 채워진 등록 폼이 열림)
+            if (created?.eventId
+                && window.confirm('이벤트가 등록되었습니다.\n이 이벤트의 쿠폰을 바로 만들까요?')) {
+                navigate(`/admin/coupons?eventId=${created.eventId}`);
+                return;
+            }
+
             await loadEvents();
         } catch (err) {
             setError(getErrorMessage(err));
@@ -440,26 +476,15 @@ function EventManage() {
                                 </div>
                             </div>
 
+                            {/* 상태는 운영 기간으로 자동 계산 (백엔드가 저장할 때 다시 계산하므로 선택칸 대신 표시만) */}
                             <div className="admin-field">
-                                <label htmlFor="event-status">
-                                    이벤트 상태 *
-                                </label>
-                                <select
+                                <label htmlFor="event-status">이벤트 상태</label>
+                                <input
                                     id="event-status"
-                                    name="status"
-                                    value={form.status}
-                                    onChange={handleChange}
-                                    required
-                                >
-                                    {STATUS_OPTIONS.map((option) => (
-                                        <option
-                                            key={option.value}
-                                            value={option.value}
-                                        >
-                                            {option.label}
-                                        </option>
-                                    ))}
-                                </select>
+                                    value={previewStatus(form.startAt, form.endAt)}
+                                    readOnly
+                                />
+                                <span className="admin-form-help">운영 기간에 따라 자동으로 정해집니다.</span>
                             </div>
 
                             <div className="admin-form-actions">
@@ -602,10 +627,10 @@ function EventManage() {
                             <thead>
                                 <tr>
                                     <th>이벤트 정보</th>
-                                    <th>운영 기간</th>
-                                    <th>상태</th>
-                                    <th>등록일</th>
-                                    <th>관리</th>
+                                    <th className="text-left">운영 기간</th>
+                                    <th className="text-center">상태</th>
+                                    <th className="text-center">등록일</th>
+                                    <th className="text-center">관리</th>
                                 </tr>
                             </thead>
 
@@ -619,8 +644,8 @@ function EventManage() {
                                             </div>
 
                                             {item.description && (
-                                                <div className="cell-sub">
-                                                    {item.description}
+                                                <div className="cell-sub" title={item.description}>
+                                                    {previewText(item.description)}
                                                 </div>
                                             )}
                                         </td>
@@ -632,23 +657,31 @@ function EventManage() {
                                             </div>
                                         </td>
 
-                                        <td>
+                                        <td className="nowrap text-center">
                                             <span className={`admin-badge ${getStatusClass(item.status)}`}>
                                                 {STATUS_LABEL[item.status] || item.status || '-'}
                                             </span>
                                         </td>
 
-                                        <td className="nowrap">
+                                        <td className="nowrap text-center">
                                             {formatDate(item.createdAt)}
                                         </td>
 
-                                        <td>
+                                         <td className="nowrap text-center">
                                             <button
                                                 type="button"
                                                 className="admin-btn"
                                                 onClick={() => openEditForm(item.eventId)}
                                             >
                                                 수정
+                                            </button>
+                                            {/* 쿠폰이 없으면 등록 폼, 이미 있으면 그 쿠폰 수정 폼이 열린다 */}
+                                            <button
+                                                type="button"
+                                                className="admin-btn"
+                                                onClick={() => navigate(`/admin/coupons?eventId=${item.eventId}`)}
+                                            >
+                                                쿠폰
                                             </button>
                                         </td>
                                     </tr>

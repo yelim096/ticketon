@@ -12,6 +12,12 @@ import {
 import { errorText } from '../../api/api';
 import AdminPagination from './AdminPagination';
 import useListParams from './useListParams';
+import PerformancePriceFields, {
+  EMPTY_PRICE_ROW,
+  parsePriceGuidance,
+  toPriceGuidance,
+  validatePriceRows,
+} from './PerformancePriceFields';
 import './Admin.css';
 
 const PAGE_SIZE = 10;
@@ -45,12 +51,25 @@ const EMPTY_CREATE = {
   startDate: '',
   endDate: '',
   runtime: '',
-  age: '',
+  ageMin: '',
   cast: '',
   producer: '',
-  priceGuidance: '',
+  priceRows: [{ ...EMPTY_PRICE_ROW }],
   timeGuidance: '',
   posterUrl: '',
+};
+
+// 관람 연령 숫자 → 저장할 글자 (KOPIS 와 같은 형식, 백엔드 @Pattern 과 같은 규칙)
+const toAgeText = (ageMin) => {
+  if (ageMin === '') return null;
+  return Number(ageMin) === 0 ? '전체 관람가' : `만 ${Number(ageMin)}세 이상`;
+};
+
+// 저장된 관람 연령 글자 → 숫자 입력값 (읽을 수 없으면 '')
+const parseAgeMin = (text) => {
+  if (!text) return '';
+  if (text.includes('전체')) return '0';
+  return text.match(/(\d{1,2})\s*세/)?.[1] ?? '';
 };
 
 // 오늘 날짜 'YYYY-MM-DD' (내 컴퓨터 시간 기준)
@@ -95,6 +114,7 @@ export default function PerformanceManage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [createForm, setCreateForm] = useState(EMPTY_CREATE);
+  const [legacy, setLegacy] = useState({ age: null, price: null });
   const [venues, setVenues] = useState([]);   // 공연장 select 목록 (처음 열 때 한 번만 불러옴)
   const [places, setPlaces] = useState([]);   // 고른 공연장의 세부 공연장(홀) 목록 [{ placeId, name, seatCount }]
   const [placesLoading, setPlacesLoading] = useState(false);
@@ -196,6 +216,7 @@ export default function PerformanceManage() {
   const openCreate = () => {
     setEditingId(null);
     setCreateForm(EMPTY_CREATE);
+    setLegacy({ age: null, price: null });
     setIsCreateOpen(true);
     loadVenues();
   };
@@ -224,6 +245,12 @@ export default function PerformanceManage() {
 
   // ===== 공연 수정: 상세 값으로 폼을 채워서 같은 모달을 연다 =====
   const openEdit = () => {
+    const price = parsePriceGuidance(detail.priceGuidance);
+    const ageMin = parseAgeMin(detail.age);
+    setLegacy({
+      age: detail.age && ageMin === '' ? detail.age : null,
+      price: price.unreadable ? detail.priceGuidance : null,
+    });
     setEditingId(detail.performanceId);
     setCreateForm({
       title: detail.title ?? '',
@@ -233,10 +260,10 @@ export default function PerformanceManage() {
       startDate: detail.startDate ?? '',
       endDate: detail.endDate ?? '',
       runtime: detail.runtime ?? '',
-      age: detail.age ?? '',
+      ageMin,
       cast: detail.cast ?? '',
       producer: detail.producer ?? '',
-      priceGuidance: detail.priceGuidance ?? '',
+      priceRows: price.rows,
       timeGuidance: detail.timeGuidance ?? '',
       posterUrl: detail.posterUrl ?? '',
     });
@@ -258,6 +285,7 @@ export default function PerformanceManage() {
       setCreateForm((prev) => ({ ...prev, venueId: value, placeId: '' }));
       return;
     }
+    if (name === 'ageMin' && !/^\d{0,2}$/.test(value)) return;
     setCreateForm((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -282,12 +310,22 @@ export default function PerformanceManage() {
       alert('공연 종료일은 시작일과 같거나 뒤여야 합니다.');
       return;
     }
+    // ↓ 추가 ①: 가격 안내 줄 확인
+    const priceError = validatePriceRows(f.priceRows);
+    if (priceError) {
+      alert(priceError);
+      return;
+    }
+
+    // ↓ 추가 ②: 화면 입력값(숫자·줄) → 서버로 보낼 글자 (ageMin·priceRows 는 화면 전용이라 빼고 보낸다)
+    const { ageMin, priceRows, ...rest } = f;
+    const payload = { ...rest, age: toAgeText(ageMin), priceGuidance: toPriceGuidance(priceRows) };
 
     // ----- 수정 -----
     if (editingId) {
       try {
         setSaving(true);
-        const updated = await updateAdminPerformance(editingId, f);
+        const updated = await updateAdminPerformance(editingId, payload);   // ← f 를 payload 로
         setSaving(false);
         setIsCreateOpen(false);
         setDetail(updated);                   // 오른쪽 상세를 바로 새 값으로
@@ -304,7 +342,7 @@ export default function PerformanceManage() {
     // ----- 등록 -----
     try {
       setSaving(true);
-      const newId = await createAdminPerformance(f);
+      const newId = await createAdminPerformance(payload);   // ← f 를 payload 로
       setSaving(false);
       setIsCreateOpen(false);
       alert(`공연이 등록되었습니다. (${newId})\n이어서 회차를 등록해 주세요.`);
@@ -664,15 +702,21 @@ export default function PerformanceManage() {
                     placeholder="예: 2시간 30분"
                   />
                 </label>
-                <label>
-                  관람 연령
+                 <label>
+                  관람 연령 (만 나이, 숫자만 · 0 = 전체 관람가)
                   <input
-                    name="age"
-                    value={createForm.age}
+                    name="ageMin"
+                    inputMode="numeric"
+                    value={createForm.ageMin}
                     onChange={handleCreateChange}
-                    maxLength={100}
-                    placeholder="예: 만 8세 이상"
+                    maxLength={2}
+                    placeholder="예: 8"
                   />
+                  <span className="admin-form-help">
+                    {legacy.age
+                      ? `기존 값 "${legacy.age}"를 읽을 수 없어 다시 입력해야 합니다.`
+                      : `저장될 문구: ${toAgeText(createForm.ageMin) ?? '(없음)'}`}
+                  </span>
                 </label>
               </div>
 
@@ -687,16 +731,12 @@ export default function PerformanceManage() {
                 </label>
               </div>
 
-              <label>
-                가격 안내
-                <input
-                  name="priceGuidance"
-                  value={createForm.priceGuidance}
-                  onChange={handleCreateChange}
-                  maxLength={500}
-                  placeholder="예: VIP석 150,000원, R석 120,000원"
-                />
-              </label>
+               {/* 가격 안내: 등급 + 숫자 가격 줄 (저장할 때 "VIP석 150,000원, ..." 글자로 바뀜) */}
+              <PerformancePriceFields
+                rows={createForm.priceRows}
+                onChange={(priceRows) => setCreateForm((prev) => ({ ...prev, priceRows }))}
+                unreadableText={legacy.price}
+              />
 
               <label>
                 공연 시간 안내

@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, formatDateTime } from '../../api/api';
 import { checkAdminTicket, checkInAdminTicket, getTodayEntries } from '../../services/adminService';
 import { gradeLabel } from './gradeLabel';
+import TodayTicketList from './TodayTicketList';
+import jsQR from 'jsqr'; // npm i jsqr — 브라우저에 QR 인식 기능이 없을 때(윈도우 PC 크롬 등) 대신 사용
 import './Admin.css';
 
 const HISTORY_MAX = 10;       // 최근 처리 내역은 화면에서만 10건까지 (새로고침하면 사라짐)
 const CAMERA_INTERVAL = 300;  // 카메라 화면에서 QR 을 찾는 간격 (ms)
+const SCAN_WIDTH = 640;       // jsQR 로 읽을 때 화면을 이 너비로 줄여서 읽는다 (속도)
 
 // 입장 불가 이유 → 안내 문구 (백엔드 TicketCheckBlock 이름과 같게)
 const blockMessage = (ticket) => {
@@ -25,10 +28,39 @@ const blockMessage = (ticket) => {
   }
 };
 
-// 브라우저 기본 QR 인식 기능 (안드로이드 크롬 등). 없으면 카메라 버튼을 숨기고 입력칸만 쓴다
-const canUseCamera = typeof window !== 'undefined'
-  && 'BarcodeDetector' in window
-  && !!navigator.mediaDevices?.getUserMedia;
+// 카메라는 https 또는 localhost 에서만 열린다 (http://192.168... 처럼 IP 로 접속하면 mediaDevices 가 없음)
+const canUseCamera = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+
+/*
+ * QR 인식기 만들기 → (video) => Promise<QR 값 | ''>
+ * 1) 브라우저 기본 BarcodeDetector (안드로이드 크롬, 맥 크롬 등) — 빠름
+ * 2) 없거나 QR 을 지원하지 않으면 jsQR 로 직접 읽는다 (윈도우 PC 크롬·파이어폭스 등)
+ *    예전에는 1)만 써서, 윈도우 PC 에서는 카메라 버튼 자체가 안 보였다
+ */
+const createQrReader = () => {
+  if ('BarcodeDetector' in window) {
+    try {
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      return async (video) => (await detector.detect(video))[0]?.rawValue ?? '';
+    } catch {
+      // qr_code 미지원 → 아래 jsQR 사용
+    }
+  }
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  return async (video) => {
+    if (!video.videoWidth || !video.videoHeight) return '';
+    const scale = Math.min(1, SCAN_WIDTH / video.videoWidth);
+    const w = Math.round(video.videoWidth * scale);
+    const h = Math.round(video.videoHeight * scale);
+    canvas.width = w;
+    canvas.height = h;
+    ctx.drawImage(video, 0, 0, w, h);
+    const { data } = ctx.getImageData(0, 0, w, h);
+    return jsQR(data, w, h, { inversionAttempts: 'dontInvert' })?.data ?? '';
+  };
+};
 
 export default function TicketCheck() {
   const [code, setCode] = useState('');
@@ -41,6 +73,8 @@ export default function TicketCheck() {
   const [today, setToday] = useState([]);
   const [todayError, setTodayError] = useState('');
   const [cameraOn, setCameraOn] = useState(false);
+  const [openScheduleId, setOpenScheduleId] = useState(null);  // 명단을 펼친 회차
+  const [todayVersion, setTodayVersion] = useState(0);         // 바뀌면 펼친 명단도 다시 불러옴
 
   const inputRef = useRef(null);
   const busyRef = useRef(false);   // 스캐너가 Enter 를 연달아 보내도 요청은 한 번만
@@ -53,18 +87,30 @@ export default function TicketCheck() {
     setHistory((prev) => [{ ...item, at: new Date() }, ...prev].slice(0, HISTORY_MAX));
 
   // ===== 오늘 입장 현황 =====
+  // 먼저 loadToday 를 만들고 (const 는 선언한 줄 아래에서만 쓸 수 있다)
   const loadToday = useCallback(async () => {
     try {
       setTodayError('');
       setToday(await getTodayEntries());
+      setTodayVersion((v) => v + 1);   // 숫자를 다시 불러올 때 펼친 명단도 같이 갱신
     } catch (e) {
       setTodayError(errorText(e));
     }
   }, []);
 
+  // 그 다음에 사용한다 (화면이 처음 열릴 때 한 번 불러오기)
   useEffect(() => {
     loadToday();
   }, [loadToday]);
+
+  // 명단에서 입장 처리했을 때 → 최근 처리 내역에 남기고 입장 숫자 갱신
+  const handleRosterCheckIn = (updated) => {
+    addHistory({ ok: true, title: updated.performanceTitle, seat: updated.seatLabel, message: '입장 완료 (명단)' });
+    loadToday();
+  };
+
+  const toggleRoster = (scheduleId) =>
+    setOpenScheduleId((prev) => (prev === scheduleId ? null : scheduleId));
 
   // ===== 입장 처리 =====
   const checkIn = async (target) => {
@@ -150,16 +196,17 @@ export default function TicketCheck() {
     video.srcObject = streamRef.current;
     video.play().catch(() => {});
 
-    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    // 브라우저 기본 기능(BarcodeDetector)이 있으면 그걸, 없으면 jsQR 로 읽는다 (createQrReader 참고)
+    const readQr = createQrReader();
     let lastValue = '';
     const timer = setInterval(async () => {
       if (busyRef.current || video.readyState < 2) return;
       try {
-        const [found] = await detector.detect(video);
+        const value = await readQr(video);
         // 같은 QR 이 화면에 계속 보이면 한 번만 조회 (다른 QR 이 보이면 다시 조회)
-        if (found?.rawValue && found.rawValue !== lastValue) {
-          lastValue = found.rawValue;
-          lookup(found.rawValue);
+        if (value && value !== lastValue) {
+          lastValue = value;
+          lookup(value);
         }
       } catch {
         // 인식 실패는 무시하고 다음 간격에 다시 시도
@@ -220,9 +267,26 @@ export default function TicketCheck() {
                   <div className="admin-ticket-today-count">
                     <b>{row.enteredCount}</b> / {row.issuedCount}명
                   </div>
+                  {/* 명단 펼치기 버튼 */}
+                  <button
+                    type="button"
+                    className="admin-btn"
+                    onClick={() => toggleRoster(row.scheduleId)}
+                    aria-expanded={openScheduleId === row.scheduleId}
+                  >
+                    {openScheduleId === row.scheduleId ? '명단 닫기' : '명단 보기'}
+                  </button>
                   <div className="admin-ticket-today-track" aria-label={`입장률 ${percent}%`}>
                     <span style={{ width: `${percent}%` }} />
                   </div>
+                  {/* 펼친 회차의 명단 */}
+                  {openScheduleId === row.scheduleId && (
+                    <TodayTicketList
+                      scheduleId={row.scheduleId}
+                      refreshKey={todayVersion}
+                      onCheckedIn={handleRosterCheckIn}
+                    />
+                  )}
                 </li>
               );
             })}
@@ -257,6 +321,11 @@ export default function TicketCheck() {
                 </button>
               )}
             </form>
+            {!canUseCamera && (
+              <p className="admin-form-help">
+                카메라는 https 주소나 localhost 에서만 사용할 수 있습니다. 지금은 QR 스캐너나 티켓 번호 입력을 이용해 주세요.
+              </p>
+            )}
 
             <label className="admin-ticket-check-auto">
               <input type="checkbox" checked={autoCheckIn} onChange={(e) => setAutoCheckIn(e.target.checked)} />

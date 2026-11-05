@@ -16,7 +16,7 @@ import SeatPriceFields, { initialPrices, missingGrades, toSeatPriceRequest } fro
 import './Admin.css';
 
 // 폼의 빈 상태 (등록할 때 사용)
-const EMPTY_FORM = { startAt: '', endAt: '', bookingOpenAt: '', bookingCloseAt: '' };
+const EMPTY_FORM = { startAt: '', endAt: '' };
 
 const STATUS_LABEL = {
   SCHEDULED: '정상',
@@ -119,8 +119,6 @@ export default function ScheduleManage() {
     setForm({
       startAt: toInputValue(schedule.startAt),
       endAt: toInputValue(schedule.endAt),
-      bookingOpenAt: toInputValue(schedule.bookingOpenAt),
-      bookingCloseAt: toInputValue(schedule.bookingCloseAt),
     });
     setIsFormOpen(true);
   };
@@ -140,8 +138,8 @@ export default function ScheduleManage() {
     e.preventDefault();
     if (saving) return;
 
-    if (!form.startAt || !form.endAt || !form.bookingOpenAt || !form.bookingCloseAt) {
-      alert('공연 시작·종료, 예매 오픈·마감 일시를 모두 입력해 주세요.');
+     if (!form.startAt || !form.endAt) {
+      alert('공연 시작·종료 일시를 입력해 주세요.');
       return;
     }
     if (editingId === null) {
@@ -280,8 +278,6 @@ export default function ScheduleManage() {
                   <th>회차 ID</th>
                   <th>공연 시작</th>
                   <th>공연 종료</th>
-                  <th>예매 오픈</th>
-                  <th>예매 마감</th>
                   <th className="text-center">잔여 / 전체</th>
                   <th className="text-center">상태</th>
                   <th className="text-center">관리</th>
@@ -290,7 +286,7 @@ export default function ScheduleManage() {
               <tbody>
                 {schedules.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="admin-empty">등록된 회차가 없습니다.</td>
+                    <td colSpan={6} className="admin-empty">등록된 회차가 없습니다.</td>
                   </tr>
                 ) : (
                   schedules.map((s) => {
@@ -300,8 +296,6 @@ export default function ScheduleManage() {
                         <td>{s.scheduleId}</td>
                         <td className="nowrap">{formatDateTime(s.startAt)}</td>
                         <td className="nowrap">{formatDateTime(s.endAt)}</td>
-                        <td className="nowrap">{formatDateTime(s.bookingOpenAt)}</td>
-                        <td className="nowrap">{formatDateTime(s.bookingCloseAt)}</td>
                         <td className="text-center nowrap">{formatSeats(s)}</td>
                         <td className="text-center">
                           <span className={`status-badge status-${s.status.toLowerCase()}`}>
@@ -397,28 +391,8 @@ export default function ScheduleManage() {
                   <input type="datetime-local" name="endAt" value={form.endAt} onChange={handleChange} />
                 </label>
               </div>
-
-              <div className="admin-form-row">
-                <label>
-                  예매 오픈
-                  <input
-                    type="datetime-local"
-                    name="bookingOpenAt"
-                    value={form.bookingOpenAt}
-                    onChange={handleChange}
-                  />
-                </label>
-                <label>
-                  예매 마감
-                  <input
-                    type="datetime-local"
-                    name="bookingCloseAt"
-                    value={form.bookingCloseAt}
-                    onChange={handleChange}
-                  />
-                </label>
-              </div>
-              <p className="admin-form-help">예매 마감은 공연 시작 이전이어야 합니다.</p>
+              
+              <p className="admin-form-help">등록하면 바로 예매가 열리고, 공연 당일 시작 전까지 예매할 수 있습니다.</p>
 
               {/* 등록할 때만: 좌석 등급별 가격 (수정은 시간만 바꿈) */}
               {editingId === null && (

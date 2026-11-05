@@ -72,6 +72,19 @@ public class AdminTicketCheckService {
         return AdminTicketCheckResponse.of(updated, LocalDate.now());
     }
 
+    /*
+     * 회차별 티켓 명단 (입장·미입장 모두, 취소 제외)
+     * 한 줄마다 검표 조회와 같은 응답 → 화면에서 checkable 이면 바로 [입장 처리] 버튼을 보여 줄 수 있다
+     */
+    @Transactional(readOnly = true)
+    public List<AdminTicketCheckResponse> scheduleTickets(Long scheduleId) {
+        LocalDate today = LocalDate.now();
+        return ticketRepository.findScheduleTicketRows(scheduleId, TicketStatus.CANCELLED)
+                .stream()
+                .map(row -> AdminTicketCheckResponse.of(row, today))
+                .toList();
+    }
+
     /* 오늘 회차별 입장 현황 */
     @Transactional(readOnly = true)
     public List<AdminTodayEntryResponse> todayEntries() {

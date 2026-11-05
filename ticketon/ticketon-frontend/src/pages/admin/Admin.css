@@ -1621,6 +1621,13 @@ table.sr-only {
   color: var(--admin-sub);
 }
 
+.admin-price-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
 /*
  * 공통 규칙 .admin-page input:not([type='checkbox']):not([type='radio']) { width: 100% } 보다
  * 선택자 우선순위가 높아야 해서 같은 :not(...) 을 붙였다
@@ -1985,12 +1992,48 @@ table.sr-only {
   list-style: none;
 }
 
+/* 기존 .admin-ticket-today-item 의 grid-template-columns 만 변경 (버튼 칸 추가) */
 .admin-ticket-today-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;   /* 공연 정보 | 입장 숫자 | [명단 보기] */
   gap: 6px 16px;
   padding: 12px 0;
   border-top: 1px solid var(--admin-line);
+}
+
+/* 회차 명단 (TodayTicketList.jsx) — 진행 막대 아래 한 줄 전체 */
+.admin-ticket-roster {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius-sm);
+}
+
+.admin-ticket-roster-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.admin-ticket-roster-search {
+  width: 240px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid #d0d0d0;
+  border-radius: var(--admin-radius-sm);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* 명단이 길면 이 안에서만 스크롤 (페이지 전체가 길어지지 않게) */
+.admin-ticket-roster-table {
+  max-height: 360px;
+  overflow-y: auto;
 }
 
 .admin-ticket-today-info {

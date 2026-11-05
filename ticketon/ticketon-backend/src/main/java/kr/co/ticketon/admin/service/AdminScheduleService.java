@@ -87,7 +87,7 @@ public class AdminScheduleService {
         }
 
         // 2) 시간 검증
-        validateTimes(request.startAt(), request.endAt(), request.bookingOpenAt(), request.bookingCloseAt());
+        validateTimes(request.startAt(), request.endAt());
         validateInPeriod(performance, request.startAt());
         validateNotOverlap(performance.getPerformanceId(), request.startAt(), request.endAt(), null);
 
@@ -103,8 +103,6 @@ public class AdminScheduleService {
                 .venue(venue)
                 .startAt(request.startAt())
                 .endAt(request.endAt())
-                .bookingOpenAt(request.bookingOpenAt())
-                .bookingCloseAt(request.bookingCloseAt())
                 .status(ScheduleStatusConst.SCHEDULED)
                 .build();
         scheduleRepository.save(schedule);
@@ -126,7 +124,7 @@ public class AdminScheduleService {
         }
 
         validateNoActiveReservation(scheduleId);
-        validateTimes(request.startAt(), request.endAt(), request.bookingOpenAt(), request.bookingCloseAt());
+        validateTimes(request.startAt(), request.endAt());
         validateInPeriod(schedule.getPerformance(), request.startAt());
         validateNotOverlap(schedule.getPerformance().getPerformanceId(), request.startAt(), request.endAt(), scheduleId);
         scheduleSeatService.validatePlaceFree(
@@ -135,7 +133,6 @@ public class AdminScheduleService {
         int updated = scheduleRepository.updateTimes(
                 scheduleId,
                 request.startAt(), request.endAt(),
-                request.bookingOpenAt(), request.bookingCloseAt(),
                 ScheduleStatusConst.CANCELLED);
 
         // 위에서 확인한 뒤 그 사이에 다른 관리자가 취소한 경우
@@ -211,16 +208,9 @@ public class AdminScheduleService {
     }
 
     /* 예매 오픈 < 예매 마감 ≤ 공연 시작 < 공연 종료, 공연 시작은 현재 이후 */
-    private void validateTimes(LocalDateTime startAt, LocalDateTime endAt,
-                               LocalDateTime openAt, LocalDateTime closeAt) {
+    private void validateTimes(LocalDateTime startAt, LocalDateTime endAt) {
         if (!startAt.isBefore(endAt)) {
             throw invalidTime("공연 종료 일시는 시작 일시보다 뒤여야 합니다.");
-        }
-        if (!openAt.isBefore(closeAt)) {
-            throw invalidTime("예매 마감 일시는 예매 오픈 일시보다 뒤여야 합니다.");
-        }
-        if (closeAt.isAfter(startAt)) {
-            throw invalidTime("예매 마감 일시는 공연 시작 일시보다 늦을 수 없습니다.");
         }
         if (startAt.isBefore(LocalDateTime.now())) {
             throw invalidTime("이미 지난 시간으로는 회차를 등록·수정할 수 없습니다.");
