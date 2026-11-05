@@ -4,6 +4,7 @@ package kr.co.ticketon.admin.service;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 
 import kr.co.ticketon.admin.dto.request.EventRequest;
 import kr.co.ticketon.admin.dto.response.EventResponse;
@@ -16,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +28,7 @@ public class AdminEventService {
     private static final ZoneId SEOUL_ZONE = ZoneId.of("Asia/Seoul");
 
     private final EventRepository eventRepository;
+    private final EventImageService eventImageService;
 
     /**
      * 이벤트 등록
@@ -34,6 +38,7 @@ public class AdminEventService {
         validatePeriod(request);
 
         LocalDateTime now = LocalDateTime.now(SEOUL_ZONE);
+
         String status = calculateStatus(
                 request.startAt(),
                 request.endAt(),
@@ -79,13 +84,18 @@ public class AdminEventService {
 
         Event event = findEvent(eventId);
 
+        // 수정 전 기존 이미지 URL 보관
+        String oldImageUrl = event.getImageUrl();
+
         LocalDateTime now = LocalDateTime.now(SEOUL_ZONE);
+
         String status = calculateStatus(
                 request.startAt(),
                 request.endAt(),
                 now
         );
 
+        // 이벤트 정보 수정
         event.update(
                 request.title(),
                 request.description(),
@@ -94,6 +104,21 @@ public class AdminEventService {
                 request.endAt(),
                 status
         );
+
+        // 이미지 URL이 변경된 경우에만 기존 이미지 삭제 예약
+        if (!Objects.equals(oldImageUrl, request.imageUrl())
+                && eventImageService.isInternalEventImage(oldImageUrl)) {
+
+            // DB 트랜잭션이 정상적으로 커밋된 후 기존 파일 삭제
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            eventImageService.deleteIfUnused(oldImageUrl);
+                        }
+                    }
+            );
+        }
 
         return EventResponse.from(event);
     }

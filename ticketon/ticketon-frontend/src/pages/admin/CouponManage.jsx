@@ -335,7 +335,7 @@ function CouponManage() {
         <div className="admin-page">
             <div className="admin-page-header">
                 <div>
-                    <p class="admin-breadcrumb">관리자 › 쿠폰 관리</p>
+                    <p className="admin-breadcrumb">관리자 › 쿠폰 관리</p>
                     <h1>쿠폰 관리</h1>
                     <p className="admin-card-hint">
                         쿠폰을 등록하고 발급 현황을 관리할 수 있습니다.
