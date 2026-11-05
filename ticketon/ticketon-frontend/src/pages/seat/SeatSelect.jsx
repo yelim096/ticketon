@@ -34,7 +34,7 @@ const consumeReloadFlag = (scheduleId) => {
   }
 };
 
-const GRADE_PRIORITY = ["OP", "VIP", "R", "S", "A"];
+const GRADE_PRIORITY = ["OP", "VIP", "R", "S", "A", "B", "C"];
 
 const GRADE_COLORS = [
   "#7952B3",
@@ -46,6 +46,28 @@ const GRADE_COLORS = [
 
 const WHEELCHAIR_COLOR = "#64748B";
 
+function WheelchairIcon({ size = 16 }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="9" cy="4" r="2" fill="currentColor" stroke="none" />
+      <path d="M8 8l3 1 2 5h5" />
+      <path d="M8 8l-2 7h7" />
+      <path d="M13 14l-2 4" />
+      <path d="M7 15a6 6 0 1 0 10 3" />
+    </svg>
+  );
+}
+
 const SEAT_WIDTH = 12;
 const SEAT_HEIGHT = 14;
 const SECTION_PADDING = 12;
@@ -55,8 +77,9 @@ const STAGE_HEIGHT = 52;             // Seat.css의 .to-seat__stage height와 �
 const STAGE_GAP = 40;                // 스테이지와 가장 낮은 층 첫 줄 사이 간격
 const LABEL_OFFSET = 6;
 const LABEL_HEIGHT = 18;
+const BOX_LABEL_GAP = 12;   // 좌석과 라벨 사이 여백
 const MAP_PADDING_X = 24;
-const MAP_PADDING_BOTTOM = 8;
+const MAP_PADDING_BOTTOM = 16;
 
 const FLOOR_TAB_MIN_HEIGHT = 900;    // 지도 높이가 이 값을 넘고 층이 2개 이상이면 층 탭으로 나눈다
 const SHOW_SECTION_DIVIDERS = false; // 같은 층 안의 구역 사이 세로 구분선 (3번 참고)
@@ -181,7 +204,7 @@ const getSeatClassName = (seat, selected, gradeColorMap) => {
   return classes.join(" ");
 };
 
-const buildSeatMap = (positionedSeats) => {
+const buildSeatMap = (positionedSeats, hallBounds = null) => {
   if (positionedSeats.length === 0) return null;
 
     const items = positionedSeats.map((seat) => {
@@ -273,26 +296,132 @@ const buildSeatMap = (positionedSeats) => {
         (sectionsByFloor.get(String(cluster.floor ?? ""))?.size ?? 0) > 1;
       if (!multiSection || !cluster.section) return;
 
-      // 같은 층에서 이 덩어리 바로 아래에 가로로 겹쳐 있는 구역의 맨 위 (곡선이 그 위 8px 에 그려진다)
-      const lowerTop = Math.min(
+      // 같은 구역이 위아래로 쌓여 있으면(가로 범위 겹침) 가장 아래 덩어리에만 라벨
+      const hasLowerSibling = clusters.some(
+        (c) =>
+          c !== cluster &&
+          String(c.floor ?? "") === String(cluster.floor ?? "") &&
+          c.section === cluster.section &&
+          c.left < cluster.right &&
+          c.right > cluster.left &&
+          c.bottom > cluster.bottom
+      );
+      if (hasLowerSibling) return;
+
+            // BOX: 안쪽 → 바깥쪽 → 위쪽 순으로, 다른 좌석과 겹치지 않는 첫 자리에 둔다
+      if (/^BOX/i.test(cluster.section)) {
+        const onLeft = (cluster.left + cluster.right) / 2 < centerX;
+        const yMid = (cluster.top + cluster.bottom) / 2;
+        const labelW = cluster.section.length * 8 + 8; // 글자 폭 대략치
+        const labelTop = yMid - LABEL_HEIGHT / 2;
+
+        // 층 경계선은 다른 층 이웃과의 한가운데에 그려진다 → 라벨이 그 선을 넘으면 안 된다
+        const sideLimit = (dir) => {
+          const near = clusters.filter(
+            (c) =>
+              c !== cluster &&
+              String(c.floor ?? "") !== String(cluster.floor ?? "") &&
+              c.bottom > cluster.top &&
+              c.top < cluster.bottom &&
+              (dir < 0 ? c.right <= cluster.left : c.left >= cluster.right)
+          );
+          if (!near.length) return dir < 0 ? -Infinity : Infinity;
+          return dir < 0
+            ? (Math.max(...near.map((c) => c.right)) + cluster.left) / 2
+            : (Math.min(...near.map((c) => c.left)) + cluster.right) / 2;
+        };
+        const leftLimit = sideLimit(-1) + 3;
+        const rightLimit = sideLimit(1) - 3;
+
+        // 라벨 사각형(x1~x2, y1~y2)이 자기 덩어리가 아닌 좌석과 겹치는지
+        const hitsSeats = (x1, x2, y1, y2) =>
+          clusters.some(
+            (c) =>
+              c !== cluster &&
+              c.right > x1 && c.left < x2 && c.bottom > y1 && c.top < y2 &&
+              c.members.some(
+                (m) => m.right > x1 && m.left < x2 && m.bottom > y1 && m.top < y2
+              )
+          );
+
+        const inner = onLeft
+          ? { anchor: "start", left: cluster.right + BOX_LABEL_GAP, x1: cluster.right + BOX_LABEL_GAP, x2: cluster.right + BOX_LABEL_GAP + labelW }
+          : { anchor: "end", left: cluster.left - BOX_LABEL_GAP, x1: cluster.left - BOX_LABEL_GAP - labelW, x2: cluster.left - BOX_LABEL_GAP };
+        const outer = onLeft
+          ? { anchor: "end", left: cluster.left - BOX_LABEL_GAP, x1: cluster.left - BOX_LABEL_GAP - labelW, x2: cluster.left - BOX_LABEL_GAP }
+          : { anchor: "start", left: cluster.right + BOX_LABEL_GAP, x1: cluster.right + BOX_LABEL_GAP, x2: cluster.right + BOX_LABEL_GAP + labelW };
+
+        const side = [inner, outer].find(
+          (p) =>
+            p.x1 > leftLimit &&
+            p.x2 < rightLimit &&
+            !hitsSeats(p.x1, p.x2, labelTop, labelTop + LABEL_HEIGHT)
+        );
+
+        if (side) {
+          labels.push({
+            key: `section-${index}`,
+            text: cluster.section,
+            box: true,
+            anchor: side.anchor,
+            left: side.left,
+            top: labelTop,
+          });
+        } else {
+          // 양옆이 막히면 덩어리 아래 가운데 → 그것도 막히면 위 가운데
+          const cx = (cluster.left + cluster.right) / 2;
+          const w = labelW;
+          const belowTop = cluster.bottom + LABEL_OFFSET;
+          const belowFree = !hitsSeats(cx - w / 2, cx + w / 2, belowTop, belowTop + LABEL_HEIGHT);
+
+          labels.push({
+            key: `section-${index}`,
+            text: cluster.section,
+            box: true,
+            left: cx,
+            top: belowFree ? belowTop : cluster.top - LABEL_HEIGHT - 4,
+          });
+        }
+        return;
+      }
+
+      // 라벨 가로 위치(cx) 바로 아래에 있는 같은 층 구역의 맨 위 (곡선이 그 위 8px 에 그려진다)
+      const cxLabel = (cluster.left + cluster.right) / 2;
+      const underTop = Math.min(
         ...clusters
           .filter(
             (c) =>
               c.key !== cluster.key &&
               String(c.floor ?? "") === String(cluster.floor ?? "") &&
               c.top >= cluster.bottom &&
-              c.right > cluster.left &&
-              c.left < cluster.right
+              c.left <= cxLabel &&
+              c.right >= cxLabel
           )
           .map((c) => c.top),
         Infinity
       );
 
-      // 기본은 덩어리 아래 LABEL_OFFSET. 아래 구역이 가까워 곡선과 겹치면 곡선 위 4px 에 맞춰 올린다
-      const labelTop = Math.max(
-        cluster.bottom + 1,
-        Math.min(cluster.bottom + LABEL_OFFSET, lowerTop - 8 - 6 - LABEL_HEIGHT)
-      );
+      const LABEL_BOX = 16; // 실제 라벨 높이: font-size 12 × line-height 1.3 ≈ 15.6
+      let labelTop;
+      if (Number.isFinite(underTop)) {
+        const near = cluster.members.filter(
+          (m) => m.right > cxLabel - 20 && m.left < cxLabel + 20
+        );
+        const localBottom = near.length
+          ? Math.max(...near.map((m) => m.bottom))
+          : cluster.bottom;
+        // 곡선 자리: 아래 구역이 가까우면 그 위 8px, 멀면 좌석 아래 34px
+        const lineY = Math.min(
+          underTop - 8,
+          localBottom + LABEL_OFFSET + LABEL_HEIGHT + 10
+        );
+        labelTop = Math.max(
+          localBottom + 1,
+          Math.min((localBottom + lineY) / 2 - LABEL_BOX / 2, lineY - 2 - LABEL_BOX)
+        );
+      } else {
+        labelTop = cluster.bottom + LABEL_OFFSET;
+      }
 
       labels.push({
         key: `section-${index}`,
@@ -366,6 +495,7 @@ const buildSeatMap = (positionedSeats) => {
         const labelRoom = inner.every(isBaseFloor)
           ? LABEL_OFFSET + LABEL_HEIGHT + 3
           : 0;
+
         const lineY = Math.min(
           Math.max((innerBottom + minTop) / 2, innerBottom + labelRoom),
           minTop - 4
@@ -515,6 +645,56 @@ const buildSeatMap = (positionedSeats) => {
       });
     }
 
+    // 곡선 경로("M x y L x y ...")가 owners(자기 묶음)가 아닌 좌석 위를 지나가는지 검사
+    const curveCrossesSeats = (path, owners) => {
+      const nums = path.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+      for (let i = 0; i + 1 < nums.length; i += 2) {
+        const x = nums[i];
+        const y = nums[i + 1];
+        for (const c of clusters) {
+          if (owners.includes(c)) continue;
+          if (String(c.floor ?? "") !== String(owners[0].floor ?? "")) continue;
+          if (x < c.left - 2 || x > c.right + 2 || y < c.top - 2 || y > c.bottom + 2) continue;
+          if (
+            c.members.some(
+              (m) => x >= m.left - 2 && x <= m.right + 2 && y >= m.top - 2 && y <= m.bottom + 2
+            )
+          ) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    // 같은 높이에 바로 옆으로 붙어 있는 덩어리(예: 3층 C·D·E)는 한 줄로 본다.
+    // 멀리 떨어진 것(1층 H와 F 날개)은 묶지 않는다.
+    const getRowGroup = (owner) => {
+      const group = [owner];
+      let grew = true;
+      while (grew) {
+        grew = false;
+        clusters.forEach((c) => {
+          if (group.includes(c)) return;
+          if (String(c.floor ?? "") !== String(owner.floor ?? "")) return;
+          if (
+            Math.abs(c.top - owner.top) >= SEAT_HEIGHT * 2 ||
+            Math.abs(c.bottom - owner.bottom) >= SEAT_HEIGHT * 2
+          ) {
+            return;
+          }
+          const near = group.some(
+            (g) => Math.max(0, c.left - g.right, g.left - c.right) <= CLUSTER_GAP * 2
+          );
+          if (near) {
+            group.push(c);
+            grew = true;
+          }
+        });
+      }
+      return group;
+    };
+
     const curveCache = new Map();
     const curvesDrawn = new Set();
 
@@ -523,6 +703,8 @@ const buildSeatMap = (positionedSeats) => {
         const a = clusters[i];
         const b = clusters[j];
         if (a.key === b.key) continue;
+        // BOX석은 작은 조각이라 구분선 대상에서 제외
+        if (/^BOX/i.test(a.section ?? "") || /^BOX/i.test(b.section ?? "")) continue;
 
         const overlapTop = Math.max(a.top, b.top);
         const overlapBottom = Math.min(a.bottom, b.bottom);
@@ -602,27 +784,33 @@ const buildSeatMap = (positionedSeats) => {
             String(topCluster.floor ?? "") === String(bottomCluster.floor ?? "");
 
           if (sameFloor) {
-            if (!curveCache.has(topIndex)) {
+            const rowGroup = getRowGroup(topCluster);
+            const groupKey = Math.min(...rowGroup.map((c) => clusters.indexOf(c)));
+
+            if (!curveCache.has(groupKey)) {
               const lower = clusters.filter(
                 (c) =>
                   c.key !== topCluster.key &&
                   String(c.floor ?? "") === String(topCluster.floor ?? "") &&
-                  c.top > topCluster.top
+                  c.top > topCluster.top &&
+                  !rowGroup.includes(c)
               );
               curveCache.set(
-                topIndex,
-                buildBottomCurve(topCluster, lower, {
+                groupKey,
+                buildBottomCurve({ members: rowGroup.flatMap((c) => c.members) }, lower, {
                   seatWidth: SEAT_WIDTH,
                   labelOffset: LABEL_OFFSET,
                   labelHeight: LABEL_HEIGHT,
                 })
               );
             }
-            const curvePath = curveCache.get(topIndex);
+
+            const curvePath = curveCache.get(groupKey);
+            if (curvePath && curveCrossesSeats(curvePath, rowGroup)) continue; // 좌석을 뚫는 곡선은 그리지 않는다
             if (curvePath) {
-              if (!curvesDrawn.has(topIndex)) {
-                curvesDrawn.add(topIndex);
-                dividers.push({ key: `c-${topIndex}`, type: "curve", path: curvePath });
+              if (!curvesDrawn.has(groupKey)) {
+                curvesDrawn.add(groupKey);
+                dividers.push({ key: `c-${groupKey}`, type: "curve", path: curvePath, owners: rowGroup });
               }
               continue; // 곡선을 그렸으면 직선은 그리지 않는다
             }
@@ -643,7 +831,10 @@ const buildSeatMap = (positionedSeats) => {
               b.right,
               ...upperFloorClusters.map((c) => c.right)
             );
-            const y = (gapTop + gapBottom) / 2;
+            // 기준층은 구역 라벨이 덩어리 바로 아래에 붙으므로 선은 그 아래로 내리고, 자리가 없으면 긋지 않는다
+            const labelRoom = isBaseFloor(topCluster) ? LABEL_OFFSET + LABEL_HEIGHT + 3 : 0;
+            if (gapBottom - gapTop < labelRoom + 4) continue;
+            const y = Math.max((gapTop + gapBottom) / 2, gapTop + labelRoom);
             const yKey = Math.round(y);
 
             // 같은 높이의 선은 하나로 합쳐 끊기지 않게
@@ -677,6 +868,7 @@ const buildSeatMap = (positionedSeats) => {
     const baseWidth = baseRight - baseLeft;
     const mid = (baseLeft + baseRight) / 2;
 
+    let stageTop = allTop - STAGE_GAP - STAGE_HEIGHT;
     let stageLeft = baseLeft;
     let stageRight = baseRight;
 
@@ -699,15 +891,80 @@ const buildSeatMap = (positionedSeats) => {
       }
     }
 
+    if (mainCluster) {
+      const front = mainCluster.members.filter((m) => m.top <= mainCluster.top + SEAT_HEIGHT);
+      const frontLeft = Math.min(...front.map((m) => m.left));
+      const frontRight = Math.max(...front.map((m) => m.right));
+
+      // 주 구역 앞줄이 기준층 폭보다 훨씬 좁다 = 양옆 날개 구역이 있는 대극장
+      if (frontRight - frontLeft < baseWidth * 0.6) {
+        const width = baseWidth * STAGE_WING_RATIO;
+        const center = (frontLeft + frontRight) / 2;
+        stageLeft = center - width / 2;
+        stageRight = center + width / 2;
+      }
+
+      // 스테이지 뒤(위)에 가운데를 지나는 좌석 덩어리(합창석)가 있는 홀
+      const above = baseClusters.filter(
+        (c) =>
+          c !== mainCluster &&
+          c.left <= mid &&
+          c.right >= mid &&
+          c.bottom < mainCluster.top - STAGE_GAP
+      );
+
+      if (above.length) {
+        const aLeft = Math.min(...above.map((c) => c.left));
+        const aRight = Math.max(...above.map((c) => c.right));
+        const aBottom = Math.max(...above.map((c) => c.bottom));
+        const under = baseClusters.filter(
+          (c) =>
+            !above.includes(c) &&
+            c.top >= aBottom &&
+            c.right > aLeft &&
+            c.left < aRight
+        );
+        const frontTop = Math.min(...under.map((c) => c.top), mainCluster.top);
+
+        // 스테이지가 들어갈 공간이 있을 때만 '합창석 앞'에 둔다.
+        // 공간이 없으면 스테이지 바로 앞 좌석(OP석 등)으로 보고, 스테이지는 맨 위에 둔다.
+        if (frontTop - aBottom >= STAGE_GAP * 1.5 + STAGE_HEIGHT) {
+          stageLeft = aLeft;
+          stageRight = aRight;
+          // 합창석 맨 아랫줄과 오케스트라 맨 윗줄 사이의 한가운데
+          stageTop = (aBottom + frontTop) / 2 - STAGE_HEIGHT / 2;
+
+          // 스테이지가 합창석과 오케스트라를 나누므로, 합창석 아래 곡선은 지운다
+          for (let i = dividers.length - 1; i >= 0; i -= 1) {
+            if (
+              dividers[i].type === "curve" &&
+              dividers[i].owners?.some((c) => above.includes(c))
+            ) {
+              dividers.splice(i, 1);
+            }
+          }
+        }
+      }
+    }
+
     const stage = {
       left: (stageLeft + stageRight) / 2,
       width: stageRight - stageLeft,
-      top: allTop - STAGE_GAP - STAGE_HEIGHT,
+      top: stageTop,
     };
 
     // 6) 전체 범위로 맵 크기와 이동량 계산
-    const minX = Math.min(allLeft, stage.left - stage.width / 2);
-    const maxX = Math.max(allRight, stage.left + stage.width / 2);
+    // hallBounds: 전 층 기준 가로 범위. 어느 층을 봐도 맵 폭이 같아져 fit(축소 비율)이 같아진다.
+    const minX = Math.min(
+      allLeft,
+      stage.left - stage.width / 2,
+      hallBounds ? hallBounds.minX : Infinity
+    );
+    const maxX = Math.max(
+      allRight,
+      stage.left + stage.width / 2,
+      hallBounds ? hallBounds.maxX : -Infinity
+    );
     const minY = Math.min(stage.top, allTop);
     const maxY =
       Math.max(...clusters.map((c) => c.bottom)) + LABEL_OFFSET + LABEL_HEIGHT;
@@ -772,14 +1029,14 @@ export default function SeatSelect() {
   );
 
   // 실제 DB 좌석 조회
-  const loadSeats = useCallback(async () => {
+  const loadSeats = useCallback(async (silent = false) => {
     if (!scheduleId) {
       setScheduleNotFound(true);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
+    if (silent !== true) setLoading(true);
     setError("");
 
     try {
@@ -827,6 +1084,18 @@ export default function SeatSelect() {
       setLoading(false);
     }
   }, [scheduleId]);
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refreshSeats = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await loadSeats(true);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const checkPending = useCallback(async () => {
     if (!scheduleId) return null;
@@ -1213,9 +1482,16 @@ const handleCaptchaCompositionEnd = (event) => {
         : positionedSeats.filter((s) => String(s.floor ?? "") === activeFloor),
     [positionedSeats, activeFloor]
   );
+  // 전 층 지도에서 가로 범위를 역산한다 (offsetX = MAP_PADDING_X - minX, width = maxX - minX + 2*MAP_PADDING_X)
+  const hallBounds = useMemo(() => {
+    if (!fullMap) return null;
+    const minX = MAP_PADDING_X - fullMap.offsetX;
+    return { minX, maxX: minX + fullMap.width - MAP_PADDING_X * 2 };
+  }, [fullMap]);
+
   const seatMap = useMemo(
-    () => (activeFloor === null ? fullMap : buildSeatMap(visibleSeats)),
-    [activeFloor, fullMap, visibleSeats]
+    () => (activeFloor === null ? fullMap : buildSeatMap(visibleSeats, hallBounds)),
+    [activeFloor, fullMap, visibleSeats, hallBounds]
   );
 
   const gradeLegend = useMemo(() => {
@@ -1329,6 +1605,8 @@ const handleCaptchaCompositionEnd = (event) => {
                 key={`${scheduleId}-${activeFloor ?? "all"}`}
                 contentWidth={seatMap.width}
                 contentHeight={seatMap.height}
+                onRefresh={refreshSeats}
+                refreshing={refreshing}
               >
               
                 <div
@@ -1397,7 +1675,9 @@ const handleCaptchaCompositionEnd = (event) => {
                   {seatMap.labels.map((label) => (
                     <span
                       key={label.key}
-                      className="to-seat__section-label"
+                      className={`to-seat__section-label${
+                        label.box ? ` to-seat__section-label--box to-seat__section-label--${label.anchor}` : ""
+                      }`}
                       style={{
                         left: `${label.left + seatMap.offsetX}px`,
                         top: `${label.top + seatMap.offsetY}px`,
@@ -1461,33 +1741,7 @@ const handleCaptchaCompositionEnd = (event) => {
                             ✓
                           </span>
                         ) : wheelchair ? (
-                          <span
-                            className="to-seat__wheelchair"
-                            aria-hidden="true"
-                          >
-                            <svg
-                              viewBox="0 0 24 24"
-                              width="16"
-                              height="16"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.8"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <circle
-                                cx="9"
-                                cy="4"
-                                r="2"
-                                fill="currentColor"
-                                stroke="none"
-                              />
-                              <path d="M8 8l3 1 2 5h5" />
-                              <path d="M8 8l-2 7h7" />
-                              <path d="M13 14l-2 4" />
-                              <path d="M7 15a6 6 0 1 0 10 3" />
-                            </svg>
-                          </span>
+                          <WheelchairIcon />
                         ) : null}
                       </button>
                     );
@@ -1514,10 +1768,12 @@ const handleCaptchaCompositionEnd = (event) => {
               {seats.some(isWheelchairSeat) && (
                 <span className="to-seat__legend-item">
                   <i
-                    className="to-seat__legend-color"
+                    className="to-seat__legend-color to-seat__legend-color--icon"
                     style={{ backgroundColor: WHEELCHAIR_COLOR }}
-                  />
-                  휠체어석 ♿
+                  >
+                    <WheelchairIcon size={11} />
+                  </i>
+                  휠체어석
                 </span>
               )}
 

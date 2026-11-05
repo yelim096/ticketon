@@ -1,17 +1,17 @@
-    import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-    const MIN_ZOOM = 1;
-    const MAX_ZOOM = 4;
-    const BUTTON_STEP = 1.4;
-    const DRAG_THRESHOLD = 6;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 4;
+const BUTTON_STEP = 1.4;
+const DRAG_THRESHOLD = 6;
 
-    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-    /**
-     * 좌석 지도를 화면 폭에 맞추고 확대·축소·이동을 지원한다.
-     * contentWidth / contentHeight: 지도의 원래 크기(px)
-     */
-    export default function SeatMapViewport({ contentWidth, contentHeight, children }) {
+/**
+ * 좌석 지도를 화면 폭에 맞추고 확대·축소·이동을 지원한다.
+ * contentWidth / contentHeight: 지도의 원래 크기(px)
+ */
+export default function SeatMapViewport({ contentWidth, contentHeight, onRefresh, refreshing, children }) {
     const viewportRef = useRef(null);
     const [viewportWidth, setViewportWidth] = useState(0);
     const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
@@ -208,6 +208,31 @@
     return (
         <div className="to-seat__zoom-wrap">
         <div className="to-seat__zoom-bar" role="group" aria-label="좌석 지도 확대·축소">
+            {onRefresh && (
+                <button
+                    type="button"
+                    onClick={onRefresh}
+                    disabled={refreshing}
+                    className={`to-seat__refresh${refreshing ? " is-spinning" : ""}`}
+                    aria-label="좌석 현황 새로고침"
+                    title="좌석 현황 새로고침"
+                >
+                    <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    >
+                    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                    <path d="M21 3v5h-5" />
+                    </svg>
+                </button>
+            )}
             <button
             type="button"
             onClick={() => zoomAt(viewportWidth / 2, viewportHeight / 2, 1 / BUTTON_STEP)}
@@ -298,4 +323,4 @@
         </div>
         </div>
     );
-    }
+}
