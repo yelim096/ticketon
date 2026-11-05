@@ -30,7 +30,7 @@ public interface AdminTicketRepository extends JpaRepository<Ticket, Long> {
             select new kr.co.ticketon.admin.dto.AdminTicketCheckRow(
                 t.id, t.ticketNumber, t.status, t.usedAt,
                 b.bookingId, b.bookingNumber, b.status,
-                m.loginId, m.nickname,
+                m.loginId, m.name,
                 p.prfnm, ps.scheduleId, ps.startAt, ps.status, v.fcltynm,
                 vs.floor, vs.section, vs.rowLabel, vs.seatNumber, ss.seatGrade, vs.wheelchair)
             from Ticket t

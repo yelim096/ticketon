@@ -104,7 +104,7 @@ export default function Header() {
 
             {isLoggedIn && (
               <>
-                <span className="header-user">{user.nickname} 님</span>
+                <span className="header-user">{user.name} 님</span>
 
                 {/* 회원 알림 (관리자 계정은 회원 알림이 없어서 숨김)
                     - 종 아이콘: 일반 알림 / 왼쪽 아래 팝업: 선호 장르 새 공연 */}

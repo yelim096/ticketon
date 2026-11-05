@@ -21,9 +21,9 @@ const STATUS_LABEL = {
   ANSWERED: '답변 완료',
 };
 
-// 작성자 표시: 아이디(없으면 닉네임) + 이메일이 있을 때만 괄호
+// 작성자 표시: 아이디(없으면 이름) + 이메일이 있을 때만 괄호
 const writerText = (inquiry) =>
-  `${inquiry.loginId ?? inquiry.nickname}${inquiry.email ? ` (${inquiry.email})` : ''}`;
+  `${inquiry.loginId ?? inquiry.name}${inquiry.email ? ` (${inquiry.email})` : ''}`;
 
 export default function InquiryManage() {
   // 상태 탭은 URL(?status=)에서 읽는다.
@@ -159,8 +159,8 @@ export default function InquiryManage() {
   const toggleTemplate = (template) => {
     const used = hasTemplate(answer, template.body);
     const next = used
-      ? removeTemplate(answer, template.body, selected.nickname)
-      : insertTemplate(answer, template.body, selected.nickname);
+      ? removeTemplate(answer, template.body, selected.name)
+      : insertTemplate(answer, template.body, selected.name);
 
     if (next.length > ANSWER_MAX) {
       alert(`답변은 최대 ${ANSWER_MAX.toLocaleString()}자까지 입력할 수 있습니다.`);
@@ -243,7 +243,7 @@ export default function InquiryManage() {
       <div className="admin-card">
         <form onSubmit={handleSearch} className="admin-card-body admin-filter">
           <label className="admin-field admin-field-grow">
-            제목 / 내용 / 아이디 / 닉네임 / 이메일
+            제목 / 내용 / 아이디 / 이름 / 이메일
             <input
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}

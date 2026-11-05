@@ -18,6 +18,8 @@ import PerformancePriceFields, {
   toPriceGuidance,
   validatePriceRows,
 } from './PerformancePriceFields';
+import PerformanceImageManage from './PerformanceImageManage';
+
 import './Admin.css';
 
 const PAGE_SIZE = 10;
@@ -173,6 +175,13 @@ export default function PerformanceManage() {
     }
   };
 
+  const refreshDetail = async () => {
+    if (!detail?.performanceId) return;
+
+    const updated = await getAdminPerformance(detail.performanceId);
+    setDetail(updated);
+  };
+
   // 공연장 select 목록 (처음 한 번만 불러옴)
   const loadVenues = async () => {
     if (venues.length > 0) return;
@@ -318,8 +327,14 @@ export default function PerformanceManage() {
     }
 
     // ↓ 추가 ②: 화면 입력값(숫자·줄) → 서버로 보낼 글자 (ageMin·priceRows 는 화면 전용이라 빼고 보낸다)
-    const { ageMin, priceRows, ...rest } = f;
-    const payload = { ...rest, age: toAgeText(ageMin), priceGuidance: toPriceGuidance(priceRows) };
+    const { ageMin, priceRows, posterUrl, ...rest } = f;
+
+    const payload = {
+      ...rest,
+      age: toAgeText(ageMin),
+      priceGuidance: toPriceGuidance(priceRows),
+      ...(!editingId ? { posterUrl } : {}),
+    };
 
     // ----- 수정 -----
     if (editingId) {
@@ -551,21 +566,6 @@ export default function PerformanceManage() {
               <p className="admin-form-help perf-edit-help">KOPIS에서 가져온 공연은 수정할 수 없습니다.</p>
             )}
 
-            <h3 className="admin-section-title">이미지</h3>
-            {detail.images.length === 0 ? (
-              <p className="admin-message">등록된 이미지가 없습니다.</p>
-            ) : (
-              <ul className="admin-image-list">
-                {detail.images.map((img) => (
-                  <li key={img.imageId}>
-                    <img src={img.imageUrl} alt={`${detail.title} ${img.imageType}`} />
-                    <span>
-                      {img.imageType} · {img.displayOrder}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
 
             <div className="admin-form-actions">
               <button type="button" className="admin-btn" onClick={() => setDetail(null)}>
@@ -731,7 +731,7 @@ export default function PerformanceManage() {
                 </label>
               </div>
 
-               {/* 가격 안내: 등급 + 숫자 가격 줄 (저장할 때 "VIP석 150,000원, ..." 글자로 바뀜) */}
+              {/* 가격 안내: 등급 + 숫자 가격 줄 (저장할 때 "VIP석 150,000원, ..." 글자로 바뀜) */}
               <PerformancePriceFields
                 rows={createForm.priceRows}
                 onChange={(priceRows) => setCreateForm((prev) => ({ ...prev, priceRows }))}
@@ -748,18 +748,35 @@ export default function PerformanceManage() {
                   placeholder="예: 화~금 19:30, 토·일 14:00"
                 />
               </label>
+              {/* 기존 공연 수정일 때만 이미지 관리 표시 */}
+              {editingId && detail && (
+                <>
+                  <div className="admin-modal-section-divider" />
 
-              <label>
-                포스터 이미지 주소
-                <input
-                  type="url"
-                  name="posterUrl"
-                  value={createForm.posterUrl}
-                  onChange={handleCreateChange}
-                  maxLength={1000}
-                  placeholder="https://..."
-                />
-              </label>
+                  <h3 className="admin-section-title">
+                    공연 이미지 관리
+                  </h3>
+
+                  <PerformanceImageManage
+                    detail={detail}
+                    onRefresh={refreshDetail}
+                  />
+                </>
+              )}
+              {/* 신규 공연 등록 시에만 기존 포스터 URL 입력 사용 */}
+              {!editingId && (
+                <label>
+                  포스터 이미지 주소
+                  <input
+                    type="url"
+                    name="posterUrl"
+                    value={createForm.posterUrl}
+                    onChange={handleCreateChange}
+                    maxLength={1000}
+                    placeholder="https://..."
+                  />
+                </label>
+              )}
 
               <div className="admin-form-actions">
                 <button type="button" className="admin-btn" onClick={closeCreate} disabled={saving}>

@@ -25,7 +25,7 @@ public class AdminInquiryController {
     @GetMapping
     public ApiResponse<PagedModel<AdminInquiryResponse>> getInquiries(
             @RequestParam(required = false) InquiryStatus status,
-            @RequestParam(defaultValue = "") @Size(max = 100) String q,   // 제목·내용·아이디·닉네임·이메일
+            @RequestParam(defaultValue = "") @Size(max = 100) String q,   // 제목·내용·아이디·이름·이메일
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ApiResponse.ok(new PagedModel<>(inquiryService.getInquiries(status, q, page, size)));

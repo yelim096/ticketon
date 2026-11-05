@@ -67,7 +67,7 @@ export default function BookingCompensation({ booking }) {
       alert('보상 사유를 입력해 주세요.');
       return;
     }
-    if (!window.confirm(`${booking.member.nickname} 회원에게 ${point(amount)}를 지급할까요?\n지급 후에는 회원 상세 › 포인트에서 회수할 수 있습니다.`)) {
+    if (!window.confirm(`${booking.member.name} 회원에게 ${point(amount)}를 지급할까요?\n지급 후에는 회원 상세 › 포인트에서 회수할 수 있습니다.`)) {
       return;
     }
 
@@ -142,7 +142,7 @@ export default function BookingCompensation({ booking }) {
                 <dd>{booking.bookingNumber}</dd>
                 <dt>회원</dt>
                 <dd>
-                  {booking.member.nickname} · {booking.member.loginId}
+                  {booking.member.name} · {booking.member.loginId}
                 </dd>
                 <dt>공연</dt>
                 <dd>

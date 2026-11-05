@@ -11,7 +11,7 @@ import kr.co.ticketon.member.entity.MemberStatus;
 public record AdminSuspiciousCountRow(
         Long memberId,
         String loginId,
-        String nickname,
+        String name,
         MemberStatus memberStatus,
         Long bookingCount,       // 예매 시도 (상태 상관없이)
         Long confirmedCount,     // 예매 확정

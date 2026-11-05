@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
-import { Link,  useNavigate, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../api/store";
 import {
     errorText, formatPhone, formatDateTime, notice, contactFormatError,
-    PASSWORD_PATTERN, PHONE_PATTERN,
+    PASSWORD_PATTERN, PHONE_PATTERN, NAME_PATTERN, nameError,
 } from "../../api/api";
 import { confirmCode, sendCode } from "../../services/authService";
 import {
@@ -25,10 +25,10 @@ import ClearableInput from "../../components/common/ClearableInput";
 import PasswordCheck from "./PasswordCheck";
 
 /*
-<MemberEdit />       → 회원정보 수정 (일반 회원): 닉네임·이메일·휴대폰(변경 시 인증), 비밀번호 변경, 회원 탈퇴
+<MemberEdit />       → 회원정보 수정 (일반 회원): 이름·이메일·휴대폰(변경 시 인증), 비밀번호 변경, 회원 탈퇴
                        들어갈 때마다 비밀번호를 한 번 더 확인한다 (PasswordCheck)
                        입력 오류·진행 안내는 폼 아래에, 완료(저장·변경·탈퇴 처리)는 알림창, 위험 동작 전에는 확인창
-<MemberEdit admin /> → 회원 상세 / 수정 (관리자): 닉네임·권한·상태, 로그인 기기, 강제 로그아웃, 탈퇴 처리
+<MemberEdit admin /> → 회원 상세 / 수정 (관리자): 권한·상태(이름은 보기만), 로그인 기기, 강제 로그아웃, 탈퇴 처리
 */
 export default function MemberEdit({ admin = false }) {
     return admin ? <AdminEdit /> : <VerifiedMyEdit />;
@@ -50,7 +50,7 @@ const PHONE_REGEX = /^01[0-9]{8,9}$/;
 // 서버 응답(MemberDto) → 회원정보 수정 화면 상태
 const toForm = (m) => ({
     id: m.id,
-    nickname: m.nickname,
+    name: m.name,
     email: m.email ?? "",
     originEmail: m.email ?? "",
     phone: formatPhone(m.phone ?? ""),
@@ -65,7 +65,7 @@ const toForm = (m) => ({
 const ZIP_REGEX = /^\d{5}$/;
 
 // 내 정보 수정 폼에서 칸 아래에 서버 검증 메시지를 보여 줄 수 있는 항목
-const INFO_FIELDS = ["nickname", "email", "phone", "zipCode", "address", "addressDetail"];
+const INFO_FIELDS = ["name", "email", "phone", "zipCode", "address", "addressDetail"];
 
 function MyEdit() {
     const update = useAuth((s) => s.update);
@@ -73,7 +73,7 @@ function MyEdit() {
     const logout = useAuth((s) => s.logout);
     const isAdmin = useAuth((s) => s.user?.role === "ADMIN");
 
-    const [form, setForm] = useState(null); // { id, nickname, email, originEmail, phone, originPhone }
+    const [form, setForm] = useState(null); // { id, name, email, originEmail, phone, originPhone }
     // 새로 등록·변경한 이메일/휴대폰의 인증 완료 여부
     const [verified, setVerified] = useState({ EMAIL: false, SMS: false });
     const [loadError, setLoadError] = useState(null); // 불러오기 실패 (axios 오류) → 에러 화면
@@ -140,7 +140,7 @@ function MyEdit() {
     const addressErrorField = ["zipCode", "address", "addressDetail"].find((name) => infoErrors.errors[name]);
 
     /*
-    PATCH /api/members/me { nickname, email, phone } — 빈 값은 삭제
+    PATCH /api/members/me { name, email, phone } — 빈 값은 삭제
     저장 전 확인 (상황별 알림)
     1) 이메일·휴대폰을 모두 비움        → 둘 중 하나는 등록
     2) 이메일을 입력만 하고 인증 안 함  → 이메일 인증 요청
@@ -149,9 +149,10 @@ function MyEdit() {
     async function save(e) {
         e.preventDefault();
         setMessage("");
-        const nickname = form.nickname.trim();
-        if (nickname.length < 2 || nickname.length > 20) {
-            infoErrors.show("nickname", "닉네임은 2~20자로 입력해주세요.");
+        const name = form.name.trim();
+        const nameMessage = nameError(name);
+        if (nameMessage) {
+            infoErrors.show("name", nameMessage);
             return;
         }
         if (emailValue && !EMAIL_REGEX.test(emailValue)) {
@@ -193,7 +194,7 @@ function MyEdit() {
         setBusy(true);
         try {
             const { data } = await updateMyInfo({
-                nickname: form.nickname,
+                name: form.name,
                 email: emailValue,
                 phone: phoneDigits,
                 // 주소는 선택. 빈 값으로 보내면 삭제된다
@@ -209,7 +210,7 @@ function MyEdit() {
             setMessage("");
             infoErrors.clear();
             alert("저장되었습니다.");
-            navigate("/mypage");
+            if (!isAdmin) navigate("/mypage"); // 관리자는 이 화면이 마이페이지
         } catch (e) {
             setMessage(infoErrors.setFrom(e, INFO_FIELDS) ? "" : errorText(e));
         } finally {
@@ -242,7 +243,7 @@ function MyEdit() {
             setPw({ currentPassword: "", newPassword: "", newPasswordConfirm: "" });
             setPwMessage("");
             alert("비밀번호를 변경했습니다. 다른 기기에서는 로그아웃됩니다.");
-            navigate("/mypage");
+            if (!isAdmin) navigate("/mypage");
         } catch (e) {
             setPwMessage(pwErrors.setFrom(e, ["currentPassword", "newPassword"]) ? "" : errorText(e));
         } finally {
@@ -290,10 +291,11 @@ function MyEdit() {
                             <input value={form.id} readOnly />
                         </label>
                         <label>
-                            닉네임
-                            <ClearableInput name="nickname" value={form.nickname} onChange={change} required minLength={2} maxLength={20}
-                                   aria-invalid={Boolean(infoErrors.errors.nickname)} />
-                            <FieldError message={infoErrors.errors.nickname} />
+                            이름
+                            <ClearableInput name="name" value={form.name} onChange={change} required minLength={2} maxLength={20}
+                                   pattern={NAME_PATTERN} title="한글 또는 영문 2~20자 (숫자·공백·특수문자 불가)"
+                                   aria-invalid={Boolean(infoErrors.errors.name)} />
+                            <FieldError message={infoErrors.errors.name} />
                         </label>
                         <ContactField
                             key={`EMAIL-${form.originEmail}`}
@@ -600,13 +602,12 @@ function AdminEdit() {
         });
     };
 
-    // PUT /api/admin/members/{id} { nickname, role, status } → 권한·상태가 바뀌면 그 회원은 강제 로그아웃
+    // PUT /api/admin/members/{id} { role, status } (이름은 관리자가 바꿀 수 없음) → 권한·상태가 바뀌면 그 회원은 강제 로그아웃
     async function save(e) {
         e.preventDefault();
         setBusy(true);
         try {
             const { data } = await updateMember(memberId, {
-                nickname: form.nickname,
                 role: form.role,
                 status: form.status,
             });
@@ -620,7 +621,7 @@ function AdminEdit() {
             fieldErrors.clear();
             alert("저장되었습니다.");
         } catch (e) {
-            setMessage(fieldErrors.setFrom(e, ["nickname", "role", "status"]) ? "" : errorText(e));
+            setMessage(fieldErrors.setFrom(e, ["role", "status"]) ? "" : errorText(e));
         } finally {
             setBusy(false);
         }
@@ -647,7 +648,7 @@ function AdminEdit() {
     // POST /api/admin/members/{id}/withdrawal → 관리자 탈퇴 처리 (되돌릴 수 없음)
     async function withdrawMember() {
         if (!window.confirm(
-            `${form.nickname}(${form.id}) 회원을 탈퇴 처리할까요?\n` +
+            `${form.name}(${form.id}) 회원을 탈퇴 처리할까요?\n` +
             "모든 기기에서 로그아웃되고 되돌릴 수 없습니다. 회원정보는 1년간 보관 후 자동 파기됩니다.")) {
             return;
         }
@@ -668,8 +669,8 @@ function AdminEdit() {
     // POST /api/admin/members/{id}/purge → 탈퇴 회원 개인정보 즉시 파기 (회원의 파기 요청 처리, 되돌릴 수 없음)
     async function purgeMember() {
         if (!window.confirm(
-            `${form.nickname}(${form.id}) 회원의 개인정보를 지금 파기할까요?\n` +
-            "이메일·휴대폰·주소·닉네임·선호 장르가 삭제되며 되돌릴 수 없습니다. (예매·결제 기록은 법정 보관)")) {
+            `${form.name}(${form.id}) 회원의 개인정보를 지금 파기할까요?\n` +
+            "이메일·휴대폰·주소·이름·선호 장르가 삭제되며 되돌릴 수 없습니다. (예매·결제 기록은 법정 보관)")) {
             return;
         }
         setBusy(true);
@@ -695,7 +696,7 @@ function AdminEdit() {
                     title={failed === "404" ? "회원을 찾을 수 없어요" : undefined}
                     description={failed === "404" ? "없는 회원 번호이거나 삭제된 회원이에요. 회원 목록에서 다시 찾아 주세요." : undefined}
                     requestId={errorRequestId(loadError)}
-                    actions={failed === "404" ? [{ label: "회원 목록으로", to: "/admin/members" }] : undefined}
+                    actions={failed === "404" ? [{ label: "회원 목록으로", to: listUrl }] : undefined}
                 />
             );
         }
@@ -747,7 +748,7 @@ function AdminEdit() {
                 <div className="admin-card">
                     <div className="admin-card-header">
                         <h2 className="admin-card-title">
-                            {form.nickname}
+                            {form.name}
                             <small>{form.id}</small>
                         </h2>
                         <div className="member-admin-status">
@@ -795,10 +796,8 @@ function AdminEdit() {
                                     <input value={form.email ?? "미등록"} readOnly />
                                 </label>
                                 <label>
-                                    닉네임
-                                    <input name="nickname" value={form.nickname} onChange={change} readOnly={withdrawn} required minLength={2} maxLength={20}
-                                           aria-invalid={Boolean(fieldErrors.errors.nickname)} />
-                                    <FieldError message={fieldErrors.errors.nickname} />
+                                    이름
+                                    <input value={form.name} readOnly />
                                 </label>
                             </div>
                             <div className="admin-form-row">

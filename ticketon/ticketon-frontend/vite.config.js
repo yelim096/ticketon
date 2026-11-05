@@ -1,3 +1,4 @@
+
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { defineConfig } from 'vite'
@@ -10,17 +11,18 @@ export default defineConfig({
   ],
 
   server: {
-
     host: 'localhost',
     port: 80,
     strictPort: true,
     proxy: {
       '/api': {
-        target: "http://localhost:8080",
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
+      '/uploads': {
+        target: 'http://localhost:8080',
         changeOrigin: true,
       }
     },
   },
-
 })
-

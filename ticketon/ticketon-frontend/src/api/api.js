@@ -41,9 +41,10 @@ function loadCsrfToken() {
 
 api.interceptors.request.use(async (config) => {
     if (!["get", "head", "options"].includes(config.method?.toLowerCase())) {
-        // 변경 요청 직전에 서버의 현재 CSRF 토큰을 확인한다. 로그인·재시작·쿠키 갱신 뒤
-        // 모듈 메모리에 남은 토큰과 브라우저 쿠키가 달라져 모든 POST가 403 되는 상황을 막는다.
-        await loadCsrfToken();
+        // 변경 요청(POST·PUT·PATCH·DELETE)에 CSRF 토큰을 X-XSRF-TOKEN 헤더로 넣는다.
+        // 한 번 받은 토큰은 계속 쓴다 (요청마다 /auth/csrf 를 부르면 변경 요청마다 왕복이 한 번 더 생긴다)
+        // 서버가 CSRF_TOKEN_INVALID 로 거절하면 아래 응답 인터셉터가 새 토큰을 받아 한 번 다시 보낸다
+        if (!token) await loadCsrfToken();
         config.headers["X-XSRF-TOKEN"] = token;
     }
     return config;
@@ -212,6 +213,17 @@ export function contactFormatError(type, value) {
 export const ID_PATTERN = "[A-Za-z][A-Za-z0-9_]{3,19}";
 // 비밀번호: 8~20자, 영문·숫자·특수문자 각 1자 이상, 공백 불가
 export const PASSWORD_PATTERN = "(?=.*[A-Za-z])(?=.*\\d)(?=.*[^A-Za-z\\d\\s])\\S{8,20}";
+// 이름: 한글·영문 2~20자, 숫자·공백·특수문자 불가 (회원가입·회원정보 수정·관리자 수정 공용)
+// 화면에서는 '이름'으로 보여 주고, 서버·DB에는 기존 name 칸 그대로 저장한다
+export const NAME_PATTERN = "[가-힣A-Za-z]{2,20}";
+const NAME_CHARS = /^[가-힣A-Za-z]+$/;
+// 이름 형식 안내 문구. 통과하면 ""
+export function nameError(value) {
+    const name = (value ?? "").trim();
+    if (name.length < 2 || name.length > 20) return "이름은 2~20자로 입력해 주세요.";
+    if (!NAME_CHARS.test(name)) return "이름은 한글 또는 영문으로만 입력해 주세요. (숫자·공백·특수문자 불가)";
+    return "";
+}
 // 휴대폰: 010-1234-5678 또는 01012345678
 export const PHONE_PATTERN = "01[0-9]-?[0-9]{3,4}-?[0-9]{4}";
 

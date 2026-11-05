@@ -254,7 +254,7 @@ export default function SuspiciousBookings() {
                             </span>
                           )}
                         </div>
-                        <div className="cell-sub">{m.nickname}</div>
+                        <div className="cell-sub">{m.name}</div>
                       </td>
                       <td>
                         <div className="admin-suspicious-reasons">

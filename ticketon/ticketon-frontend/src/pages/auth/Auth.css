@@ -59,7 +59,7 @@ section.panel * {
 }
 
 /* 회원가입은 넓게 (입력칸 2열, 화면 콘텐츠 폭 1152px 에 맞춤) */
-.auth:has(input[name="nickname"]) {
+.auth:has(input[name="name"]) {
     max-width: 1152px;
 }
 
@@ -112,7 +112,7 @@ section.panel * {
 }
 
 /* 회원가입: 가입 혜택 */
-.auth:has(input[name="nickname"])::after {
+.auth:has(input[name="name"])::after {
     content: "가입하면\A 200P 적립";
     font-size: 17px;
 }
@@ -188,7 +188,7 @@ section.panel * {
     letter-spacing: 0.04em;
 }
 
-.auth:has(input[name="nickname"]) h1::after {
+.auth:has(input[name="name"]) h1::after {
     content: "NEW MEMBER";
 }
 
@@ -556,10 +556,10 @@ section.panel .message::before {
 }
 
 /* ===== 회원가입: 한 화면(1080p 브라우저)에 들어오도록 세로를 줄인 PC 배치 =====
-   왼쪽 열: 01 계정 정보 (아이디 · 닉네임 · 비밀번호 · 비밀번호 확인 · 입력 규칙)
+   왼쪽 열: 01 계정 정보 (아이디 · 이름 · 비밀번호 · 비밀번호 확인 · 입력 규칙)
    오른쪽 열: 02 본인 인증 (인증 방법 · 이메일/휴대폰 · 인증번호 · 주소)
    아래 한 줄 전체: 약관 동의 · 안내 문구 · 가입하기 버튼 */
-.auth:has(input[name="nickname"]) {
+.auth:has(input[name="name"]) {
     margin: 32px auto 48px;
     padding-top: 36px;
     padding-bottom: 36px;
@@ -621,34 +621,34 @@ section.panel .message::before {
     margin-top: 22px;
 }
 
-.auth:has(input[name="nickname"]) h1 {
+.auth:has(input[name="name"]) h1 {
     margin-bottom: 18px;
     padding-bottom: 16px;
     font-size: 26px;
 }
 
-.auth:has(input[name="nickname"]) .auth-links {
+.auth:has(input[name="name"]) .auth-links {
     margin-top: 14px;
 }
 
 /* 로고·인사말 영역을 짧게 (로고 | 인사말 / 설명 한 줄) */
-.auth:has(input[name="nickname"]) .auth-brand {
+.auth:has(input[name="name"]) .auth-brand {
     align-items: center;
     column-gap: 14px;
     margin-bottom: 20px;
 }
 
-.auth:has(input[name="nickname"]) .auth-brand__logo {
+.auth:has(input[name="name"]) .auth-brand__logo {
     flex: 0 0 112px;
     height: 26px;
     margin-bottom: 0 !important;
 }
 
-.auth:has(input[name="nickname"]) .auth-brand__title {
+.auth:has(input[name="name"]) .auth-brand__title {
     flex-shrink: 0;
 }
 
-.auth:has(input[name="nickname"]) .auth-brand__desc {
+.auth:has(input[name="name"]) .auth-brand__desc {
     flex-basis: 100%;
     font-size: 13px;
 }
@@ -663,11 +663,11 @@ section.panel .message::before {
         margin-top: 26px;
     }
 
-    .auth:has(input[name="nickname"]) .auth-brand {
+    .auth:has(input[name="name"]) .auth-brand {
         flex-wrap: wrap;
     }
 
-    .auth:has(input[name="nickname"]) .auth-brand__desc {
+    .auth:has(input[name="name"]) .auth-brand__desc {
         flex-basis: 100%;
         white-space: normal;
     }
@@ -1219,13 +1219,13 @@ section.panel .message::before {
         font-size: 13px;
     }
 
-    .auth:has(input[name="nickname"])::after {
+    .auth:has(input[name="name"])::after {
         font-size: 14px;
     }
 
     /* 회원가입: 위쪽 공통 규칙(padding-bottom: 36px)이 레드 띠 자리를 덮어써서
        메시지·가입하기 버튼이 띠 아래로 가려지던 문제 → 띠 높이만큼 아래 여백 확보 */
-    .auth:has(input[name="nickname"]) {
+    .auth:has(input[name="name"]) {
         margin-top: 24px;
         padding-bottom: calc(var(--band) + 32px);
     }

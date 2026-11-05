@@ -60,7 +60,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     boolean existsByPhoneAndStatus(String phone, MemberStatus status);
 
     /**
-     * 관리자 회원 목록: 아이디·이메일·닉네임 부분 검색 + 상태 필터 + 페이징.
+     * 관리자 회원 목록: 아이디·이메일·이름 부분 검색 + 상태 필터 + 페이징.
      *
      * @param q      검색어 (빈 문자열이면 전체)
      * @param status 상태 필터 (null 이면 전체)
@@ -69,7 +69,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
             + "where (:status is null or m.status = :status) "
             + "and (lower(m.loginId) like lower(concat('%', :q, '%')) "
             + "or lower(m.email) like lower(concat('%', :q, '%')) "
-            + "or lower(m.nickname) like lower(concat('%', :q, '%')))")
+            + "or lower(m.name) like lower(concat('%', :q, '%')))")
     Page<Member> search(@Param("q") String q, @Param("status") MemberStatus status, Pageable pageable);
 
     // ★ 관리자 대시보드용! : 특정 시각 이후 가입한 회원 수 (오늘 가입) ★

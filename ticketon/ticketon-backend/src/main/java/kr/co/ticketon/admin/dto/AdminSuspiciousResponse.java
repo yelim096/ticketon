@@ -31,7 +31,7 @@ public record AdminSuspiciousResponse(
     public record SuspiciousMember(
             Long memberId,
             String loginId,
-            String nickname,
+            String name,
             MemberStatus memberStatus,
             long bookingCount,
             long confirmedCount,

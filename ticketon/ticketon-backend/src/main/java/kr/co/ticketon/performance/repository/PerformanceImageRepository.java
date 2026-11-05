@@ -50,4 +50,22 @@ public interface PerformanceImageRepository extends JpaRepository<PerformanceIma
     List<PerformanceImage> findPosterImagesByPerformanceIds(
             @Param("performanceIds") Collection<String> performanceIds
     );
+
+    boolean existsByImageUrl(String imageUrl);
+
+    Optional<PerformanceImage> findByImageIdAndPerformanceId(
+            Long imageId,
+            String performanceId
+    );
+
+    @Query("""
+        SELECT COALESCE(MAX(pi.displayOrder), 0)
+        FROM PerformanceImage pi
+        WHERE pi.performanceId = :performanceId
+          AND UPPER(pi.imageType) = UPPER(:imageType)
+        """)
+    int findMaxDisplayOrder(
+            @Param("performanceId") String performanceId,
+            @Param("imageType") String imageType
+    );
 }
