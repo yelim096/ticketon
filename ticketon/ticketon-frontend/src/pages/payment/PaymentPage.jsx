@@ -23,7 +23,14 @@ const REQUIRED_TERMS = [
 ];
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+const BUYER_PHONE_PATTERN = /^010-\d{4}-\d{4}$/;
 const money = (value) => `${Number(value || 0).toLocaleString('ko-KR')}원`;
+const formatBuyerPhone = (value) => {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+  return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
+};
 const paymentSeatLabel = (seat) => {
   const location = String(seat.label || '').replace(/^(?:일반석|휠체어석)\s*/, '');
   const ticketTypeLabel = {
@@ -228,6 +235,7 @@ export default function PaymentPage() {
   );
 
   const allAgreed = agreed.every(Boolean);
+  const validBuyerTel = BUYER_PHONE_PATTERN.test(buyerTel);
 
   const toggleAll = (checked) => {
     setAgreed(REQUIRED_TERMS.map(() => checked));
@@ -463,6 +471,7 @@ export default function PaymentPage() {
                       type="tel"
                       autoComplete="tel"
                       inputMode="numeric"
+                      required
                       maxLength={13}
                       pattern={PHONE_PATTERN}
                       title="010-1234-5678 형식으로 입력해 주세요."
