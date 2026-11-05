@@ -1,24 +1,142 @@
-
-import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  useSearchParams,
+  useLocation,
+  useNavigationType,
+} from 'react-router-dom';
 import { performanceService } from '../../services/performanceService';
 import PerformanceCard from '../../components/performance/PerformanceCard';
 import './Performance.css';
 
 export default function PerformanceList() {
   const [searchParams] = useSearchParams();
-
-  const [performances, setPerformances] = useState([]);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [sort, setSort] = useState('latest');
-  const [region, setRegion] = useState('');
-  const [loading, setLoading] = useState(false);
+  const location = useLocation();
+  const navigationType = useNavigationType();
 
   const genreQuery = searchParams.get('genre') || '';
   const searchQuery = searchParams.get('q') || '';
 
+  // 현재 목록 페이지의 브라우저 방문 기록별 저장 키
+  const storageKey = `ticketon:performance-list:${location.key}`;
+
+  // 상세 페이지에서 뒤로 돌아온 경우에만 이전 목록 상태 복원
+  const savedState = useRef(null);
+
+  if (savedState.current === null) {
+    try {
+      const stored = sessionStorage.getItem(storageKey);
+
+      if (navigationType === 'POP' && stored) {
+        const parsed = JSON.parse(stored);
+
+        if (
+          parsed.genreQuery === genreQuery &&
+          parsed.searchQuery === searchQuery
+        ) {
+          savedState.current = parsed;
+        }
+      }
+    } catch (error) {
+      console.error('공연 목록 상태 복원 실패:', error);
+    }
+  }
+
+  const restoredState = savedState.current;
+
+  const [performances, setPerformances] = useState(
+    restoredState?.performances || []
+  );
+  const [page, setPage] = useState(restoredState?.page || 0);
+  const [hasMore, setHasMore] = useState(
+    restoredState?.hasMore ?? true
+  );
+  const [sort, setSort] = useState(
+    restoredState?.sort || 'latest'
+  );
+  const [region, setRegion] = useState(
+    restoredState?.region || ''
+  );
+  const [loading, setLoading] = useState(false);
+
+  const scrollYRef = useRef(restoredState?.scrollY || 0);
+  const skipInitialLoad = useRef(!!restoredState);
+  const scrollRestored = useRef(false);
+
+  // 이전 목록의 스크롤 위치 복원
   useEffect(() => {
+    if (!restoredState || scrollRestored.current) return;
+
+    scrollRestored.current = true;
+
+    requestAnimationFrame(() => {
+      window.scrollTo({
+        top: scrollYRef.current,
+        behavior: 'instant',
+      });
+    });
+  }, [restoredState]);
+
+  // 스크롤 위치 추적 및 목록 상태 저장
+  useEffect(() => {
+    const saveScrollPosition = () => {
+      scrollYRef.current = window.scrollY;
+    };
+
+    window.addEventListener('scroll', saveScrollPosition, {
+      passive: true,
+    });
+
+    return () => {
+      window.removeEventListener('scroll', saveScrollPosition);
+    };
+  }, []);
+
+  // 현재 공연 목록 상태를 sessionStorage에 저장
+  useEffect(() => {
+    const saveListState = () => {
+      try {
+        sessionStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            genreQuery,
+            searchQuery,
+            performances,
+            page,
+            hasMore,
+            sort,
+            region,
+            scrollY: scrollYRef.current,
+          })
+        );
+      } catch (error) {
+        console.error('공연 목록 상태 저장 실패:', error);
+      }
+    };
+
+    saveListState();
+
+    return () => {
+      saveListState();
+    };
+  }, [
+    storageKey,
+    genreQuery,
+    searchQuery,
+    performances,
+    page,
+    hasMore,
+    sort,
+    region,
+  ]);
+
+  // 공연 목록 조회
+  useEffect(() => {
+    // 상세 페이지에서 돌아온 경우 기존 목록을 사용
+    if (skipInitialLoad.current) {
+      skipInitialLoad.current = false;
+      return;
+    }
+
     let cancelled = false;
 
     const loadPerformances = async () => {
@@ -26,6 +144,7 @@ export default function PerformanceList() {
       setPerformances([]);
       setPage(0);
       setHasMore(true);
+      scrollYRef.current = 0;
 
       try {
         const data = await performanceService.getPerformances({
@@ -39,7 +158,9 @@ export default function PerformanceList() {
 
         if (cancelled) return;
 
-        const content = Array.isArray(data?.content) ? data.content : [];
+        const content = Array.isArray(data?.content)
+          ? data.content
+          : [];
 
         setPerformances(content);
         setHasMore(data?.last === false);
@@ -63,6 +184,7 @@ export default function PerformanceList() {
     };
   }, [genreQuery, searchQuery, sort, region]);
 
+  // 더보기
   const handleMore = async () => {
     if (loading || !hasMore) return;
 
@@ -79,7 +201,9 @@ export default function PerformanceList() {
         size: 10,
       });
 
-      const content = Array.isArray(data?.content) ? data.content : [];
+      const content = Array.isArray(data?.content)
+        ? data.content
+        : [];
 
       setPerformances((prev) => [...prev, ...content]);
       setPage(nextPage);

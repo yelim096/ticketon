@@ -452,3 +452,86 @@ export const updateAdminEvent = async (eventId, eventData) => {
     const { data } = await api.put(`/admin/events/${eventId}`, eventData);
     return data.data;
 };
+
+// 이벤트 이미지 업로드
+export const uploadAdminEventImage = async (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const { data } = await api.post('/admin/events/image', formData);
+
+    return data.data.imageUrl;
+};
+
+// 이벤트 이미지 정리
+export const deleteAdminEventImage = async (imageUrl) => {
+    const { data } = await api.delete('/admin/events/image', {
+        params: { imageUrl },
+    });
+
+    return data.data;
+};
+
+// 공연 이미지 파일 업로드
+export const uploadAdminPerformanceImage = async (performanceId, imageType, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const { data } = await api.post(
+        `/admin/performances/${performanceId}/images`,
+        formData,
+        {
+            params: { imageType }
+        }
+    );
+
+    return data.data;
+};
+
+// 공연 외부 이미지 URL 등록
+export const addAdminPerformanceImageUrl = async (performanceId, imageType, imageUrl) => {
+    const { data } = await api.post(
+        `/admin/performances/${performanceId}/images/url`,
+        {
+            imageType,
+            imageUrl
+        }
+    );
+
+    return data.data;
+};
+
+// 공연 이미지 목록 조회
+export const getAdminPerformanceImages = async (performanceId, imageType) => {
+    const { data } = await api.get(
+        `/admin/performances/${performanceId}/images`,
+        {
+            params: { imageType }
+        }
+    );
+
+    return data.data;
+};
+
+// 공연 이미지 삭제
+export const deleteAdminPerformanceImage = async (performanceId, imageId) => {
+    const { data } = await api.delete(
+        `/admin/performances/${performanceId}/images/${imageId}`
+    );
+
+    return data.data;
+};
+
+// INTRO 이미지 순서 변경
+export const updateAdminPerformanceImageOrder = async (
+    performanceId,
+    imageId,
+    displayOrder
+) => {
+    const { data } = await api.put(
+        `/admin/performances/${performanceId}/images/${imageId}/order`,
+        { displayOrder }
+    );
+
+    return data.data;
+};
