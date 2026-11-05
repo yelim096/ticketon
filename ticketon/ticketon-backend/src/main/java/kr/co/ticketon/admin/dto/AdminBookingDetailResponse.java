@@ -35,7 +35,7 @@ public record AdminBookingDetailResponse(
         List<SeatItem> seats,
         PaymentInfo payment          // 결제가 없으면 null
 ) {
-    public record MemberInfo(Long memberId, String loginId, String nickname, String email) {
+    public record MemberInfo(Long memberId, String loginId, String name, String email) {
     }
 
     public record SeatItem(
@@ -84,7 +84,7 @@ public record AdminBookingDetailResponse(
                 zeroIfNull(b.getPointUsed()),
                 b.getFinalAmount(),
                 new MemberInfo(b.getMember().getId(), b.getMember().getLoginId(),
-                        b.getMember().getNickname(), b.getMember().getEmail()),
+                        b.getMember().getName(), b.getMember().getEmail()),
                 schedule != null ? schedule.getPerformance().getPerformanceId() : null,
                 b.getScheduleId(),
                 schedule != null ? schedule.getPerformance().getPrfnm() : null,

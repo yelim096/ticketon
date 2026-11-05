@@ -283,7 +283,7 @@ export default function TicketCheck() {
                     <strong>{ticket.seatLabel}</strong> {gradeLabel(ticket.seatGrade)}
                     {ticket.wheelchair && <span className="admin-badge admin-ticket-check-wheelchair">휠체어석</span>}
                   </dd>
-                  <dt>회원</dt><dd>{ticket.memberNickname} ({ticket.memberLoginId})</dd>
+                  <dt>회원</dt><dd>{ticket.memberName} ({ticket.memberLoginId})</dd>
                   <dt>예매번호</dt><dd>{ticket.bookingNumber}</dd>
                   <dt>티켓번호</dt><dd>{ticket.ticketNumber}</dd>
                   {ticket.usedAt && (<><dt>입장 시각</dt><dd>{formatDateTime(ticket.usedAt)}</dd></>)}

@@ -23,7 +23,7 @@ import java.util.List;
  * 탈퇴 정책: 탈퇴해도 회원정보는 app.member.withdrawn-retention-days(기본 365일 = 1년) 동안 그대로 보관한다.
  *   (분쟁·환불 문의 대응, 부정 이용 방지 — 회원가입 개인정보 동의와 탈퇴 안내 문구에 고지)
  * 보관 기간이 지나면 개인을 알아볼 수 있는 정보를 지운다 (소프트 삭제: 행은 남기고 값만 파기)
- *   - 이메일·휴대폰·주소·닉네임·비밀번호 해시·마지막 로그인·마케팅 동의 → 삭제(닉네임은 "탈퇴회원")
+ *   - 이메일·휴대폰·주소·이름·비밀번호 해시·마지막 로그인·마케팅 동의 → 삭제(이름은 "탈퇴회원")
  *   - 선호 장르 삭제
  *   - 아이디는 같은 아이디 재가입을 막기 위해 남긴다
  *   - 예매·결제 기록은 전자상거래법상 보관 의무(대금 결제 5년 등)가 있어 지우지 않는다
@@ -60,7 +60,7 @@ public class MemberLifecycleService {
                 WHERE status = 'WITHDRAWN'
                   AND withdrawn_at < NOW(3) - INTERVAL ? DAY
                   AND password <> ?
-                """, Member.PURGED_PASSWORD, Member.WITHDRAWN_NICKNAME, withdrawnRetentionDays, Member.PURGED_PASSWORD);
+                """, Member.PURGED_PASSWORD, Member.WITHDRAWN_NAME, withdrawnRetentionDays, Member.PURGED_PASSWORD);
         if (purged > 0) {
             log.info("탈퇴 회원 개인정보 파기 {}건 (탈퇴 후 {}일 경과)", purged, withdrawnRetentionDays);
         }

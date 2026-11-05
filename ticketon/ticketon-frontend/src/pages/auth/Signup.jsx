@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { errorText, notice, contactFormatError, ID_PATTERN, PASSWORD_PATTERN } from "../../api/api";
+import { errorText, notice, contactFormatError, ID_PATTERN, NAME_PATTERN, PASSWORD_PATTERN, nameError } from "../../api/api";
 import { checkIdAvailable, confirmCode, sendCode, signup } from "../../services/authService";
 import AddressField from "../member/AddressField";
 import WithdrawalNotice from "../member/WithdrawalNotice";
@@ -10,9 +10,9 @@ import useFieldErrors from "../../hooks/useFieldErrors";
 import "./Auth.css";
 
 /*
-회원가입 (POST /api/auth/signup, 요청 = MemberDto { id, password, nickname, email 또는 phone })
+회원가입 (POST /api/auth/signup, 요청 = MemberDto { id, password, name, email 또는 phone })
 1) 아이디 → 중복 확인
-2) 비밀번호 · 비밀번호 확인(화면에서만 비교) · 닉네임
+2) 비밀번호 · 비밀번호 확인(화면에서만 비교) · 이름 (서버에는 name 칸으로 보낸다)
 3) 본인 확인: 이메일 인증 / 휴대폰 인증 중 하나를 골라 인증
 4) 주소(선택): 주소 검색으로 우편번호·기본 주소 → 상세 주소 (zipCode, address, addressDetail)
 5) 약관 동의: 이용약관 · 개인정보 수집·이용 · 만 14세 이상(필수), 마케팅 정보 수신(선택)
@@ -32,8 +32,7 @@ const PASSWORD_REGEX = new RegExp(`^${PASSWORD_PATTERN}$`);
 function fieldErrors(form) {
     return {
         id: form.id && !ID_REGEX.test(form.id) ? "영문으로 시작하는 영문·숫자·밑줄(_) 4~20자로 입력해 주세요." : "",
-        nickname: form.nickname && (form.nickname.trim().length < 2 || form.nickname.trim().length > 20)
-            ? "닉네임은 2~20자로 입력해 주세요." : "",
+        name: form.name ? nameError(form.name) : "",
         password: form.password && !PASSWORD_REGEX.test(form.password)
             ? "영문, 숫자, 특수문자를 모두 포함해 8~20자로 입력해 주세요. (공백 불가)" : "",
         passwordConfirm: form.passwordConfirm && form.passwordConfirm !== form.password ? "비밀번호가 일치하지 않습니다." : "",
@@ -57,7 +56,7 @@ export default function Signup() {
         id: "",
         password: "",
         passwordConfirm: "",
-        nickname: "",
+        name: "",
     });
     const [checkedId, setCheckedId] = useState(""); // 중복 확인을 통과한 아이디
     const [type, setType] = useState("EMAIL"); // 인증 방법: EMAIL | SMS
@@ -118,8 +117,8 @@ export default function Signup() {
 
     async function submit(e) {
         e.preventDefault();
-        setTouched({ id: true, nickname: true, password: true, passwordConfirm: true });
-        const firstError = errors.id || errors.nickname || errors.password || errors.passwordConfirm;
+        setTouched({ id: true, name: true, password: true, passwordConfirm: true });
+        const firstError = errors.id || errors.name || errors.password || errors.passwordConfirm;
         if (firstError) {
             setMessage(firstError);
             return;
@@ -154,7 +153,7 @@ export default function Signup() {
             await signup({
                 id: form.id,
                 password: form.password,
-                nickname: form.nickname,
+                name: form.name,
                 ...(type === "EMAIL" ? { email: target } : { phone: target.replace(/\D/g, "") }),
                 // 주소는 선택: 비어 있으면 보내지 않는다
                 ...(addr.address.trim()
@@ -219,20 +218,22 @@ export default function Signup() {
                                 </div>
                             )}
                             <label>
-                                닉네임
+                                이름
                                 <ClearableInput
-                                    name="nickname"
-                                    value={form.nickname}
+                                    name="name"
+                                    value={form.name}
                                     onChange={change}
                                     required
                                     minLength={2}
                                     maxLength={20}
-                                    autoComplete="nickname"
+                                    pattern={NAME_PATTERN}
+                                    title="한글 또는 영문 2~20자 (숫자·공백·특수문자 불가)"
+                                    autoComplete="name"
                                     onBlur={touch}
-                                    aria-invalid={(show("nickname", 2) && Boolean(errors.nickname)) || Boolean(server.errors.nickname)}
+                                    aria-invalid={(show("name", 2) && Boolean(errors.name)) || Boolean(server.errors.name)}
                                 />
                             </label>
-                            <FieldHint error={(show("nickname", 2) && errors.nickname) || server.errors.nickname} />
+                            <FieldHint error={(show("name", 2) && errors.name) || server.errors.name} />
                             <label>
                                 비밀번호
                                 <PasswordInput
@@ -267,7 +268,7 @@ export default function Signup() {
                             {show("passwordConfirm", form.password.length || 1) && (
                                 <FieldHint error={errors.passwordConfirm} ok={form.passwordConfirm === form.password ? "비밀번호가 일치합니다." : ""} />
                             )}
-                            <p className="muted signup-hint">아이디: 영문 시작 4~20자 / 비밀번호: 영문·숫자·특수문자 포함 8~20자 / 닉네임: 2~20자</p>
+                            <p className="muted signup-hint">아이디: 영문 시작 4~20자 / 비밀번호: 영문·숫자·특수문자 포함 8~20자 / 이름: 한글 또는 영문 2~20자</p>
                         </div>
                         <div className="signup-col">
                             <p className="signup-step">02 본인 인증</p>

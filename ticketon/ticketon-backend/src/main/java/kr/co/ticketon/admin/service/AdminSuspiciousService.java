@@ -133,7 +133,7 @@ public class AdminSuspiciousService {
         PerformanceSchedule schedule = seat != null ? schedules.get(seat.scheduleId()) : null;
 
         return new AdminSuspiciousResponse.SuspiciousMember(
-                c.memberId(), c.loginId(), c.nickname(), c.memberStatus(),
+                c.memberId(), c.loginId(), c.name(), c.memberStatus(),
                 bookingCount, nz(c.confirmedCount()), nz(c.memberCancelCount()), nz(c.expiredCount()),
                 maxSeats,
                 schedule != null ? schedule.getPerformance().getPrfnm() : null,

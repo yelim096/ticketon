@@ -18,7 +18,7 @@ public record AdminTicketCheckRow(
         String bookingNumber,
         BookingStatus bookingStatus,
         String memberLoginId,
-        String memberNickname,
+        String memberName,
         String performanceTitle,
         Long scheduleId,
         LocalDateTime startAt,

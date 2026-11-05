@@ -52,7 +52,7 @@ public class MemberController {
         return ApiResponse.ok(memberService.getMyInfo(principal.getMemberId()));
     }
 
-    /** 닉네임·전화번호 수정. 요청: { nickname, phone } */
+    /** 이름·전화번호 수정. 요청: { name, phone } */
     @PatchMapping("/members/me")
     public ApiResponse<MemberDto> updateMyInfo(@AuthenticationPrincipal MemberPrincipal principal,
                                                @Validated(MemberDto.Update.class) @RequestBody MemberDto request) {
@@ -110,7 +110,7 @@ public class MemberController {
     }
 
     /**
-     * 회원 수정 (닉네임·권한·상태). 요청: { nickname, role: USER|ADMIN, status: ACTIVE|SUSPENDED }
+     * 회원 수정 (권한·상태). 요청: { role: USER|ADMIN, status: ACTIVE|SUSPENDED } — 이름은 바꿀 수 없음
      * 권한·상태가 바뀌면 그 회원은 모든 기기에서 즉시 로그아웃된다.
      */
     @PutMapping("/admin/members/{memberId}")

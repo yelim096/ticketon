@@ -15,7 +15,7 @@ public record AdminBookingListResponse(
         String bookingNumber,
         Long memberId,
         String loginId,
-        String nickname,
+        String name,
         String performanceTitle,     // 공연명 (회차 정보가 없으면 null)
         LocalDateTime startAt,       // 회차 시작 일시
         long seatCount,
@@ -36,7 +36,7 @@ public record AdminBookingListResponse(
                 b.getBookingNumber(),
                 b.getMember().getId(),
                 b.getMember().getLoginId(),
-                b.getMember().getNickname(),
+                b.getMember().getName(),
                 schedule != null ? schedule.getPerformance().getPrfnm() : null,
                 schedule != null ? schedule.getStartAt() : null,
                 seatCount,
