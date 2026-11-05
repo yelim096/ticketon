@@ -22,7 +22,14 @@ const REQUIRED_TERMS = [
 ];
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+const BUYER_PHONE_PATTERN = /^010-\d{4}-\d{4}$/;
 const money = (value) => `${Number(value || 0).toLocaleString('ko-KR')}원`;
+const formatBuyerPhone = (value) => {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+  return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
+};
 const paymentSeatLabel = (seat) => {
   const location = String(seat.label || '').replace(/^(?:일반석|휠체어석)\s*/, '');
   const ticketTypeLabel = {
@@ -109,7 +116,7 @@ export default function PaymentPage() {
 
         setSummary(data);
         setPosterFailed(false);
-        setBuyerTel(data.buyerPhone || '');
+        setBuyerTel(formatBuyerPhone(data.buyerPhone || ''));
         // Start with no points applied so loading a prior booking summary cannot
         // silently turn the payment into a zero amount points-only checkout.
         setPointAmount('0');
@@ -225,6 +232,7 @@ export default function PaymentPage() {
   );
 
   const allAgreed = agreed.every(Boolean);
+  const validBuyerTel = BUYER_PHONE_PATTERN.test(buyerTel);
 
   const toggleAll = (checked) => {
     setAgreed(REQUIRED_TERMS.map(() => checked));
@@ -237,7 +245,7 @@ export default function PaymentPage() {
   };
 
   const handleSubmit = async () => {
-    if ((!USE_MOCK && (!allAgreed || !buyerTel.trim())) || remaining <= 0) {
+    if ((!USE_MOCK && (!allAgreed || !validBuyerTel)) || remaining <= 0) {
       return;
     }
 
@@ -447,15 +455,22 @@ export default function PaymentPage() {
                       ref={buyerTelInputRef}
                       type="tel"
                       autoComplete="tel"
+                      inputMode="numeric"
+                      required
+                      pattern="010-[0-9]{4}-[0-9]{4}"
                       value={buyerTel}
-                      onChange={(event) => setBuyerTel(event.target.value)}
+                      onChange={(event) => setBuyerTel(formatBuyerPhone(event.target.value))}
                       placeholder="010-1234-5678"
                     />
-                    {!buyerTel.trim() && (
+                    {!buyerTel.trim() ? (
                       <span className="checkout-required" role="status">
                         연락처 입력은 필수입니다.
                       </span>
-                    )}
+                    ) : !validBuyerTel ? (
+                      <span className="checkout-required" role="status">
+                        연락처 형식이 올바르지 않습니다.
+                      </span>
+                    ) : null}
                   </span>
                 </label>
               )}
@@ -790,7 +805,7 @@ export default function PaymentPage() {
           <button
             className="checkout-pay-button"
             disabled={
-              (!USE_MOCK && (!allAgreed || !buyerTel.trim())) ||
+              (!USE_MOCK && (!allAgreed || !validBuyerTel)) ||
               submitting ||
               remaining <= 0
             }

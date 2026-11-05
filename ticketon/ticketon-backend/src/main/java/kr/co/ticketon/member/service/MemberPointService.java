@@ -41,6 +41,7 @@ public class MemberPointService {
     public static final String TYPE_SIGNUP = "SIGNUP";
     public static final String TYPE_USE = "USE";
     public static final String TYPE_REFUND = "REFUND";
+    public static final String TYPE_BOOKING_EARN = "BOOKING_EARN";
 
     private static final int MAX_PAGE_SIZE = 50;
 
@@ -48,6 +49,7 @@ public class MemberPointService {
             TYPE_SIGNUP, "가입 축하",
             TYPE_USE, "사용",
             TYPE_REFUND, "취소 복구",
+            TYPE_BOOKING_EARN, "관람 후 적립",
             "ADMIN_GRANT", "지급",
             "ADMIN_REVOKE", "회수");
 
@@ -98,6 +100,33 @@ public class MemberPointService {
             return;
         }
         insertHistory(memberId, bookingId, TYPE_USE, -amount, balanceOf(memberId), description);
+    }
+
+    /** 관람 완료 예매 포인트 적립. 호출 쪽에서 예매 행을 잠그고 같은 예매의 중복 적립을 막는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean earnForBooking(Long memberId, Long bookingId, long amount, String description) {
+        if (amount <= 0) {
+            return false;
+        }
+
+        // 회원 행 잠금으로 다른 포인트 변경과 직렬화하고, balance_after 를 정확히 기록한다.
+        List<Long> locked = jdbcTemplate.queryForList(
+                "SELECT member_id FROM member WHERE member_id = ? FOR UPDATE", Long.class, memberId);
+        if (locked.isEmpty()) {
+            return false;
+        }
+
+        int updated = jdbcTemplate.update("""
+                UPDATE member
+                SET point_balance = point_balance + ?, updated_at = NOW(3)
+                WHERE member_id = ?
+                """, amount, memberId);
+        if (updated != 1) {
+            return false;
+        }
+
+        insertHistory(memberId, bookingId, TYPE_BOOKING_EARN, amount, balanceOf(memberId), description);
+        return true;
     }
 
     /**
