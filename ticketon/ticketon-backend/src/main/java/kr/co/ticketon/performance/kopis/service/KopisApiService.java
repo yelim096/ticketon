@@ -71,9 +71,11 @@ public class KopisApiService {
 
     private static final int ROWS = 100;
     private static final int MAX_RETRY_PER_RUN = 20;
+    // 한 번의 동기화에서 INTRO 보완을 위한 추가 상세 조회 최대 건수
+    private static final int MAX_INTRO_RECHECKS_PER_RUN = 10;
     private static final int MAX_PLACE_CODE_REPAIRS_PER_RUN = 20;
     private static final int MAX_FAILURE_RETRIES = 8;
-    private static final long REQUEST_DELAY_MILLIS = 5000L;
+    private static final long REQUEST_DELAY_MILLIS = 1000L;
     private static final DateTimeFormatter API_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final DateTimeFormatter PERFORMANCE_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy.MM.dd");
 
@@ -104,6 +106,7 @@ public class KopisApiService {
         int blockedPlaceCodeRepairs;
         int introSaved;
         int detailSkipped;
+        int introRetryRequests;
 
         void print() {
             System.out.println("\n==================================================");
@@ -135,6 +138,7 @@ public class KopisApiService {
             System.out.println("요청 차단 상태           : " + requestBlocked);
             System.out.println("INTRO 이미지 저장       : " + introSaved);
             System.out.println("상세 API 호출 생략       : " + detailSkipped);
+            System.out.println("INTRO 누락 재조회         : " + introRetryRequests);
             System.out.println("==================================================\n");
         }
     }
@@ -331,34 +335,42 @@ public class KopisApiService {
         }
     }
 
+
     public synchronized int fetchAndSaveArtsCenterPerformances() {
         requestBlocked = false;
+
         RunStats stats = new RunStats();
         Map<String, String> targetPlaceNames = new LinkedHashMap<>();
+
         System.out.println("[KOPIS 적재 시작] " + LocalDateTime.now()
                 + ", 대상 시설=" + TARGET_MT10ID
                 + ", 하위 공연장 코드는 API 응답에서 동적으로 확인합니다.");
 
         String cleanBaseUrl = getCleanBaseUrl();
         Map<String, String> targetVenues;
+
         try {
-            // 시설과 하위 공연장 정보를 같은 XML 응답에서 함께 처리한다.
             targetVenues = fetchTargetVenues(cleanBaseUrl, targetPlaceNames);
+
             if (!targetVenues.containsKey(TARGET_MT10ID)) {
                 System.err.println("[중단] 대상 시설 정보를 확인하지 못했습니다.");
                 return 0;
             }
+
             if (targetPlaceNames.isEmpty()) {
                 throw new IllegalStateException(
                         "시설 XML에서 유효한 하위 공연장 코드를 찾지 못했습니다. "
                                 + "잘못된 응답으로 판단하여 공연 목록 적재를 중단합니다."
                 );
             }
+
             stats.venueSaved++;
             stats.venuePlaceSaved = targetPlaceNames.size();
             stats.targetPlaceCount = targetPlaceNames.size();
+
             System.out.println("[시설/하위 공연장 조회 완료] API 조회 1회, 하위 공연장 "
                     + targetPlaceNames.size() + "건: " + targetPlaceNames);
+
         } catch (Exception e) {
             stats.unexpectedErrors++;
             logException("공연시설 준비", TARGET_MT10ID, e);
@@ -371,10 +383,24 @@ public class KopisApiService {
             return 0;
         }
 
+        // 목록에서 이미 확인한 공연 ID 중복 방지용
         Set<String> processedIds = new HashSet<>();
+
+        // 실제 상세 API를 호출한 공연 ID 관리용
+        Set<String> detailRequestedIds = new HashSet<>();
+
         System.out.println("[실패 이력 재시도 시작]");
+
         Set<String> allowedPlaceCodes = new HashSet<>(targetPlaceNames.keySet());
-        retryFailedDetails(cleanBaseUrl, targetVenues, allowedPlaceCodes, stats, processedIds);
+
+        retryFailedDetails(
+                cleanBaseUrl,
+                targetVenues,
+                allowedPlaceCodes,
+                stats,
+                processedIds,
+                detailRequestedIds
+        );
 
         if (requestBlocked) {
             stats.print();
@@ -383,42 +409,86 @@ public class KopisApiService {
 
         // 기존 공연 중 장소 코드가 비어 있는 KOPIS 공연만 별도로 복구한다.
         // 공연 상태나 공연 상세 필드는 변경하지 않고 prfplccd만 검증 후 업데이트한다.
-        repairMissingPlaceCodes(cleanBaseUrl, allowedPlaceCodes, stats);
+        repairMissingPlaceCodes(
+                cleanBaseUrl,
+                allowedPlaceCodes,
+                stats
+        );
 
         if (requestBlocked) {
             stats.print();
             return stats.detailSuccess;
         }
 
+        // 일반 공연 목록 동기화
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         LocalDate endDate = today.plusMonths(2);
         LocalDate chunkStart = today;
 
         while (!chunkStart.isAfter(endDate) && !requestBlocked) {
             LocalDate chunkEnd = chunkStart.plusDays(29);
-            if (chunkEnd.isAfter(endDate)) chunkEnd = endDate;
+
+            if (chunkEnd.isAfter(endDate)) {
+                chunkEnd = endDate;
+            }
+
             String stdate = chunkStart.format(API_DATE_FORMAT);
             String eddate = chunkEnd.format(API_DATE_FORMAT);
+
             System.out.println("[기간 조회] " + stdate + " ~ " + eddate);
 
             for (String placeCode : allowedPlaceCodes) {
                 if (requestBlocked) break;
+
                 for (String stateCode : List.of(STATE_SCHEDULED, STATE_RUNNING)) {
                     if (requestBlocked) break;
-                    fetchListForPlaceAndDate(cleanBaseUrl, placeCode, stdate, eddate,
-                            stateCode, targetVenues, allowedPlaceCodes, processedIds, stats);
+
+                    fetchListForPlaceAndDate(
+                            cleanBaseUrl,
+                            placeCode,
+                            stdate,
+                            eddate,
+                            stateCode,
+                            targetVenues,
+                            allowedPlaceCodes,
+                            processedIds,
+                            detailRequestedIds,
+                            stats
+                    );
                 }
             }
+
             chunkStart = chunkEnd.plusDays(1);
+        }
+
+        // 일반 공연 목록 동기화가 차단 없이 끝난 경우에만 INTRO 누락 보완을 실행한다.
+        if (!requestBlocked) {
+            System.out.println("[INTRO 누락 보완 시작]");
+
+            retryMissingIntroDetails(
+                    cleanBaseUrl,
+                    allowedPlaceCodes,
+                    stats,
+                    detailRequestedIds
+            );
+
+        } else {
+            System.out.println(
+                    "[INTRO 누락 보완 생략] 일반 공연 목록 동기화 중 KOPIS 요청 차단이 발생했습니다."
+            );
         }
 
         System.out.println(requestBlocked
                 ? "[적재 조기 종료] KOPIS 요청 차단으로 나머지 요청을 수행하지 않았습니다."
                 : "[일반 적재 완료]");
+
         stats.print();
+
         System.out.println("[KOPIS 적재 종료] " + LocalDateTime.now());
+
         return stats.detailSuccess;
     }
+
 
     private Map<String, String> fetchTargetVenues(
             String base,
@@ -585,6 +655,475 @@ public class KopisApiService {
                 + ", 실패=" + stats.placeCodeRepairFailures);
     }
 
+    /**
+     * DB에서 INTRO 이미지가 없는 기존 공연을 직접 찾아 INTRO만 보완한다.
+     *
+     * - 대상 시설 및 실제 하위 공연장만 조회
+     * - 공연예정 / 공연중 공연만 조회
+     * - 공연 종료일이 지나지 않은 공연만 조회
+     * - INTRO 이미지가 없는 공연만 조회
+     * - 재조회 이력이 없거나 재조회 예정 시각이 지난 공연만 조회
+     * - 기존 실패 이력이 있는 공연은 기존 실패 재시도 로직에 맡긴다.
+     * - 이미 이번 실행에서 처리한 공연은 SQL 조회 단계에서 제외한다.
+     * - 실행당 INTRO 추가 상세 요청은 최대 10건이다.
+     */
+    private void retryMissingIntroDetails(
+            String base,
+            Set<String> allowedPlaceCodes,
+            RunStats stats,
+            Set<String> detailRequestedIds
+    ) {
+        int remaining = MAX_INTRO_RECHECKS_PER_RUN - stats.introRetryRequests;
+
+        if (remaining <= 0) {
+            System.out.println("[INTRO 누락 보완] 이번 실행의 재조회 한도에 도달했습니다.");
+            return;
+        }
+
+        if (allowedPlaceCodes == null || allowedPlaceCodes.isEmpty()) {
+            System.out.println("[INTRO 누락 보완] 대상 공연장 코드가 없습니다.");
+            return;
+        }
+
+        List<String> placeCodes = allowedPlaceCodes.stream()
+                .filter(code -> code != null && !code.isBlank())
+                .sorted()
+                .toList();
+
+        if (placeCodes.isEmpty()) {
+            System.out.println("[INTRO 누락 보완] 유효한 공연장 코드가 없습니다.");
+            return;
+        }
+
+        List<String> alreadyRequestedIds = detailRequestedIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .sorted()
+                .toList();
+
+        List<String> missingIds;
+
+        try {
+            String placePlaceholders = String.join(
+                    ",",
+                    Collections.nCopies(placeCodes.size(), "?")
+            );
+
+            StringBuilder sql = new StringBuilder("""
+                SELECT p.mt20id
+                FROM performance p
+
+                LEFT JOIN performance_image pi
+                    ON pi.mt20id COLLATE utf8mb4_general_ci
+                       = p.mt20id COLLATE utf8mb4_general_ci
+                    AND UPPER(pi.image_type) = 'INTRO'
+
+                LEFT JOIN kopis_intro_sync_status s
+                    ON s.mt20id COLLATE utf8mb4_general_ci
+                       = p.mt20id COLLATE utf8mb4_general_ci
+
+                LEFT JOIN kopis_ingest_failure f
+                    ON f.mt20id COLLATE utf8mb4_general_ci
+                       = p.mt20id COLLATE utf8mb4_general_ci
+
+                WHERE p.mt10id = ?
+                  AND p.mt20id LIKE 'PF%'
+                  AND p.prfplccd IN (
+                """);
+
+            sql.append(placePlaceholders).append("""
+                )
+                  AND p.prfstate IN (?, ?)
+                  AND p.prfpdto >= ?
+                  AND pi.mt20id IS NULL
+                  AND f.mt20id IS NULL
+                  AND (
+                        s.mt20id IS NULL
+                        OR s.next_check_at IS NULL
+                        OR s.next_check_at <= NOW()
+                  )
+                """);
+
+            List<Object> params = new ArrayList<>();
+
+            params.add(TARGET_MT10ID);
+            params.addAll(placeCodes);
+            params.add(STATE_NAME_SCHEDULED);
+            params.add(STATE_NAME_RUNNING);
+            params.add(java.sql.Date.valueOf(
+                    LocalDate.now(ZoneId.of("Asia/Seoul"))
+            ));
+
+            // 이번 실행에서 실제 상세 API를 호출한 공연만 제외한다.
+            if (!alreadyRequestedIds.isEmpty()) {
+                String requestedPlaceholders = String.join(
+                        ",",
+                        Collections.nCopies(alreadyRequestedIds.size(), "?")
+                );
+
+                sql.append("""
+                    AND p.mt20id NOT IN (
+                    """)
+                        .append(requestedPlaceholders)
+                        .append(") ");
+
+                params.addAll(alreadyRequestedIds);
+            }
+
+            sql.append("""
+                ORDER BY
+                    CASE WHEN s.mt20id IS NULL THEN 0 ELSE 1 END,
+                    s.next_check_at ASC,
+                    p.prfpdfrom ASC,
+                    p.mt20id ASC
+                LIMIT ?
+                """);
+
+            params.add(remaining);
+
+            missingIds = jdbcTemplate.queryForList(
+                    sql.toString(),
+                    String.class,
+                    params.toArray()
+            );
+
+        } catch (Exception e) {
+            stats.unexpectedErrors++;
+            logException("INTRO 누락 공연 대상 조회", TARGET_MT10ID, e);
+            return;
+        }
+
+        System.out.println(
+                "[INTRO 누락 보완 대상] 조회=" + missingIds.size()
+                        + "건, 이번 실행 남은 한도=" + remaining
+        );
+
+        if (missingIds.isEmpty()) {
+            System.out.println("[INTRO 누락 보완] 재조회할 공연이 없습니다.");
+            return;
+        }
+
+        for (String mt20id : missingIds) {
+
+            if (requestBlocked) {
+                System.out.println("[INTRO 누락 보완 중단] KOPIS 요청 차단 상태입니다.");
+                break;
+            }
+
+            // 실제 상세 API 호출 대상에 추가해 중복 요청을 방지한다.
+            if (!detailRequestedIds.add(mt20id)) {
+                continue;
+            }
+
+            stats.introRetryRequests++;
+            stats.detailRequests++;
+
+            System.out.println(
+                    "[INTRO DB 누락 재조회] 공연=" + mt20id
+                            + ", 재조회 요청=" + stats.introRetryRequests
+                            + "/" + MAX_INTRO_RECHECKS_PER_RUN
+            );
+
+            DetailResult result = processIntroDetail(
+                    base,
+                    mt20id,
+                    allowedPlaceCodes,
+                    stats
+            );
+
+            updateStatsForDetail(stats, result, false);
+
+            if (requestBlocked) {
+                System.out.println(
+                        "[INTRO 누락 보완 중단] KOPIS 요청 차단으로 나머지 대상을 보류합니다."
+                );
+                break;
+            }
+        }
+
+        System.out.println(
+                "[INTRO 누락 보완 종료] 재조회 요청="
+                        + stats.introRetryRequests
+                        + "/" + MAX_INTRO_RECHECKS_PER_RUN
+        );
+    }
+
+
+    /**
+     * 기존 공연의 INTRO 이미지만 조회하고 저장한다.
+     *
+     * 공연 정보, 포스터, 회차 정보는 변경하지 않는다.
+     */
+    private DetailResult processIntroDetail(
+            String base,
+            String mt20id,
+            Set<String> allowedPlaceCodes,
+            RunStats stats
+    ) {
+        if (requestBlocked) {
+            return DetailResult.BLOCKED;
+        }
+
+        try {
+            // 이미 INTRO 이미지가 있으면 재조회 결과로 덮어쓰지 않는다.
+            boolean existingIntro = performanceImageRepository
+                    .findFirstByPerformanceIdAndImageTypeIgnoreCaseOrderByDisplayOrderAscImageIdAsc(
+                            mt20id,
+                            "INTRO"
+                    )
+                    .isPresent();
+
+            if (existingIntro) {
+                clearIntroCheckStatus(mt20id);
+
+                System.out.println(
+                        "[INTRO 재조회 생략] 이미 INTRO 이미지가 존재합니다. 공연="
+                                + mt20id
+                );
+
+                return DetailResult.SUCCESS;
+            }
+
+            // 기존 processDetail()과 동일한 KOPIS 상세 API 요청 방식
+            URI uri = UriComponentsBuilder
+                    .fromUriString(base + "/pblprfr/" + mt20id)
+                    .queryParam("service", apiKey)
+                    .build()
+                    .encode()
+                    .toUri();
+
+            String response;
+
+            try {
+                response = requestXml(uri, "INTRO 상세 재조회", mt20id);
+
+            } catch (RestClientResponseException e) {
+                if (requestBlocked) {
+                    System.err.println(
+                            "[INTRO 재조회 보류] KOPIS 요청 차단. 공연=" + mt20id
+                    );
+                    return DetailResult.BLOCKED;
+                }
+
+                logException("INTRO 상세 API 요청", mt20id, e);
+                recordIntroMissing(mt20id);
+
+                return DetailResult.FAILED;
+
+            } catch (Exception e) {
+                if (requestBlocked) {
+                    return DetailResult.BLOCKED;
+                }
+
+                logException("INTRO 상세 API 요청", mt20id, e);
+                recordIntroMissing(mt20id);
+
+                return DetailResult.FAILED;
+            }
+
+            if (requestBlocked) {
+                return DetailResult.BLOCKED;
+            }
+
+            if (response == null || response.isBlank()) {
+                recordIntroMissing(mt20id);
+
+                System.out.println(
+                        "[INTRO 재조회 실패] 상세 API 응답이 비어 있습니다. 공연="
+                                + mt20id
+                );
+
+                return DetailResult.FAILED;
+            }
+
+            Document document = parseXml(response);
+
+            if (document == null) {
+                recordIntroMissing(mt20id);
+
+                System.out.println(
+                        "[INTRO 재조회 실패] XML 파싱 결과가 없습니다. 공연="
+                                + mt20id
+                );
+
+                return DetailResult.FAILED;
+            }
+
+            Element detail = document.getDocumentElement();
+
+            NodeList dbNodes = document.getElementsByTagName("db");
+
+            if (dbNodes.getLength() > 0
+                    && dbNodes.item(0) instanceof Element) {
+                detail = (Element) dbNodes.item(0);
+            }
+
+            // 공연 ID 검증
+            String actualMt20id = firstNonBlank(
+                    getTagValue("mt20id", detail),
+                    mt20id
+            );
+
+            if (!mt20id.equals(actualMt20id)) {
+                recordIntroMissing(mt20id);
+
+                System.out.println(
+                        "[INTRO 재조회 실패] 요청 ID와 응답 ID가 다릅니다."
+                                + " 요청=" + mt20id
+                                + ", 응답=" + actualMt20id
+                );
+
+                return DetailResult.FAILED;
+            }
+
+            // 대상 시설 검증
+            String mt10id = getTagValue("mt10id", detail).trim();
+
+            if (!TARGET_MT10ID.equals(mt10id)) {
+                System.out.println(
+                        "[INTRO 재조회 제외] 대상 시설이 아닙니다."
+                                + " 공연=" + mt20id
+                                + ", 시설=" + mt10id
+                );
+
+                clearIntroCheckStatus(mt20id);
+
+                return DetailResult.FILTERED_BY_VENUE;
+            }
+
+            // 세부 공연장 코드 검증
+            String mt13id = getTagValue("mt13id", detail).trim();
+
+            if (mt13id.isBlank()) {
+                recordIntroMissing(mt20id);
+
+                System.out.println(
+                        "[INTRO 재조회 실패] 상세 응답에 mt13id가 없습니다."
+                                + " 공연=" + mt20id
+                );
+
+                return DetailResult.FAILED;
+            }
+
+            if (!isAllowedPlaceCode(mt13id, allowedPlaceCodes)) {
+                System.out.println(
+                        "[INTRO 재조회 제외] 대상 공연장이 아닙니다."
+                                + " 공연=" + mt20id
+                                + ", 공연장=" + mt13id
+                );
+
+                clearIntroCheckStatus(mt20id);
+
+                return DetailResult.FILTERED;
+            }
+
+            // INTRO 이미지 URL 추출
+            List<String> introImageUrls = getIntroImageUrls(detail);
+
+            if (introImageUrls == null || introImageUrls.isEmpty()) {
+                recordIntroMissing(mt20id);
+
+                System.out.println(
+                        "[INTRO 이미지 없음] KOPIS 상세 XML에 styurl이 없습니다."
+                                + " 공연=" + mt20id
+                );
+
+                // 정상 응답이지만 이미지가 없는 경우는 상세 처리 성공으로 집계
+                return DetailResult.SUCCESS;
+            }
+
+            // 공백 URL 및 중복 URL만 제거한다.
+            // 기존 processDetail()처럼 전체 URL을 저장한다.
+            List<String> validIntroUrls = introImageUrls.stream()
+                    .filter(url -> url != null && !url.isBlank())
+                    .map(String::trim)
+                    .distinct()
+                    .toList();
+
+            if (validIntroUrls.isEmpty()) {
+                recordIntroMissing(mt20id);
+
+                System.out.println(
+                        "[INTRO 이미지 없음] 유효한 이미지 URL이 없습니다."
+                                + " 공연=" + mt20id
+                );
+
+                return DetailResult.SUCCESS;
+            }
+
+            // 저장 직전 다시 확인하여 중복 저장 방지
+            existingIntro = performanceImageRepository
+                    .findFirstByPerformanceIdAndImageTypeIgnoreCaseOrderByDisplayOrderAscImageIdAsc(
+                            mt20id,
+                            "INTRO"
+                    )
+                    .isPresent();
+
+            if (existingIntro) {
+                clearIntroCheckStatus(mt20id);
+
+                System.out.println(
+                        "[INTRO 저장 생략] 이미 다른 경로에서 이미지가 저장되었습니다."
+                                + " 공연=" + mt20id
+                );
+
+                return DetailResult.SUCCESS;
+            }
+
+            // INTRO 이미지만 저장한다.
+            // 공연 상세정보, POSTER, 회차, 공연장 코드는 수정하지 않는다.
+            List<PerformanceImage> introImages = new ArrayList<>();
+
+            for (int i = 0; i < validIntroUrls.size(); i++) {
+                PerformanceImage introImage = PerformanceImage.builder()
+                        .performanceId(mt20id)
+                        .imageType("INTRO")
+                        .imageUrl(validIntroUrls.get(i))
+                        .displayOrder(i + 1)
+                        .build();
+
+                introImages.add(introImage);
+            }
+
+            performanceImageRepository.saveAllAndFlush(introImages);
+
+            // INTRO 저장 성공 시 재조회 상태 제거
+            clearIntroCheckStatus(mt20id);
+
+            stats.introSaved += introImages.size();
+
+            System.out.println(
+                    "[INTRO 저장 성공] 공연=" + mt20id
+                            + ", 저장 개수=" + introImages.size()
+            );
+
+            return DetailResult.SUCCESS;
+
+        } catch (Exception e) {
+
+            if (requestBlocked) {
+                return DetailResult.BLOCKED;
+            }
+
+            logException("INTRO 상세 파싱/이미지 저장", mt20id, e);
+
+            try {
+                recordIntroMissing(mt20id);
+            } catch (Exception statusException) {
+                logException(
+                        "INTRO 재조회 상태 기록",
+                        mt20id,
+                        statusException
+                );
+            }
+
+            stats.unexpectedErrors++;
+
+            return DetailResult.FAILED;
+        }
+    }
+
+
+
     private String resolveArea(String sidoName, String areaName, String address) {
         String candidate = firstNonBlank(sidoName, areaName, address);
         if (candidate.isBlank()) return "";
@@ -658,72 +1197,141 @@ public class KopisApiService {
         venuePlaceRepository.saveAndFlush(place);
     }
 
-    private void fetchListForPlaceAndDate(String base, String placeCode, String stdate, String eddate,
-                                          String stateCode, Map<String, String> targetVenues,
-                                          Set<String> allowedPlaceCodes,
-                                          Set<String> processedIds, RunStats stats) {
+
+    private void fetchListForPlaceAndDate(
+            String base,
+            String placeCode,
+            String stdDate,
+            String edDate,
+            String stateCode,
+            Map<String, String> targetVenues,
+            Set<String> allowedPlaceCodes,
+            Set<String> processedIds,
+            Set<String> detailRequestedIds,
+            RunStats stats
+    ) {
         int page = 1;
+
         while (!requestBlocked) {
             Map<String, String> params = new LinkedHashMap<>();
-            params.put("stdate", stdate);
-            params.put("eddate", eddate);
+            params.put("stdate", stdDate);
+            params.put("eddate", edDate);
             params.put("cpage", String.valueOf(page));
             params.put("rows", String.valueOf(ROWS));
             params.put("prfplccd", placeCode);
             params.put("prfstate", stateCode);
+
             URI uri = buildUri("/pblprfr", params);
             String response;
+
             try {
                 stats.listRequests++;
-                response = requestXml(uri, "공연 목록 조회", placeCode + " / page=" + page);
+
+                response = requestXml(
+                        uri,
+                        "공연 목록 조회",
+                        placeCode + " / page=" + page
+                );
+
             } catch (RestClientResponseException e) {
                 if (requestBlocked) {
-                    System.err.println("[목록 조회 중단] KOPIS 요청 차단으로 목록 조회를 중단합니다. 대상="
-                            + placeCode + " / page=" + page);
+                    System.err.println(
+                            "[목록 조회 중단] KOPIS 요청 차단으로 목록 조회를 중단합니다. 대상="
+                                    + placeCode + " / page=" + page
+                    );
                 } else {
                     stats.unexpectedErrors++;
-                    logHttpError("공연 목록 조회", placeCode + " / page=" + page, e);
+                    logHttpError(
+                            "공연 목록 조회",
+                            placeCode + " / page=" + page,
+                            e
+                    );
                 }
+
                 break;
+
             } catch (Exception e) {
                 if (!requestBlocked) {
                     stats.unexpectedErrors++;
-                    logException("공연 목록 조회", placeCode + " / page=" + page, e);
+                    logException(
+                            "공연 목록 조회",
+                            placeCode + " / page=" + page,
+                            e
+                    );
                 }
+
                 break;
             }
-            if (response == null || response.isBlank()) break;
+
+            if (response == null || response.isBlank()) {
+                break;
+            }
+
             try {
                 Document document = parseXml(response);
                 NodeList records = document.getElementsByTagName("db");
+
                 int recordCount = records.getLength();
                 stats.listRecords += recordCount;
-                if (recordCount == 0) break;
+
+                if (recordCount == 0) {
+                    break;
+                }
+
                 for (int i = 0; i < recordCount && !requestBlocked; i++) {
-                    if (!(records.item(i) instanceof Element item)) continue;
+                    if (!(records.item(i) instanceof Element item)) {
+                        continue;
+                    }
+
                     String mt20id = getTagValue("mt20id", item);
                     String listPlaceCode = getTagValue("prfplccd", item);
                     String listVenueId = getTagValue("mt10id", item);
-                    if (mt20id.isBlank()) continue;
-                    if (!listVenueId.isBlank() && !TARGET_MT10ID.equals(listVenueId)) continue;
-                    if (!listPlaceCode.isBlank() && !placeCode.equals(listPlaceCode)) continue;
-                    if (mt20id.isBlank()) continue;
 
-// 다른 조회 구간이나 재시도 과정에서 이미 처리한 공연이면 생략
-                    if (!processedIds.add(mt20id)) continue;
+                    if ("PF303659".equals(mt20id)) {
+                        System.out.println(
+                                "[PF303659 목록 확인]"
+                                        + " 요청 공연장=" + placeCode
+                                        + ", 요청 상태=" + stateCode
+                                        + ", 응답 공연장=" + listPlaceCode
+                                        + ", 응답 시설=" + listVenueId
+                                        + ", 공연명=" + getTagValue("prfnm", item)
+                        );
+                    }
 
-// 목록 API에서 제공하는 기본 정보
+                    if (mt20id.isBlank()) {
+                        continue;
+                    }
+
+                    if (!listVenueId.isBlank()
+                            && !TARGET_MT10ID.equals(listVenueId)) {
+                        continue;
+                    }
+
+                    if (!listPlaceCode.isBlank()
+                            && !placeCode.equals(listPlaceCode)) {
+                        continue;
+                    }
+
+                    // 다른 조회 구간이나 재시도 과정에서 이미 확인한 공연이면 생략
+                    if (!processedIds.add(mt20id)) {
+                        continue;
+                    }
+
+                    // 목록 API에서 제공하는 기본 정보
                     String listName = getTagValue("prfnm", item);
                     String listStartDate = getTagValue("prfpdfrom", item);
                     String listEndDate = getTagValue("prfpdto", item);
 
-// DB에 저장된 공연명과 공연 기간을 비교한다.
-                    if (!isPerformanceChanged(
+                    // DB에 저장된 공연명과 공연 기간을 비교한다.
+                    boolean performanceChanged = isPerformanceChanged(
                             mt20id,
                             listName,
                             listStartDate,
                             listEndDate
-                    )) {
+                    );
+
+                    // 공연 정보가 변경되지 않았다면 일반 상세 API 호출 생략
+                    if (!performanceChanged) {
                         stats.detailSkipped++;
 
                         System.out.println(
@@ -733,7 +1341,9 @@ public class KopisApiService {
                         continue;
                     }
 
-// 신규 공연이거나 핵심 정보가 변경된 공연만 상세 API 호출
+                    // 실제 상세 API 호출 대상만 기록
+                    detailRequestedIds.add(mt20id);
+
                     stats.detailRequests++;
 
                     DetailResult result = processDetail(
@@ -747,15 +1357,27 @@ public class KopisApiService {
 
                     updateStatsForDetail(stats, result, false);
                 }
-                if (recordCount < ROWS) break;
+
+                if (recordCount < ROWS) {
+                    break;
+                }
+
                 page++;
+
             } catch (Exception e) {
                 stats.unexpectedErrors++;
-                logException("공연 목록 XML 파싱/처리", placeCode + " / page=" + page, e);
+
+                logException(
+                        "공연 목록 XML 파싱/처리",
+                        placeCode + " / page=" + page,
+                        e
+                );
+
                 break;
             }
         }
     }
+
 
     private void updateStatsForDetail(RunStats stats, DetailResult result, boolean retry) {
         switch (result) {
@@ -953,7 +1575,12 @@ public class KopisApiService {
 
             // 유효한 INTRO URL이 하나 이상 있을 때만 기존 INTRO 이미지를 교체한다.
             // KOPIS 응답에 styurl이 없으면 기존 INTRO 이미지는 그대로 유지한다.
+
+// INTRO 이미지 저장 및 재조회 이력 관리
             if (!introImageUrls.isEmpty()) {
+
+                // 기존 INTRO 이미지만 삭제하고 새 URL로 교체한다.
+                // POSTER에는 영향을 주지 않는다.
                 performanceImageRepository.deleteByPerformanceIdAndImageTypeIgnoreCase(
                         actualMt20id,
                         "INTRO"
@@ -973,10 +1600,49 @@ public class KopisApiService {
                 }
 
                 performanceImageRepository.saveAllAndFlush(introImages);
+
                 if (stats != null) {
                     stats.introSaved += introImages.size();
                 }
+
+                // INTRO가 확인되었으므로 재조회 이력 제거
+                clearIntroCheckStatus(actualMt20id);
+
+                System.out.println(
+                        "[INTRO 저장 성공] 공연=" + actualMt20id
+                                + ", 저장 개수=" + introImages.size()
+                );
+
+            } else {
+
+                // KOPIS 응답에 INTRO가 없더라도 기존 DB INTRO는 유지한다.
+                boolean existingIntro = performanceImageRepository
+                        .findFirstByPerformanceIdAndImageTypeIgnoreCaseOrderByDisplayOrderAscImageIdAsc(
+                                actualMt20id,
+                                "INTRO"
+                        )
+                        .isPresent();
+
+                if (existingIntro) {
+
+                    // 이미 DB에 INTRO가 있으므로 재조회 이력 제거
+                    clearIntroCheckStatus(actualMt20id);
+
+                    System.out.println(
+                            "[INTRO 유지] 기존 이미지 유지: " + actualMt20id
+                    );
+
+                } else {
+
+                    // 상세 API는 정상 응답했지만 INTRO URL이 없었던 경우
+                    recordIntroMissing(actualMt20id);
+
+                    System.out.println(
+                            "[INTRO 없음] 재조회 일정 등록: " + actualMt20id
+                    );
+                }
             }
+
 
             Performance savedPerformance = performanceRepository.findById(actualMt20id).orElse(null);
             if (savedPerformance != null && startDate != null && endDate != null) {
@@ -1152,30 +1818,57 @@ public class KopisApiService {
         }
     }
 
-    private void retryFailedDetails(String base, Map<String, String> targetVenues,
-                                    Set<String> allowedPlaceCodes,
-                                    RunStats stats, Set<String> processedIds) {
+    private void retryFailedDetails(
+            String base,
+            Map<String, String> targetVenues,
+            Set<String> allowedPlaceCodes,
+            RunStats stats,
+            Set<String> processedIds,
+            Set<String> detailRequestedIds
+    ) {
         List<String> failedIds;
+
         try {
             String sql = "SELECT mt20id FROM kopis_ingest_failure "
                     + "WHERE (next_retry_at IS NULL OR next_retry_at <= NOW()) "
                     + "AND retry_count < " + MAX_FAILURE_RETRIES + " "
                     + "ORDER BY last_failed_at ASC LIMIT " + MAX_RETRY_PER_RUN;
+
             failedIds = jdbcTemplate.queryForList(sql, String.class);
+
         } catch (Exception e) {
             stats.unexpectedErrors++;
             logException("실패 공연 목록 조회", "kopis_ingest_failure", e);
             return;
         }
+
         System.out.println("[실패 공연 재시도 대상] " + failedIds.size());
+
         for (String mt20id : failedIds) {
             if (requestBlocked) break;
-            if (!processedIds.add(mt20id)) continue;
+
+            // 실패 이력 재시도와 일반 목록 조회 간 중복 방지
+            if (!processedIds.add(mt20id)) {
+                continue;
+            }
+
+            // 실제 상세 API 호출 대상 기록
+            detailRequestedIds.add(mt20id);
+
             stats.retryAttempted++;
             stats.detailRequests++;
-            DetailResult result = processDetail(base, mt20id, "", targetVenues,
-                    allowedPlaceCodes, stats);
+
+            DetailResult result = processDetail(
+                    base,
+                    mt20id,
+                    "",
+                    targetVenues,
+                    allowedPlaceCodes,
+                    stats
+            );
+
             updateStatsForDetail(stats, result, true);
+
             if (requestBlocked) break;
         }
     }
@@ -1290,6 +1983,79 @@ public class KopisApiService {
             // DB 비교에 실패하면 상세 조회를 생략하지 않는다.
             return true;
         }
+    }
+
+    /**
+     * INTRO 누락 공연의 재조회 가능 여부를 확인한다.
+     *
+     * 이력이 없으면 최초 조회 대상으로 판단한다.
+     * 이력이 있으면 next_check_at이 지난 경우에만 재조회한다.
+     */
+    private boolean isIntroRetryDue(String mt20id) {
+        Integer waitingCount = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM kopis_intro_sync_status
+                WHERE mt20id = ?
+                  AND next_check_at > NOW()
+                """,
+                Integer.class,
+                mt20id
+        );
+
+        return waitingCount == null || waitingCount == 0;
+    }
+
+    /**
+     * 상세 API를 정상 호출했지만 INTRO URL이 없었던 경우 기록한다.
+     *
+     * 최초 확인: 7일 후
+     * 두 번째 확인: 30일 후
+     * 세 번째 이후: 90일 후
+     */
+    private void recordIntroMissing(String mt20id) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO kopis_intro_sync_status (
+                    mt20id,
+                    attempt_count,
+                    last_checked_at,
+                    next_check_at,
+                    last_result
+                )
+                VALUES (
+                    ?,
+                    1,
+                    NOW(),
+                    DATE_ADD(NOW(), INTERVAL 7 DAY),
+                    'NO_INTRO'
+                )
+                ON DUPLICATE KEY UPDATE
+                    next_check_at = CASE
+                        WHEN attempt_count = 1
+                            THEN DATE_ADD(NOW(), INTERVAL 30 DAY)
+                        ELSE DATE_ADD(NOW(), INTERVAL 90 DAY)
+                    END,
+                    attempt_count = attempt_count + 1,
+                    last_checked_at = NOW(),
+                    last_result = 'NO_INTRO'
+                """,
+                mt20id
+        );
+
+        System.out.println(
+                "[INTRO 재조회 대기 등록] 공연=" + mt20id
+        );
+    }
+
+    /**
+     * INTRO를 발견했거나 더 이상 재조회가 필요하지 않을 때 이력을 삭제한다.
+     */
+    private void clearIntroCheckStatus(String mt20id) {
+        jdbcTemplate.update(
+                "DELETE FROM kopis_intro_sync_status WHERE mt20id = ?",
+                mt20id
+        );
     }
 
     private LocalDate toLocalDate(Object value) {

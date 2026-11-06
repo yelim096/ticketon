@@ -8,6 +8,8 @@ import {
   createAdminPerformance,
   updateAdminPerformance,
   deleteAdminPerformance,
+  uploadAdminPerformanceImage,
+  addAdminPerformanceImageUrl,
 } from '../../services/adminService';
 import { errorText } from '../../api/api';
 import AdminPagination from './AdminPagination';
@@ -116,6 +118,42 @@ export default function PerformanceManage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [createForm, setCreateForm] = useState(EMPTY_CREATE);
+  // 신규 공연 등록용 이미지
+  const [posterFile, setPosterFile] = useState(null);
+  const [introFiles, setIntroFiles] = useState([]);
+  const [introUrl, setIntroUrl] = useState('');
+  // 신규 등록 이미지 미리보기용 임시 URL
+  const [posterPreviewUrl, setPosterPreviewUrl] = useState('');
+  const [introPreviewUrls, setIntroPreviewUrls] = useState([]);
+
+  // 포스터 파일 미리보기
+  useEffect(() => {
+    if (!posterFile) {
+      setPosterPreviewUrl('');
+      return;
+    }
+
+    const url = URL.createObjectURL(posterFile);
+    setPosterPreviewUrl(url);
+
+    // 파일이 바뀌거나 컴포넌트가 사라지면 임시 URL 정리
+    return () => URL.revokeObjectURL(url);
+  }, [posterFile]);
+
+  // INTRO 파일 여러 장 미리보기
+  useEffect(() => {
+    const previews = introFiles.map((file) => ({
+      file,
+      url: URL.createObjectURL(file),
+    }));
+
+    setIntroPreviewUrls(previews);
+
+    // 파일이 바뀌거나 컴포넌트가 사라지면 임시 URL 정리
+    return () => {
+      previews.forEach(({ url }) => URL.revokeObjectURL(url));
+    };
+  }, [introFiles]);
   const [legacy, setLegacy] = useState({ age: null, price: null });
   const [venues, setVenues] = useState([]);   // 공연장 select 목록 (처음 열 때 한 번만 불러옴)
   const [places, setPlaces] = useState([]);   // 고른 공연장의 세부 공연장(홀) 목록 [{ placeId, name, seatCount }]
@@ -226,6 +264,9 @@ export default function PerformanceManage() {
     setEditingId(null);
     setCreateForm(EMPTY_CREATE);
     setLegacy({ age: null, price: null });
+    setPosterFile(null);
+    setIntroFiles([]);
+    setIntroUrl('');
     setIsCreateOpen(true);
     loadVenues();
   };
@@ -277,6 +318,9 @@ export default function PerformanceManage() {
       posterUrl: detail.posterUrl ?? '',
     });
     setIsCreateOpen(true);
+    setPosterFile(null);
+    setIntroFiles([]);
+    setIntroUrl('');
     loadVenues();
   };
 
@@ -297,7 +341,51 @@ export default function PerformanceManage() {
     if (name === 'ageMin' && !/^\d{0,2}$/.test(value)) return;
     setCreateForm((prev) => ({ ...prev, [name]: value }));
   };
+  // 신규 공연 등록 후 이미지 업로드
+  const uploadNewPerformanceImages = async (performanceId) => {
+    const failures = [];
 
+    // POSTER 파일: 기존 POSTER가 있다면 교체
+    if (posterFile) {
+      try {
+        await uploadAdminPerformanceImage(
+          performanceId,
+          'POSTER',
+          posterFile
+        );
+      } catch (error) {
+        failures.push(`POSTER 파일: ${errorText(error)}`);
+      }
+    }
+
+    // INTRO 파일: 여러 장 순서대로 추가
+    for (let i = 0; i < introFiles.length; i++) {
+      try {
+        await uploadAdminPerformanceImage(
+          performanceId,
+          'INTRO',
+          introFiles[i]
+        );
+      } catch (error) {
+        failures.push(`INTRO ${i + 1}번째 파일: ${errorText(error)}`);
+      }
+    }
+
+    // INTRO 외부 URL
+    if (introUrl.trim()) {
+      try {
+        await addAdminPerformanceImageUrl(
+          performanceId,
+          'INTRO',
+          introUrl.trim()
+        );
+      } catch (error) {
+        failures.push(`INTRO 외부 URL: ${errorText(error)}`);
+      }
+    }
+
+    return failures;
+  };
   const handleCreate = async (e) => {
     e.preventDefault();
     if (saving) return;
@@ -326,14 +414,20 @@ export default function PerformanceManage() {
       return;
     }
 
-    // ↓ 추가 ②: 화면 입력값(숫자·줄) → 서버로 보낼 글자 (ageMin·priceRows 는 화면 전용이라 빼고 보낸다)
+    // 화면 입력값 분리
     const { ageMin, priceRows, posterUrl, ...rest } = f;
+
+    // POSTER는 파일 또는 외부 URL 중 하나만 선택
+    if (!editingId && posterFile && posterUrl.trim()) {
+      alert('포스터는 파일 업로드와 외부 URL 중 하나만 선택해 주세요.');
+      return;
+    }
 
     const payload = {
       ...rest,
       age: toAgeText(ageMin),
       priceGuidance: toPriceGuidance(priceRows),
-      ...(!editingId ? { posterUrl } : {}),
+      ...(!editingId ? { posterUrl: posterUrl.trim() } : {}),
     };
 
     // ----- 수정 -----
@@ -353,22 +447,47 @@ export default function PerformanceManage() {
       }
       return;
     }
-
-    // ----- 등록 -----
+    // ----- 신규 공연 등록 -----
     try {
       setSaving(true);
-      const newId = await createAdminPerformance(payload);   // ← f 를 payload 로
-      setSaving(false);
-      setIsCreateOpen(false);
-      alert(`공연이 등록되었습니다. (${newId})\n이어서 회차를 등록해 주세요.`);
 
-      // 검색 조건을 비우고 1페이지부터 다시 불러오면 새 공연이 맨 위에 보인다 (등록일 최신순)
+      // 1. 공연 기본 정보 등록
+      const newId = await createAdminPerformance(payload);
+
+      // 2. 발급된 공연 ID로 이미지 등록
+      const imageFailures = await uploadNewPerformanceImages(newId);
+
+      // 3. 등록 모달 닫기
+      setIsCreateOpen(false);
+
+      // 4. 신규 입력값 초기화
+      setPosterFile(null);
+      setIntroFiles([]);
+      setIntroUrl('');
+
+      // 5. 목록 검색 조건 초기화 및 갱신
       setForm(EMPTY_SEARCH);
       update({ ...EMPTY_SEARCH, page: 0 });
-      reload();   // 이미 조건이 비어 있고 1페이지여도 다시 불러오도록
-      openDetail(newId);
+      reload();
+
+      // 6. 신규 공연 상세 조회
+      await openDetail(newId);
+
+      // 7. 결과 안내
+      if (imageFailures.length > 0) {
+        alert(
+          `공연은 등록되었지만 일부 이미지 등록에 실패했습니다.\n\n` +
+          `공연 ID: ${newId}\n\n` +
+          imageFailures.join('\n\n') +
+          `\n\n공연 수정 화면에서 실패한 이미지를 다시 등록해 주세요.`
+        );
+      } else {
+        alert(
+          `공연과 이미지가 등록되었습니다.\n공연 ID: ${newId}\n이어서 회차를 등록해 주세요.`
+        );
+      }
     } catch (err) {
-      alert('등록에 실패했습니다. ' + (firstFieldError(err) ?? errorText(err)));
+      alert('공연 등록에 실패했습니다. ' + (firstFieldError(err) ?? errorText(err)));
     } finally {
       setSaving(false);
     }
@@ -703,7 +822,7 @@ export default function PerformanceManage() {
                     placeholder="예: 2시간 30분"
                   />
                 </label>
-                 <label>
+                <label>
                   관람 연령 (만 나이, 숫자만 · 0 = 전체 관람가)
                   <input
                     name="ageMin"
@@ -764,19 +883,161 @@ export default function PerformanceManage() {
                   />
                 </>
               )}
-              {/* 신규 공연 등록 시에만 기존 포스터 URL 입력 사용 */}
+              {/* 신규 공연 등록 이미지 */}
               {!editingId && (
-                <label>
-                  포스터 이미지 주소
-                  <input
-                    type="url"
-                    name="posterUrl"
-                    value={createForm.posterUrl}
-                    onChange={handleCreateChange}
-                    maxLength={1000}
-                    placeholder="https://..."
-                  />
-                </label>
+                <>
+                  <div className="admin-modal-section-divider" />
+
+                  <h3 className="admin-section-title">공연 이미지 등록</h3>
+
+                  {/* POSTER */}
+                  <section className="perf-image-section">
+                    <h4>포스터 이미지 (POSTER)</h4>
+
+                    <label className="admin-field">
+                      포스터 파일 업로드
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/gif,image/webp"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] ?? null;
+                          setPosterFile(file);
+
+                          if (file) {
+                            setCreateForm((prev) => ({
+                              ...prev,
+                              posterUrl: '',
+                            }));
+                          }
+                        }}
+                        disabled={saving}
+                      />
+                    </label>
+
+                    {posterFile && posterPreviewUrl && (
+                      <div style={{ marginTop: '12px' }}>
+                        <p className="admin-form-help">
+                          선택한 파일: {posterFile.name}
+                        </p>
+
+                        <div
+                          style={{
+                            display: 'inline-block',
+                            padding: '8px',
+                            border: '1px solid #ddd',
+                            borderRadius: '8px',
+                            background: '#fff',
+                          }}
+                        >
+                          <img
+                            src={posterPreviewUrl}
+                            alt="포스터 미리보기"
+                            style={{
+                              display: 'block',
+                              width: '160px',
+                              maxHeight: '230px',
+                              objectFit: 'contain',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <label className="admin-field">
+                      포스터 외부 URL
+                      <input
+                        type="url"
+                        name="posterUrl"
+                        value={createForm.posterUrl}
+                        onChange={handleCreateChange}
+                        maxLength={1000}
+                        placeholder="https://..."
+                        disabled={saving || !!posterFile}
+                      />
+                    </label>
+
+                    <p className="admin-form-help">
+                      파일 업로드 또는 외부 URL 중 하나를 선택해 주세요.
+                    </p>
+                  </section>
+
+                  {/* INTRO */}
+                  <section className="perf-image-section">
+                    <h4>공연 개요 이미지 (INTRO)</h4>
+
+                    <label className="admin-field">
+                      개요 이미지 파일 추가 (여러 장 선택 가능)
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/gif,image/webp"
+                        multiple
+                        onChange={(e) => setIntroFiles(Array.from(e.target.files ?? []))}
+                        disabled={saving}
+                      />
+                    </label>
+
+                    {introPreviewUrls.length > 0 && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          gap: '12px',
+                          marginTop: '12px',
+                        }}
+                      >
+                        {introPreviewUrls.map(({ file, url }, index) => (
+                          <div
+                            key={`${file.name}-${index}`}
+                            style={{
+                              width: '150px',
+                              padding: '8px',
+                              border: '1px solid #ddd',
+                              borderRadius: '8px',
+                              background: '#fff',
+                            }}
+                          >
+                            <img
+                              src={url}
+                              alt={`공연 개요 이미지 ${index + 1}`}
+                              style={{
+                                display: 'block',
+                                width: '100%',
+                                height: '150px',
+                                objectFit: 'contain',
+                              }}
+                            />
+
+                            <p
+                              className="admin-form-help"
+                              style={{
+                                marginTop: '8px',
+                                overflowWrap: 'anywhere',
+                              }}
+                            >
+                              {index + 1}. {file.name}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <label className="admin-field">
+                      개요 이미지 외부 URL
+                      <input
+                        type="url"
+                        value={introUrl}
+                        onChange={(e) => setIntroUrl(e.target.value)}
+                        maxLength={1000}
+                        placeholder="https://..."
+                        disabled={saving}
+                      />
+                    </label>
+
+                    <p className="admin-form-help">
+                      INTRO는 파일과 외부 URL을 함께 등록할 수 있습니다.
+                    </p>
+                  </section>
+                </>
               )}
 
               <div className="admin-form-actions">
