@@ -31,6 +31,11 @@ public interface BookingPort {
     /** Deducts applied points and confirms the booking. Returns false if the pending booking or point balance changed. */
     boolean markPaid(Long bookingId);
 
+    /** 결제 마감 시각(payment_due_at)이 지났으면 true. 마감 정보가 없으면 false. */
+    default boolean isPaymentExpired(Long bookingId) {
+        return false;
+    }
+
     /** Restores points used by a successfully refunded booking. */
     void restoreUsedPoints(Long bookingId);
 

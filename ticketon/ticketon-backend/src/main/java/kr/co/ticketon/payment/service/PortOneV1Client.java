@@ -35,7 +35,6 @@ public class PortOneV1Client {
     public PaymentSnapshot getPayment(String impUid) {
         try {
             String token = issueAccessToken();
-            System.out.println("토큰값: " + token);
 
             Map<String, Object> paymentResult = restClient.get()
                     .uri("/payments/{impUid}/?include_sandbox=true", impUid)

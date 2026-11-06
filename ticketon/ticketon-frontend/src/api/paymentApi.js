@@ -15,8 +15,33 @@ const unwrap = (res) => ({
 export const createPayment = (body) => api.post('/payments', body).then(unwrap);
 
 // 결제 승인(결과 처리)
-export const confirmPayment = (paymentId, body) =>
-  api.post(`/payments/${paymentId}/confirm`, body).then(unwrap);
+export const confirmPayment = (paymentId, body) => {
+  const payments = readMockPayments();
+  const payment = payments[paymentId];
+  if (!payment) return Promise.reject(new Error('테스트 결제 정보를 찾을 수 없습니다.'));
+
+  const paidPayment = { ...payment, status: 'PAID', paymentKey: body.paymentKey };
+  payments[paymentId] = paidPayment;
+  writeMockPayments(payments);
+
+  const tickets = mockSummary.seats.map((seat, index) => ({
+    ticketId: `${paymentId}-${index + 1}`,
+    performanceTitle: mockSummary.performanceTitle,
+    startAt: mockSummary.startAt,
+    venueName: mockSummary.venueName,
+    seatLabel: seat,
+    seatGrade: seat.split(' ')[0],
+    ticketNumber: `TO-TEST-${paymentId.slice(-8)}-${String(index + 1).padStart(2, '0')}`,
+    qrToken: `ticketon-${paymentId}-${index + 1}`,
+    status: 'ISSUED',
+  }));
+  const storedTickets = (() => {
+    try { return JSON.parse(sessionStorage.getItem('ticketon-mock-tickets') || '[]'); }
+    catch { return []; }
+  })();
+  sessionStorage.setItem('ticketon-mock-tickets', JSON.stringify([...tickets, ...storedTickets]));
+  return delay(paidPayment);
+};
 
 // 결제 한 건 조회
 export const fetchPayment = (paymentId) => api.get(`/payments/${paymentId}`).then(unwrap);

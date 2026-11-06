@@ -51,7 +51,12 @@ public class TicketService {
     public void issueTickets(List<Long> bookingSeatIds) {
         for (Long id : bookingSeatIds) {
             if (!ticketRepository.existsByBookingSeatId(id)) {
-                ticketRepository.save(Ticket.issue(id));
+                Ticket ticket = Ticket.issue(id);
+                // 티켓 번호가 겹치면 유일 제약 위반으로 결제 트랜잭션 전체가 롤백되므로 미리 확인하고 다시 만든다.
+                for (int i = 0; i < 5 && ticketRepository.existsByTicketNumber(ticket.getTicketNumber()); i++) {
+                    ticket = Ticket.issue(id);
+                }
+                ticketRepository.save(ticket);
             }
         }
     }
@@ -63,9 +68,18 @@ public class TicketService {
 
     @Transactional(readOnly = true)
     public List<TicketResponse> findMyTickets(Long memberId) {
+        return findMyTickets(memberId, null);
+    }
+
+    /** bookingId 가 있으면 해당 예매의 티켓만 조회한다. (결제 결과 화면용) */
+    @Transactional(readOnly = true)
+    public List<TicketResponse> findMyTickets(Long memberId, Long bookingId) {
+        String bookingFilter = bookingId == null ? "" : " AND b.booking_id = ?";
+        Object[] args = bookingId == null ? new Object[] {memberId} : new Object[] {memberId, bookingId};
         return jdbcTemplate.query(TICKET_DETAILS_SQL +
-                        " WHERE b.member_id = ? AND b.status IN ('CONFIRMED', 'CANCELLED') ORDER BY ps.start_at, t.ticket_id",
-                TICKET_ROW_MAPPER, memberId);
+                        " WHERE b.member_id = ? AND b.status IN ('CONFIRMED', 'CANCELLED')" + bookingFilter
+                        + " ORDER BY ps.start_at, t.ticket_id",
+                TICKET_ROW_MAPPER, args);
     }
 
     @Transactional(readOnly = true)

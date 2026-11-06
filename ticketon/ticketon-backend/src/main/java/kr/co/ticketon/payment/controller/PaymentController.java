@@ -35,12 +35,7 @@ public class PaymentController {
     public ApiResponse<PaymentResponse> confirm(@AuthenticationPrincipal MemberPrincipal principal,
                                                 @PathVariable Long paymentId,
                                                 @Valid @RequestBody PaymentConfirmRequest req) {
-        System.out.println("principal: "+ principal.getMemberId());
-        System.out.println("paymentId: "+ paymentId);
-        System.out.println("req : " + req);
-        ApiResponse<PaymentResponse> res = ApiResponse.ok(paymentService.confirm(principal.getMemberId(), paymentId, req));
-        System.out.println("res: " +  res);
-        return res;
+        return ApiResponse.ok(paymentService.confirm(principal.getMemberId(), paymentId, req));
     }
 
     @GetMapping("/{paymentId}")
