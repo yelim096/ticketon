@@ -102,6 +102,7 @@ function MyInfo() {
     const [selected, setSelected] = useState([]);
     const [message, setMessage] = useState("");
     const [loadError, setLoadError] = useState(null); // 내 정보 불러오기 실패 (axios 오류)
+    const [infoReloadKey, setInfoReloadKey] = useState(0); // 에러 화면 '다시 시도' → 내 정보만 다시 불러온다
     const [busy, setBusy] = useState(false);
     const [bookings, setBookings] = useState(null); // 내 예매 목록 (예매 확정 먼저, 그 안에서 최근순)
     const [bookingError, setBookingError] = useState("");
@@ -152,7 +153,7 @@ function MyInfo() {
         return () => {
             live = false;
         };
-    }, [update]);
+    }, [update, infoReloadKey]);
 
     const toggle = (code) => {
         setMessage("");
@@ -177,7 +178,17 @@ function MyInfo() {
         // 내 정보를 못 불러오면 화면 전체를 그릴 수 없다 → 서버 오류·연결 실패는 에러 화면
         const failed = loadError && errorPageStatus(loadError);
         if (failed) {
-            return <ErrorPage status={failed} requestId={errorRequestId(loadError)} />;
+            return (
+                <ErrorPage
+                    status={failed}
+                    requestId={errorRequestId(loadError)}
+                    onRetry={() => {
+                        setLoadError(null);
+                        setMessage("");
+                        setInfoReloadKey((k) => k + 1);
+                    }}
+                />
+            );
         }
         return (
             <section className="panel member">
@@ -338,6 +349,7 @@ function BookingDetail() {
     const [seatInfo, setSeatInfo] = useState(null); // 좌석 위치·권종·티켓 (GET /api/members/me/bookings/{id}/seats)
     const [message, setMessage] = useState("");
     const [loadError, setLoadError] = useState(null); // 예매 상세 불러오기 실패 → 없는 예매·서버 오류면 에러 화면
+    const [detailReloadKey, setDetailReloadKey] = useState(0); // 에러 화면 '다시 시도' → 예매 상세만 다시 불러온다
     const [reason, setReason] = useState("");
     const [busy, setBusy] = useState(false);
 
@@ -426,6 +438,11 @@ function BookingDetail() {
                     description={missing ? "예매 번호가 잘못되었거나 내 예매가 아니에요. 마이페이지에서 예매 내역을 확인해 주세요." : undefined}
                     requestId={errorRequestId(loadError)}
                     actions={missing ? [{ label: "마이페이지로", to: "/mypage" }, { label: "홈으로", to: "/" }] : undefined}
+                    onRetry={() => {
+                        setLoadError(null);
+                        setMessage("");
+                        setDetailReloadKey((k) => k + 1);
+                    }}
                 />
             );
         }
