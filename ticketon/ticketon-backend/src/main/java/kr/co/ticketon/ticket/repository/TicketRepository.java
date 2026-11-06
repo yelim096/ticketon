@@ -20,4 +20,5 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Ticket> findByQrToken(String qrToken);
     boolean existsByBookingSeatId(Long bookingSeatId);
+    boolean existsByTicketNumber(String ticketNumber);
 }

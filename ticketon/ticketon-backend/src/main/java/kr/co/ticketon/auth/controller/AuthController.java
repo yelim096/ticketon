@@ -3,6 +3,8 @@ package kr.co.ticketon.auth.controller;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -43,7 +45,25 @@ public class AuthController {
      * 이후 변경 요청(POST·PUT·PATCH·DELETE)에 axios 가 X-XSRF-TOKEN 헤더로 자동 전송한다.
      */
     @GetMapping("/csrf")
-    public ApiResponse<Map<String, String>> csrf(CsrfToken token) {
+    public ApiResponse<Map<String, String>> csrf(
+            CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
+        // 기존에 /api/auth 경로에만 발급된 쿠키가 남아 있어도 모든 API 경로에서 쓸 수 있게
+        // 동일한 토큰을 사이트 루트 경로에 다시 설정한다.
+        Cookie csrfCookie = new Cookie("XSRF-TOKEN", token.getToken());
+        csrfCookie.setPath("/");
+        csrfCookie.setHttpOnly(false);
+        csrfCookie.setSecure(request.isSecure());
+        response.addCookie(csrfCookie);
+        // 이전 기본 경로로 저장된 동명 쿠키가 더 구체적인 경로에서 먼저 전송되면
+        // Spring이 브라우저의 루트 쿠키와 다른 값을 읽을 수 있으므로 구형 쿠키를 제거한다.
+        for (String legacyPath : new String[] { "/api", "/api/auth" }) {
+            Cookie legacyCookie = new Cookie("XSRF-TOKEN", "");
+            legacyCookie.setPath(legacyPath);
+            legacyCookie.setMaxAge(0);
+            legacyCookie.setHttpOnly(false);
+            legacyCookie.setSecure(request.isSecure());
+            response.addCookie(legacyCookie);
+        }
         return ApiResponse.ok(Map.of("token", token.getToken()));
     }
 

@@ -20,8 +20,9 @@ public class TicketController {
     private final TicketService ticketService;
 
     @GetMapping
-    public ApiResponse<List<TicketResponse>> myTickets(@AuthenticationPrincipal MemberPrincipal principal) {
-        return ApiResponse.ok(ticketService.findMyTickets(principal.getMemberId()));
+    public ApiResponse<List<TicketResponse>> myTickets(@AuthenticationPrincipal MemberPrincipal principal,
+                                                       @RequestParam(required = false) Long bookingId) {
+        return ApiResponse.ok(ticketService.findMyTickets(principal.getMemberId(), bookingId));
     }
 
     @GetMapping("/{ticketId}")
