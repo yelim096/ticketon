@@ -34,14 +34,15 @@ const consumeReloadFlag = (scheduleId) => {
   }
 };
 
-const GRADE_PRIORITY = ["OP", "VIP", "R", "S", "A", "B", "C"];
+const GRADE_PRIORITY = ["OP", "VIP", "R", "S", "A", "B", "C", "D"];
 
 const GRADE_COLORS = [
-  "#7952B3",
+  "#8C66CC",
   "#477BC1",
-  "#399B79",
+  "#4FB26B",
   "#D99535",
-  "#C8467A"
+  "#C8467A",
+  "#26B5D1"
 ];
 
 const WHEELCHAIR_COLOR = "#64748B";
@@ -78,6 +79,7 @@ const STAGE_GAP = 40;                // 스테이지와 가장 낮은 층 첫 �
 const LABEL_OFFSET = 6;
 const LABEL_HEIGHT = 18;
 const BOX_LABEL_GAP = 12;   // 좌석과 라벨 사이 여백
+const BOX_SECTION = /^(BOX|BALCONY)/i;
 const MAP_PADDING_X = 24;
 const MAP_PADDING_BOTTOM = 16;
 
@@ -294,7 +296,7 @@ const buildSeatMap = (positionedSeats, hallBounds = null) => {
       if (!isBaseFloor(cluster)) return;
       const multiSection =
         (sectionsByFloor.get(String(cluster.floor ?? ""))?.size ?? 0) > 1;
-      if (!multiSection || !cluster.section) return;
+      if ((!multiSection && !BOX_SECTION.test(cluster.section ?? "")) || !cluster.section) return;
 
       // 같은 구역이 위아래로 쌓여 있으면(가로 범위 겹침) 가장 아래 덩어리에만 라벨
       const hasLowerSibling = clusters.some(
@@ -308,8 +310,8 @@ const buildSeatMap = (positionedSeats, hallBounds = null) => {
       );
       if (hasLowerSibling) return;
 
-            // BOX: 안쪽 → 바깥쪽 → 위쪽 순으로, 다른 좌석과 겹치지 않는 첫 자리에 둔다
-      if (/^BOX/i.test(cluster.section)) {
+      // BOX: 안쪽 → 바깥쪽 → 위쪽 순으로, 다른 좌석과 겹치지 않는 첫 자리에 둔다
+      if (BOX_SECTION.test(cluster.section)) {
         const onLeft = (cluster.left + cluster.right) / 2 < centerX;
         const yMid = (cluster.top + cluster.bottom) / 2;
         const labelW = cluster.section.length * 8 + 8; // 글자 폭 대략치
@@ -704,7 +706,7 @@ const buildSeatMap = (positionedSeats, hallBounds = null) => {
         const b = clusters[j];
         if (a.key === b.key) continue;
         // BOX석은 작은 조각이라 구분선 대상에서 제외
-        if (/^BOX/i.test(a.section ?? "") || /^BOX/i.test(b.section ?? "")) continue;
+        if (BOX_SECTION.test(a.section ?? "") || BOX_SECTION.test(b.section ?? "")) continue;
 
         const overlapTop = Math.max(a.top, b.top);
         const overlapBottom = Math.min(a.bottom, b.bottom);
@@ -793,7 +795,8 @@ const buildSeatMap = (positionedSeats, hallBounds = null) => {
                   c.key !== topCluster.key &&
                   String(c.floor ?? "") === String(topCluster.floor ?? "") &&
                   c.top > topCluster.top &&
-                  !rowGroup.includes(c)
+                  !rowGroup.includes(c) &&
+                  !BOX_SECTION.test(c.section ?? "")
               );
               curveCache.set(
                 groupKey,
@@ -1778,7 +1781,9 @@ const handleCaptchaCompositionEnd = (event) => {
               )}
 
               <span className="to-seat__legend-item">
-                <i className="to-seat__legend-color is-selected" />
+                <i className="to-seat__legend-color is-selected" aria-hidden="true">
+                  ✓
+                </i>
                 선택 좌석
               </span>
 

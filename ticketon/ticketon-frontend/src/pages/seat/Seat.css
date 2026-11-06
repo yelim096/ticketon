@@ -1,9 +1,10 @@
 .to-seat-page {
-  --seat-color-purple: #7952B3;
+  --seat-color-purple: #8C66CC;
   --seat-color-blue: #477BC1;
-  --seat-color-green: #399B79;
+  --seat-color-green: #4FB26B;
   --seat-color-orange: #D99535;
   --seat-color-rose: #C8467A;
+  --seat-color-turquoise: #26B5D1;
   --seat-color-wheelchair: #64748B;
   --seat-color-selected-border: #252525;
   --seat-color-unavailable: #D9DDE3;
@@ -350,6 +351,10 @@
   --seat-grade-color: var(--seat-color-rose);
 }
 
+.to-seat__item--grade-6 {
+  --seat-grade-color: var(--seat-color-turquoise);
+}
+
 /* ========================================
    선택한 좌석
 ======================================== */
@@ -358,7 +363,7 @@
   z-index: 2;
   border: 3px solid var(--seat-color-selected-border);
   background: var(--seat-grade-color, var(--seat-color-purple));
-  box-shadow: 0 0 0 2px #FFFFFF;
+  box-shadow: 0 0 0 1px #FFFFFF;
 }
 
 .to-seat__check {
@@ -629,8 +634,15 @@
 }
 
 .to-seat__legend-color.is-selected {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 2px solid var(--seat-color-selected-border);
   background: #FFFFFF;
+  color: var(--seat-color-selected-border);
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .to-seat__legend-color.is-unavailable {
