@@ -9,11 +9,16 @@ import './GenreOpenPopup.css';
 곧 시작하는 선호 장르 공연 팝업 (화면 왼쪽 아래, 종 아이콘에는 나오지 않음)
 - 첫 공연이 D-DAY ~ D-7 인 선호 장르 공연 (서버가 이 요청 때 알림을 만들고, 아직 시작 전인 공연만 최신 4건 내려줌)
 - 첫 공연까지 남은 날을 D-3 처럼 표시, 오늘은 D-DAY, D-DAY·D-1 은 빨간색
-- 새 알림(안 읽음)이 있으면 펼친 상태로, 다 읽었으면 접힌 상태(작은 버튼)로 시작
+- PC: 새 알림(안 읽음)이 있으면 펼친 상태로, 다 읽었으면 접힌 상태(작은 버튼)로 시작
+- 휴대폰: 화면을 가리지 않게 항상 접힌 상태(하트 + 숫자 동그라미)로 시작
 - [접기] → 작은 버튼으로 줄이고 새 알림을 모두 읽음 처리 / 작은 버튼을 누르면 다시 펼침
 - [보러 가기] → 그 알림 읽음 처리 후 공연 상세로 이동
 - 헤더 안에서 그리지만 createPortal 로 body 에 붙인다 → 헤더 CSS(sticky 등) 영향을 받지 않음
 */
+
+// CSS 의 @media (max-width: 480px) 와 같은 기준
+const MOBILE_QUERY = '(max-width: 480px)';
+const isMobile = () => window.matchMedia(MOBILE_QUERY).matches;
 
 /*
  * 첫 공연까지 남은 날 (오늘 0시 기준 날짜 차이) → 'D-1', 'D-3' …
@@ -39,7 +44,8 @@ export default function GenreOpenPopup() {
       .then((list) => {
         if (ignore) return;
         setItems(list);
-        setOpen(list.some((n) => !n.read));   // 새 알림이 있을 때만 펼쳐서 시작
+        // PC: 새 알림이 있을 때만 펼쳐서 시작 / 휴대폰: 항상 접어서 시작
+        setOpen(!isMobile() && list.some((n) => !n.read));
       })
       .catch(() => {});   // 팝업을 못 불러와도 화면은 그대로 써야 하므로 무시
     return () => {
@@ -69,7 +75,7 @@ export default function GenreOpenPopup() {
 
   if (items.length === 0) return null;
 
-  // 접힌 상태: 작은 알약 버튼 (누르면 다시 펼침)
+  // 접힌 상태: PC 는 알약 버튼, 휴대폰은 하트 + 숫자 동그라미 (누르면 다시 펼침)
   if (!open) {
     return createPortal(
       <button
@@ -79,7 +85,12 @@ export default function GenreOpenPopup() {
         aria-label={`곧 시작하는 관심 장르 공연 ${items.length}개 펼치기`}
       >
         {unreadCount > 0 && <span className="genre-pop-dot" aria-hidden="true" />}
-        관심 장르 공연 <span className="genre-pop-count">{items.length}</span>
+        <svg className="genre-pop-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 6h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4V7a1 1 0 0 1 1-1z" />
+          <path d="M15 7.5v9" stroke="#fff" strokeWidth="1.6" strokeDasharray="1.8 1.8" />
+        </svg>
+        <span className="genre-pop-label">관심 장르 공연</span>
+        <span className={`genre-pop-count${unreadCount > 0 ? '' : ' is-read'}`}>{items.length}</span>
       </button>,
       document.body,
     );

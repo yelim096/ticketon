@@ -583,11 +583,12 @@ export default function PerformanceManage() {
         )}
       </div>
 
-      {/* 공연 등록·수정 (모달) */}
+       {/* 공연 등록·수정 (모달)
+          바깥(어두운 배경)을 눌러도 닫히지 않는다 → [닫기] 버튼으로만 닫힘
+          (입력 중에 바깥을 잘못 누르거나, 글자를 드래그하다 바깥에서 마우스를 떼면 입력한 내용이 날아가던 문제) */}
       {isCreateOpen && (
-        <div className="admin-modal-backdrop" onClick={closeCreate}>
-          {/* 모달 안쪽을 클릭해도 닫히지 않도록 */}
-          <div className="admin-modal admin-modal-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="admin-modal-backdrop">
+          <div className="admin-modal admin-modal-lg">
             <h2>{editingId ? `공연 수정 (${editingId})` : '공연 등록'}</h2>
 
             <form onSubmit={handleCreate} className="admin-form">
