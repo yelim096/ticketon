@@ -696,7 +696,16 @@ function CouponManage() {
                                     const remaining = getRemainingQuantity(coupon);
 
                                     return (
-                                        <tr key={coupon.couponId}>
+                                        // 행을 누르면 [수정]과 같은 상세·수정 폼이 열린다
+                                        <tr
+                                            key={coupon.couponId}
+                                            className={`is-clickable ${editingCouponId === coupon.couponId ? 'is-selected' : ''}`}
+                                            onClick={() => openEditForm(coupon.couponId)}
+                                            tabIndex={0}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' && e.target === e.currentTarget) openEditForm(coupon.couponId);
+                                            }}
+                                        >
                                             <td>
                                                 <strong>{coupon.name}</strong>
                                                 <div className="cell-sub">
@@ -757,7 +766,7 @@ function CouponManage() {
                                                 </span>
                                             </td>
 
-                                            <td className="nowrap text-center">
+                                             <td className="nowrap text-center" onClick={(e) => e.stopPropagation()}>
                                                 <button
                                                     type="button"
                                                     className="admin-btn"

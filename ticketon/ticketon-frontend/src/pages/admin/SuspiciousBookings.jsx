@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getSuspiciousMembers } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import useListParams from './useListParams';
@@ -52,7 +52,7 @@ export default function SuspiciousBookings() {
     () => (savedPreset === 'custom' ? { from: params.from, to: params.to } : presetRange(savedPreset)),
     [savedPreset, params.from, params.to],
   );
-
+  const navigate = useNavigate();
   const [preset, setPreset] = useState(savedPreset === 'custom' ? '' : savedPreset); // 탭 표시 (날짜를 직접 고르면 '')
   const [form, setForm] = useState(search);                  // 입력 중인 기간
   const [reloadKey, setReloadKey] = useState(0);             // 같은 기간으로 다시 눌러도 다시 조회되게
@@ -244,7 +244,15 @@ export default function SuspiciousBookings() {
                   </tr>
                 ) : (
                   members.map((m) => (
-                    <tr key={m.memberId}>
+                     <tr
+                      key={m.memberId}
+                      className="is-clickable"
+                      onClick={() => navigate(`/admin/members/${m.memberId}`)}
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && e.target === e.currentTarget) navigate(`/admin/members/${m.memberId}`);
+                      }}
+                    >
                       <td>
                         <div className="cell-main">
                           {m.loginId}
@@ -279,7 +287,7 @@ export default function SuspiciousBookings() {
                       </td>
                       <td className="text-center nowrap">{m.maxBurstCount > 0 ? `${m.maxBurstCount}건` : '-'}</td>
                       <td className="text-center nowrap">{formatDateTime(m.lastBookingAt)}</td>
-                      <td className="text-center nowrap">
+                      <td className="text-center nowrap" onClick={(e) => e.stopPropagation()}>
                         {/* 예매 관리 화면의 "이 회원 예매만 보기" 주소 (?memberId=&member=) 를 그대로 사용 */}
                         <Link
                           className="admin-btn admin-btn-text"

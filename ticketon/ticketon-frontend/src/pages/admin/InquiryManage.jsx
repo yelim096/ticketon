@@ -282,7 +282,7 @@ export default function InquiryManage() {
                   <th>제목</th>
                   <th>작성자</th>
                   <th className="text-center">상태</th>
-                  <th>작성일</th>
+                  <th className="text-center">작성일</th>
                 </tr>
               </thead>
               <tbody>
@@ -311,7 +311,7 @@ export default function InquiryManage() {
                           {STATUS_LABEL[inquiry.status]}
                         </span>
                       </td>
-                      <td className="nowrap">{formatDateTime(inquiry.createdAt)}</td>
+                      <td className="nowrap text-center">{formatDateTime(inquiry.createdAt)}</td>
                     </tr>
                   ))
                 )}

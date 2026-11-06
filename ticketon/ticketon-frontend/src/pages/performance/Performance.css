@@ -425,6 +425,8 @@
     background-color 0.2s ease,
     color 0.2s ease,
     border-color 0.2s ease;
+  flex-shrink: 0;        
+  white-space: nowrap; 
 }
 
 .more-link:hover {
@@ -1163,8 +1165,17 @@
   }
 
   .section-title-group .section-description {
-    font-size: 16px;
+    font-size: 14px;
   }
+
+  .more-link {
+    min-height: 34px;
+    margin-top: 0;
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+
+  
 
   /* 랭킹 장르 칩 가로 스크롤 */
 
@@ -1301,6 +1312,8 @@
     padding-right: 12px;
     padding-left: 12px;
   }
+
+
 
   .poster-grid,
   .poster-grid.six-cols,
@@ -1444,6 +1457,17 @@
   .performance-detail-tabs button {
     padding: 15px 8px;
     font-size: 14px;
+  }
+
+  .detail-poster-wrapper {
+    width: min(65%, 260px);
+    justify-self: center;   /* 추가: 포스터를 가운데로 */
+  }
+
+  .detail-title {
+    margin: 0 0 18px;
+    font-size: 22px;
+    text-align: center;     /* 추가: 공연 제목을 가운데로 */
   }
 
   .cancel-fee-table {
