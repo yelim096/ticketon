@@ -48,7 +48,9 @@ public class Ticket {
     public static Ticket issue(Long bookingSeatId) {
         Ticket t = new Ticket();
         t.bookingSeatId = bookingSeatId;
-        t.ticketNumber = "T" + System.currentTimeMillis() + String.format("%04d", (int) (Math.random() * 10000));
+        // 날짜 + UUID 8자리. 밀리초+난수 4자리 방식은 동시 발급 시 충돌 가능성이 있었다.
+        t.ticketNumber = "T" + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         t.qrToken = UUID.randomUUID().toString().replace("-", ""); // 추측 불가능한 값
         return t;
     }

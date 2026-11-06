@@ -77,6 +77,7 @@ function MyEdit() {
     // 새로 등록·변경한 이메일/휴대폰의 인증 완료 여부
     const [verified, setVerified] = useState({ EMAIL: false, SMS: false });
     const [loadError, setLoadError] = useState(null); // 불러오기 실패 (axios 오류) → 에러 화면
+    const [reloadKey, setReloadKey] = useState(0); // 에러 화면 '다시 시도' → 내 정보만 다시 불러온다
     const [busy, setBusy] = useState(false);
     // 입력 오류·진행 안내는 각 폼 아래에 표시 (완료·위험 동작만 알림창)
     const [message, setMessage] = useState("");
@@ -108,13 +109,22 @@ function MyEdit() {
         return () => {
             live = false;
         };
-    }, []);
+    }, [reloadKey]);
 
     if (!form) {
         // 서버 오류·연결 실패면 에러 화면, 그 밖의 오류는 문구로
         const failed = loadError && errorPageStatus(loadError);
         if (failed) {
-            return <ErrorPage status={failed} requestId={errorRequestId(loadError)} />;
+            return (
+                <ErrorPage
+                    status={failed}
+                    requestId={errorRequestId(loadError)}
+                    onRetry={() => {
+                        setLoadError(null);
+                        setReloadKey((k) => k + 1);
+                    }}
+                />
+            );
         }
         return (
             <section className="panel member">
@@ -697,6 +707,11 @@ function AdminEdit() {
                     description={failed === "404" ? "없는 회원 번호이거나 삭제된 회원이에요. 회원 목록에서 다시 찾아 주세요." : undefined}
                     requestId={errorRequestId(loadError)}
                     actions={failed === "404" ? [{ label: "회원 목록으로", to: listUrl }] : undefined}
+                    onRetry={() => {
+                        setLoadError(null);
+                        setMessage("");
+                        setReloadKey((k) => k + 1);
+                    }}
                 />
             );
         }

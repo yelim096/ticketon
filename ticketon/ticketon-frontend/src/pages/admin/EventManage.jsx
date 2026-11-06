@@ -817,7 +817,15 @@ function EventManage() {
 
                             <tbody>
                                 {filteredEvents.map((item) => (
-                                    <tr key={item.eventId}>
+                                     <tr
+                                        key={item.eventId}
+                                        className={`is-clickable ${editingEventId === item.eventId ? 'is-selected' : ''}`}
+                                        onClick={() => openEditForm(item.eventId)}
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' && e.target === e.currentTarget) openEditForm(item.eventId);
+                                        }}
+                                    >
                                         <td>
                                             <strong>{item.title}</strong>
                                             <div className="cell-sub">
@@ -848,7 +856,7 @@ function EventManage() {
                                             {formatDate(item.createdAt)}
                                         </td>
 
-                                         <td className="nowrap text-center">
+                                         <td className="nowrap text-center" onClick={(e) => e.stopPropagation()}>
                                             <button
                                                 type="button"
                                                 className="admin-btn"

@@ -307,7 +307,7 @@ export default function PaymentPage() {
         }
 
         navigate(
-          `/payment/result?status=success&paymentId=${payment.paymentId}`,
+          `/payment/result?status=success&paymentId=${payment.paymentId}&bookingId=${bookingId}`,
           { replace: true }
         );
 
@@ -327,7 +327,7 @@ export default function PaymentPage() {
         }
 
         navigate(
-          `/payment/result?status=success&paymentId=${payment.paymentId}`,
+          `/payment/result?status=success&paymentId=${payment.paymentId}&bookingId=${bookingId}`,
           { replace: true }
         );
 
@@ -388,7 +388,7 @@ export default function PaymentPage() {
       }
 
       navigate(
-        `/payment/result?status=success&paymentId=${payment.paymentId}`,
+        `/payment/result?status=success&paymentId=${payment.paymentId}&bookingId=${bookingId}`,
         { replace: true }
       );
     } catch (e) {

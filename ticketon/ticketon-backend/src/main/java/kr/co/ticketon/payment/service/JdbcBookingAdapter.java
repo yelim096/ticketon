@@ -511,6 +511,17 @@ public class JdbcBookingAdapter implements BookingPort {
     }
 
     @Override
+    public boolean isPaymentExpired(Long bookingId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM booking
+                WHERE booking_id = ?
+                  AND payment_due_at IS NOT NULL
+                  AND payment_due_at < NOW()
+                """, Integer.class, bookingId);
+        return count != null && count > 0;
+    }
+
+    @Override
     public boolean markPaid(Long bookingId) {
         var bookingRows = jdbcTemplate.query("""
                 SELECT member_id, point_used, coupon_discount

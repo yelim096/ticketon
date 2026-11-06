@@ -10,8 +10,12 @@ import { useAuth } from "./store";
 export const api = axios.create({
     baseURL: "/api",
     timeout: 10000,
-    withCredentials: true,
+    withCredentials: true, // HttpOnly 쿠키(access_token, refresh_token) 전송
+    // axios 는 기본으로 XSRF-TOKEN 쿠키를 직접 읽어 X-XSRF-TOKEN 헤더를 '덮어쓴다'.
+    // 쿠키가 여러 개 남아 있으면 엉뚱한 값이 들어가 CSRF_TOKEN_INVALID 가 되므로 끄고,
+    // 아래 요청 인터셉터가 서버(/auth/csrf)에서 받은 토큰만 넣는다. (지우지 말 것)
     withXSRFToken: false,
+    xsrfCookieName: null,
 });
 
 // 응답 형식이 다를 때 보여줄 안내 (8080 에 다른 서버가 떠 있거나 vite 프록시가 적용되지 않은 경우)
@@ -22,7 +26,7 @@ const WRONG_SERVER =
 const preview = (data) =>
     (typeof data === "string" ? data : JSON.stringify(data) ?? "(빈 응답)").replace(/\s+/g, " ").slice(0, 120);
 
-let token = null;
+let token = null; // 서버(/auth/csrf)가 알려 준 CSRF 토큰. 변경 요청의 X-XSRF-TOKEN 헤더에 넣는다
 let csrfPromise = null;
 // 브라우저의 XSRF-TOKEN 쿠키 값 (서버가 비교하는 값 그 자체). 없으면 null
 function readCsrfCookie() {
@@ -30,6 +34,19 @@ function readCsrfCookie() {
     return match ? decodeURIComponent(match[1]) : null;
 }
 let refreshPromise = null;
+
+// 다른 탭이나 서버 응답에서 CSRF 쿠키가 갱신될 수 있으므로 메모리 캐시보다
+// 현재 브라우저에 저장된 쿠키 값을 우선 사용한다.
+function readCsrfCookie() {
+    const entry = document.cookie.split(";").map((part) => part.trim())
+        .find((part) => part.startsWith("XSRF-TOKEN="));
+    if (!entry) return null;
+    try {
+        return decodeURIComponent(entry.slice("XSRF-TOKEN=".length));
+    } catch {
+        return entry.slice("XSRF-TOKEN=".length);
+    }
+}
 
 // 로그인 확인(refresh·내 정보) 응답을 기다리는 최대 시간. 넘으면 하얀 화면에서 멈추지 않고 서버 연결 오류 화면을 보여 준다
 const RESTORE_TIMEOUT_MS = 10000;
@@ -45,26 +62,18 @@ function loadCsrfToken() {
     return csrfPromise;
 }
 
+/*
+CSRF 토큰 처리 (변경 요청 POST·PUT·PATCH·DELETE)
+- 헤더에는 서버(/auth/csrf)가 알려 준 토큰만 넣는다. 브라우저 쿠키(document.cookie)는 읽지 않는다.
+  /auth/csrf 는 서버가 그 요청에서 실제로 받은 XSRF-TOKEN 쿠키 기준의 값을 돌려주므로,
+  옛 쿠키가 여러 개 남아 있거나 다른 탭이 쿠키를 바꿔도 서버가 비교하는 값과 같다.
+- 처음 한 번만 받아 두고 계속 쓴다. 서버가 CSRF_TOKEN_INVALID 로 거절하면
+  아래 응답 인터셉터가 토큰을 비우고 새로 받아 그 요청을 한 번만 다시 보낸다.
+*/
 api.interceptors.request.use(async (config) => {
     if (!["get", "head", "options"].includes(config.method?.toLowerCase())) {
-        // 현재 브라우저의 CSRF 쿠키 확인
-        let cookieToken = readCsrfCookie();
-
-        // 쿠키가 없으면 서버에서 새 토큰 발급
-        if (!cookieToken) {
-            await loadCsrfToken();
-            cookieToken = readCsrfCookie();
-        }
-
-        // 발급 이후에도 쿠키가 없다면 요청 중단
-        if (!cookieToken) {
-            throw new Error("CSRF 쿠키를 찾을 수 없습니다.");
-        }
-
-        // 항상 현재 쿠키 값과 동일한 값을 헤더에 설정
-        token = cookieToken;
-
-        config.headers["X-XSRF-TOKEN"] = cookieToken;
+        if (!token) await loadCsrfToken();
+        config.headers["X-XSRF-TOKEN"] = token;
     }
 
     return config;
@@ -135,11 +144,15 @@ api.interceptors.response.use(
         if (error.response?.status === 403 && error.response.data?.code === "CSRF_TOKEN_INVALID" &&
             config && !config._csrfRetry) {
             config._csrfRetry = true;
-            token = null;
-            try {
-                await loadCsrfToken();
-            } catch {
-                return Promise.reject(error);
+            // 서버가 403 응답에 '이 요청에서 받아 줄 토큰'(data.token)을 담아 준다 → 그 값으로 다시 보낸다
+            // (없으면 /auth/csrf 로 새로 받는다)
+            token = error.response.data?.data?.token ?? null;
+            if (!token) {
+                try {
+                    await loadCsrfToken();
+                } catch {
+                    return Promise.reject(error);
+                }
             }
             return api(config);
         }
@@ -190,6 +203,39 @@ export async function logout() {
         useAuth.getState().logout();
     }
 }
+
+/*
+로그인 유지: access_token(30분)이 끝나기 전에 미리 갱신해서 401 이 생기지 않게 한다.
+- 4분마다 /auth/refresh 호출 → 서버는 access 가 5분 넘게 남았으면 그대로 두고, 5분 이하일 때만 새로 발급한다.
+- 탭을 다시 열었을 때(절전·다른 탭에 오래 있다가 돌아온 경우)도 바로 한 번 확인한다.
+- 로그인 상태일 때만 동작한다.
+*/
+const KEEP_ALIVE_MS = 4 * 60 * 1000;
+let keepAliveTimer = null;
+
+function keepAlive() {
+    if (!useAuth.getState().user) return;
+    refresh().catch((e) => {
+        // refresh 토큰도 끝났거나 다른 기기에서 로그인함 → 로그아웃 처리
+        if (e.response?.status === 401) {
+            useAuth.getState().logout();
+            notifySessionEnded();
+        }
+    });
+}
+
+useAuth.subscribe((state) => {
+    if (state.user && !keepAliveTimer) {
+        keepAliveTimer = setInterval(keepAlive, KEEP_ALIVE_MS);
+    } else if (!state.user && keepAliveTimer) {
+        clearInterval(keepAliveTimer);
+        keepAliveTimer = null;
+    }
+});
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") keepAlive();
+});
 
 // 인증번호 발송·확인(sendCode · confirmCode)은 services/authService.js 로 옮겼다
 

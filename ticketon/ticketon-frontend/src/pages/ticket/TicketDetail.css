@@ -24,6 +24,9 @@
   color: #444;
   font-size: 11px;
   letter-spacing: 0.02em;
+  flex-shrink: 0;          /* 추가: 예매번호가 길어도 배지는 줄어들지 않음 */
+  white-space: nowrap;     /* 추가: "사용 가능"을 항상 한 줄로 */
+  line-height: 1.2;        /* 추가: 한 줄일 때 위아래 여백을 고르게 */
 }
 
 .to-ticket__detail-heading .to-ticket__status.is-issued {
@@ -41,6 +44,8 @@
 .to-ticket__detail-booking {
   color: #888;
   font-size: 12px;
+  min-width: 0;              /* 추가: flex 안에서 남은 폭까지만 쓰게 */
+  overflow-wrap: anywhere;   /* 추가: 긴 예매번호는 중간에서 줄바꿈 */
 }
 
 .to-ticket__detail .to-ticket__performance {
