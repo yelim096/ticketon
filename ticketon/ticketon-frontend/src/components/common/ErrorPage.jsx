@@ -18,6 +18,9 @@ import './ErrorPage.css';
                                              404·403 은 서버 안내 문구(messages.properties)를 설명으로, 500 은 오류 코드를 함께 보여 준다
 
 actions: [{ label, to }] 또는 [{ label, onClick }] — 넘기면 기본 버튼 대신 이 버튼들을 보여 준다 (첫 번째가 강조 버튼)
+onRetry: '다시 시도' 버튼이 할 일 (실패한 데이터만 다시 불러오기 등). 페이지 새로고침(window.location.reload)은 쓰지 않는다
+         — 새로고침하면 앱 전체가 다시 시작되어 로그인 확인·CSRF 토큰 요청이 처음부터 다시 나간다.
+         넘기지 않으면 '다시 시도' 대신 '이전 페이지' 버튼을 보여 준다.
 */
 const PRESETS = {
   404: {
@@ -47,7 +50,7 @@ const PRESETS = {
   crash: {
     code: 'ERR',
     title: '화면을 표시하지 못했어요',
-    desc: '일시적인 오류로 화면을 그리지 못했어요. 새로고침하거나 홈으로 이동해 주세요.',
+    desc: '일시적인 오류로 화면을 그리지 못했어요. 다시 시도하거나 홈으로 이동해 주세요.',
     stub: ['OOPS', 'ERROR'],
   },
   invalid: {
@@ -101,13 +104,14 @@ export default function ErrorPage({
       navigate(admin ? '/admin' : '/', { replace: true });
     }
   };
-  const retry = onRetry ?? (() => window.location.reload());
   const home = admin ? { label: '대시보드로', to: '/admin' } : { label: '홈으로', to: '/' };
 
   // 상황별 기본 버튼: 404·403 = 이동, 서버·화면 오류 = 다시 시도
   const buttons = actions ?? (kind === '404' || kind === '403'
     ? [home, ...(admin ? [] : [{ label: '공연 보러 가기', to: '/performances' }]), { label: '이전 페이지', onClick: goBack, text: true }]
-    : [{ label: kind === 'crash' ? '새로고침' : '다시 시도', onClick: retry }, home]);
+    : onRetry
+      ? [{ label: '다시 시도', onClick: onRetry }, home]
+      : [home, { label: '이전 페이지', onClick: goBack, text: true }]);
 
   return (
     <section
