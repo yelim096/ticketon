@@ -25,6 +25,19 @@ let token = null;
 let csrfPromise = null;
 let refreshPromise = null;
 
+// 다른 탭이나 서버 응답에서 CSRF 쿠키가 갱신될 수 있으므로 메모리 캐시보다
+// 현재 브라우저에 저장된 쿠키 값을 우선 사용한다.
+function readCsrfCookie() {
+    const entry = document.cookie.split(";").map((part) => part.trim())
+        .find((part) => part.startsWith("XSRF-TOKEN="));
+    if (!entry) return null;
+    try {
+        return decodeURIComponent(entry.slice("XSRF-TOKEN=".length));
+    } catch {
+        return entry.slice("XSRF-TOKEN=".length);
+    }
+}
+
 // 로그인 확인(refresh·내 정보) 응답을 기다리는 최대 시간. 넘으면 하얀 화면에서 멈추지 않고 서버 연결 오류 화면을 보여 준다
 const RESTORE_TIMEOUT_MS = 10000;
 
@@ -44,6 +57,8 @@ api.interceptors.request.use(async (config) => {
         // 변경 요청(POST·PUT·PATCH·DELETE)에 CSRF 토큰을 X-XSRF-TOKEN 헤더로 넣는다.
         // 한 번 받은 토큰은 계속 쓴다 (요청마다 /auth/csrf 를 부르면 변경 요청마다 왕복이 한 번 더 생긴다)
         // 서버가 CSRF_TOKEN_INVALID 로 거절하면 아래 응답 인터셉터가 새 토큰을 받아 한 번 다시 보낸다
+        const cookieToken = readCsrfCookie();
+        if (cookieToken) token = cookieToken;
         if (!token) await loadCsrfToken();
         config.headers["X-XSRF-TOKEN"] = token;
     }
