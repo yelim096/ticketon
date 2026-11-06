@@ -7,6 +7,7 @@ import ErrorPage from './ErrorPage';
 - MainLayout · AdminLayout 의 <Outlet /> 을 감싸서 헤더·사이드바는 그대로 두고 본문만 바꾼다.
 - AppRouter 에서 <Routes> 전체도 한 번 더 감싼다 (헤더 등 레이아웃에서 난 예외용).
 - 주소가 바뀌면(다른 메뉴로 이동) 자동으로 원래 화면으로 돌아간다.
+- '다시 시도'는 페이지 새로고침 없이 오류 상태만 지우고 같은 화면을 다시 그린다.
 - API 오류(axios)는 여기서 잡지 않는다 — 각 화면이 문구나 ErrorPage 로 안내한다.
 <ErrorBoundary><Outlet /></ErrorBoundary>
 <ErrorBoundary admin><Outlet /></ErrorBoundary>
@@ -47,7 +48,7 @@ class Boundary extends Component {
         <ErrorPage
           status="crash"
           admin={this.props.admin}
-          onRetry={() => window.location.reload()}
+          onRetry={() => this.setState({ error: null })}
         />
       );
     }

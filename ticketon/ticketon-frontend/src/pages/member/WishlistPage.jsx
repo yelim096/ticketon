@@ -44,6 +44,7 @@ export default function WishlistPage() {
     const [loading, setLoading] = useState(true);
     const [deletingId, setDeletingId] = useState(null);
     const [message, setMessage] = useState("");
+    const [reloadKey, setReloadKey] = useState(0); // '다시 불러오기' → 1 증가 → 목록만 다시 불러온다
 
     useEffect(() => {
         let live = true;
@@ -78,7 +79,7 @@ export default function WishlistPage() {
         return () => {
             live = false;
         };
-    }, []);
+    }, [reloadKey]);
 
     async function handleRemove(performanceId) {
         if (!performanceId || deletingId) return;
@@ -132,7 +133,7 @@ export default function WishlistPage() {
                     <button
                         type="button"
                         className="wishlist-retry"
-                        onClick={() => window.location.reload()}
+                        onClick={() => setReloadKey((k) => k + 1)}
                     >
                         다시 불러오기
                     </button>
