@@ -10,7 +10,8 @@ import { useAuth } from "./store";
 export const api = axios.create({
     baseURL: "/api",
     timeout: 10000,
-    withCredentials: true, // HttpOnly 쿠키(access_token, refresh_token) 전송
+    withCredentials: true,
+    withXSRFToken: false,
 });
 
 // 응답 형식이 다를 때 보여줄 안내 (8080 에 다른 서버가 떠 있거나 vite 프록시가 적용되지 않은 경우)
@@ -23,6 +24,11 @@ const preview = (data) =>
 
 let token = null;
 let csrfPromise = null;
+// 브라우저의 XSRF-TOKEN 쿠키 값 (서버가 비교하는 값 그 자체). 없으면 null
+function readCsrfCookie() {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : null;
+}
 let refreshPromise = null;
 
 // 로그인 확인(refresh·내 정보) 응답을 기다리는 최대 시간. 넘으면 하얀 화면에서 멈추지 않고 서버 연결 오류 화면을 보여 준다
@@ -41,12 +47,26 @@ function loadCsrfToken() {
 
 api.interceptors.request.use(async (config) => {
     if (!["get", "head", "options"].includes(config.method?.toLowerCase())) {
-        // 변경 요청(POST·PUT·PATCH·DELETE)에 CSRF 토큰을 X-XSRF-TOKEN 헤더로 넣는다.
-        // 한 번 받은 토큰은 계속 쓴다 (요청마다 /auth/csrf 를 부르면 변경 요청마다 왕복이 한 번 더 생긴다)
-        // 서버가 CSRF_TOKEN_INVALID 로 거절하면 아래 응답 인터셉터가 새 토큰을 받아 한 번 다시 보낸다
-        if (!token) await loadCsrfToken();
-        config.headers["X-XSRF-TOKEN"] = token;
+        // 현재 브라우저의 CSRF 쿠키 확인
+        let cookieToken = readCsrfCookie();
+
+        // 쿠키가 없으면 서버에서 새 토큰 발급
+        if (!cookieToken) {
+            await loadCsrfToken();
+            cookieToken = readCsrfCookie();
+        }
+
+        // 발급 이후에도 쿠키가 없다면 요청 중단
+        if (!cookieToken) {
+            throw new Error("CSRF 쿠키를 찾을 수 없습니다.");
+        }
+
+        // 항상 현재 쿠키 값과 동일한 값을 헤더에 설정
+        token = cookieToken;
+
+        config.headers["X-XSRF-TOKEN"] = cookieToken;
     }
+
     return config;
 });
 
@@ -214,7 +234,7 @@ export const ID_PATTERN = "[A-Za-z][A-Za-z0-9_]{3,19}";
 // 비밀번호: 8~20자, 영문·숫자·특수문자 각 1자 이상, 공백 불가
 export const PASSWORD_PATTERN = "(?=.*[A-Za-z])(?=.*\\d)(?=.*[^A-Za-z\\d\\s])\\S{8,20}";
 // 이름: 한글·영문 2~20자, 숫자·공백·특수문자 불가 (회원가입·회원정보 수정·관리자 수정 공용)
-// 화면에서는 '이름'으로 보여 주고, 서버·DB에는 기존 name 칸 그대로 저장한다
+// 화면·API 에서는 name, DB 에는 기존 member.nickname 칸에 저장한다
 export const NAME_PATTERN = "[가-힣A-Za-z]{2,20}";
 const NAME_CHARS = /^[가-힣A-Za-z]+$/;
 // 이름 형식 안내 문구. 통과하면 ""
