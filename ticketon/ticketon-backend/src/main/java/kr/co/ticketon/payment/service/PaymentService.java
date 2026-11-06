@@ -213,7 +213,9 @@ public class PaymentService {
      */
     @Transactional
     public void cancelBeforePay(Long bookingId) {
+        // 만료된 예매에도 실패/취소된 결제 시도가 남을 수 있으므로 READY만 전이한다.
         paymentRepository.findFirstByBookingIdOrderByIdDesc(bookingId)
+                .filter(payment -> payment.getStatus() == PaymentStatus.READY)
                 .ifPresent(Payment::markCancelled);
 
         bookingPort.releaseReservedCoupon(bookingId);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { restoreLogin } from '../api/api';
 
@@ -72,23 +72,35 @@ export default function AppRouter() {
   // 쿠키로 로그인 상태를 복원한 뒤에 화면을 그린다. (새로고침해도 로그인 유지)
   const [ready, setReady] = useState(false);
   const [serverError, setServerError] = useState(null); // "network" | "500" — 서버에 연결할 수 없을 때
+  const [attempt, setAttempt] = useState(0); // '다시 시도' 횟수 → 바뀌면 로그인 확인을 다시 한다
+
   useEffect(() => {
     // 브라우저 기본 입력 검사 말풍선 대신 칸 아래 공통 안내 (모든 폼)
     installFormValidation();
+  }, []);
+
+  useEffect(() => {
     // 로그인 전이면 비로그인 상태로 시작 (restoreLogin 안에서 처리)
     restoreLogin()
       .then((problem) => setServerError(problem))
       .finally(() => setReady(true));
-  }, []);
+  }, [attempt]);
+
+  // 다시 시도: 페이지 새로고침 없이 로그인 확인만 다시 한다
+  const retryRestore = () => {
+    setServerError(null);
+    setReady(false);
+    setAttempt((n) => n + 1);
+  };
 
   // 로그인 확인 중: 빈 화면 대신 확인 중 표시 (빠르면 보이지 않게 잠깐 뒤에 나타난다)
   if (!ready) return <BootScreen />;
 
-  // 백엔드가 꺼져 있거나 오류면 빈 화면·깨진 화면 대신 에러 화면 (다시 시도 = 새로고침)
+  // 백엔드가 꺼져 있거나 오류면 빈 화면·깨진 화면 대신 에러 화면 (다시 시도 = 로그인 확인만 다시)
   if (serverError) {
     return (
       <Router>
-        <ErrorPage status={serverError} standalone actions={[{ label: '다시 시도', onClick: () => window.location.reload() }]} />
+        <ErrorPage status={serverError} standalone actions={[{ label: '다시 시도', onClick: retryRestore }]} />
       </Router>
     );
   }

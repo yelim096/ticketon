@@ -13,6 +13,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
@@ -68,7 +69,12 @@ public class SecurityConfig {
                  */
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                        // 기본 CsrfAuthenticationStrategy 를 끈다.
+                        // 기본값은 '로그인된 요청'을 볼 때마다 XSRF-TOKEN 쿠키를 지우고(saveToken(null)) 새로 만들려 한다.
+                        // JWT 는 요청마다 인증을 다시 넣기 때문에 badges·dashboard 같은 GET 응답에도
+                        // 'XSRF-TOKEN=; Max-Age=0' 이 붙어, 바로 다음 변경 요청이 매번 CSRF_TOKEN_INVALID 로 실패했다.
+                        .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
