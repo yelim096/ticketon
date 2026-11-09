@@ -62,14 +62,14 @@ export default function TodayTicketList({ scheduleId, refreshKey, onCheckedIn })
       if (tab === 'USED' && !isEntered(t)) return false;
       if (tab === 'WAITING' && isEntered(t)) return false;
       if (!q) return true;
-      return [t.memberNickname, t.memberLoginId, t.seatLabel, t.ticketNumber]
+      return [t.memberName, t.memberLoginId, t.seatLabel, t.ticketNumber]
         .some((v) => String(v ?? '').toLowerCase().includes(q));
     });
   }, [tickets, tab, keyword]);
 
   const handleCheckIn = async (ticket) => {
     if (busyId) return;
-    if (!window.confirm(`${ticket.memberNickname} (${ticket.seatLabel}) 입장 처리할까요?`)) return;
+    if (!window.confirm(`${ticket.memberName} (${ticket.seatLabel}) 입장 처리할까요?`)) return;
     setBusyId(ticket.ticketId);
     try {
       const updated = await checkInAdminTicket(ticket.ticketId);
@@ -139,7 +139,7 @@ export default function TodayTicketList({ scheduleId, refreshKey, onCheckedIn })
                       {t.wheelchair && <span className="admin-badge admin-ticket-check-wheelchair">휠체어석</span>}
                     </td>
                     <td>
-                      {t.memberNickname}
+                      {t.memberName}
                       <div className="cell-sub">{t.memberLoginId}</div>
                     </td>
                     <td className="nowrap">{t.ticketNumber}</td>

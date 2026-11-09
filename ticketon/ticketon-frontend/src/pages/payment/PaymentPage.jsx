@@ -22,7 +22,6 @@ const REQUIRED_TERMS = [
   '결제 대행 서비스 약관 동의',
 ];
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 const BUYER_PHONE_PATTERN = /^010-\d{4}-\d{4}$/;
 const money = (value) => `${Number(value || 0).toLocaleString('ko-KR')}원`;
 const formatBuyerPhone = (value) => {
@@ -102,7 +101,7 @@ export default function PaymentPage() {
   const [remaining, setRemaining] = useState(5 * 60 + 12);
 
   useEffect(() => {
-    if (summary && !USE_MOCK && !buyerTel.trim()) {
+    if (summary && !buyerTel.trim()) {
       buyerTelInputRef.current?.focus();
     }
   }, [summary, buyerTel]);
@@ -248,19 +247,17 @@ export default function PaymentPage() {
   };
 
   const handleSubmit = async () => {
-    if (!USE_MOCK) {
-      if (!buyerTel.trim()) {
-        setTelMessage('휴대폰 번호를 입력해 주세요.');
-        buyerTelInputRef.current?.focus();
-        return;
-      }
-      if (!telValid) {
-        setTelMessage('휴대폰 번호 형식에 맞지 않습니다. (예: 010-1234-5678)');
-        buyerTelInputRef.current?.focus();
-        return;
-      }
+    if (!buyerTel.trim()) {
+      setTelMessage('휴대폰 번호를 입력해 주세요.');
+      buyerTelInputRef.current?.focus();
+      return;
     }
-    if ((!USE_MOCK && !allAgreed) || remaining <= 0) {
+    if (!telValid) {
+      setTelMessage('휴대폰 번호 형식에 맞지 않습니다. (예: 010-1234-5678)');
+      buyerTelInputRef.current?.focus();
+      return;
+    }
+    if (!allAgreed || remaining <= 0) {
       return;
     }
 
@@ -276,7 +273,7 @@ export default function PaymentPage() {
           ? Number(selectedCouponId)
           : null,
         pointAmount: appliedPoints,
-      }, finalAmount);
+      });
 
       const snapshot = {
         ...summary,
@@ -286,33 +283,12 @@ export default function PaymentPage() {
         paymentMethod: method,
         paymentId: payment.paymentId,
         orderId: payment.orderId,
-        isMock: USE_MOCK,
       };
 
       sessionStorage.setItem(
         `ticketon-payment-${payment.paymentId}`,
         JSON.stringify(snapshot)
       );
-
-      if (USE_MOCK) {
-        const { data: confirmed } = await confirmPayment(payment.paymentId, {
-          paymentKey: `mock-${payment.paymentId}`,
-          amount: payment.amount,
-        });
-
-        if (confirmed.status !== 'PAID') {
-          throw new Error(
-            confirmed.failReason || '테스트 결제를 완료하지 못했습니다.'
-          );
-        }
-
-        navigate(
-          `/payment/result?status=success&paymentId=${payment.paymentId}&bookingId=${bookingId}`,
-          { replace: true }
-        );
-
-        return;
-      }
 
       if (Number(payment.amount) === 0) {
         const { data: confirmed } = await confirmPayment(payment.paymentId, {
@@ -436,12 +412,6 @@ export default function PaymentPage() {
         <section className="checkout-main">
           <h1>예매 확인 · 결제</h1>
 
-          {USE_MOCK && (
-            <p className="checkout-hint" role="status">
-              테스트 모드: 실제 결제 없이 모의 결제와 티켓 발급을 진행합니다.
-            </p>
-          )}
-
           <section className="checkout-panel">
             <h2>예매자 정보</h2>
 
@@ -462,43 +432,41 @@ export default function PaymentPage() {
                 />
               </label>
 
-              {!USE_MOCK && (
-                <label>
-                  연락처
-                  <span className="buyer-contact-control">
-                    <input
-                      ref={buyerTelInputRef}
-                      type="tel"
-                      autoComplete="tel"
-                      inputMode="numeric"
-                      required
-                      maxLength={13}
-                      pattern={PHONE_PATTERN}
-                      title="010-1234-5678 형식으로 입력해 주세요."
-                      value={buyerTel}
-                      onChange={(event) => {
-                        setBuyerTel(formatPhone(event.target.value));
-                        setTelMessage('');
-                      }}
-                      placeholder="010-1234-5678"
-                      aria-invalid={Boolean(telMessage) || (Boolean(buyerTel.trim()) && !telValid)}
-                    />
+              <label>
+                연락처
+                <span className="buyer-contact-control">
+                  <input
+                    ref={buyerTelInputRef}
+                    type="tel"
+                    autoComplete="tel"
+                    inputMode="numeric"
+                    required
+                    maxLength={13}
+                    pattern={PHONE_PATTERN}
+                    title="010-1234-5678 형식으로 입력해 주세요."
+                    value={buyerTel}
+                    onChange={(event) => {
+                      setBuyerTel(formatPhone(event.target.value));
+                      setTelMessage('');
+                    }}
+                    placeholder="010-1234-5678"
+                    aria-invalid={Boolean(telMessage) || (Boolean(buyerTel.trim()) && !telValid)}
+                  />
 		    {telMessage ? (
-                      <span className="checkout-required" role="alert">
-                        {telMessage}
-                      </span>
-                    ) : !buyerTel.trim() ? (
-                      <span className="checkout-required" role="status">
-                        연락처 입력은 필수입니다.
-                      </span>
-                    ) : !telValid && (
-                      <span className="checkout-required" role="status">
-                        휴대폰 번호 형식이 올바르지 않아요.<br/> (예: 010-1234-5678)
-                      </span>
-                    )}
-                  </span>
-                </label>
-              )}
+                    <span className="checkout-required" role="alert">
+                      {telMessage}
+                    </span>
+                  ) : !buyerTel.trim() ? (
+                    <span className="checkout-required" role="status">
+                      연락처 입력은 필수입니다.
+                    </span>
+                  ) : !telValid && (
+                    <span className="checkout-required" role="status">
+                      휴대폰 번호 형식이 올바르지 않아요.<br/> (예: 010-1234-5678)
+                    </span>
+                  )}
+                </span>
+              </label>
             </div>
           </section>
 
@@ -700,47 +668,43 @@ export default function PaymentPage() {
             </div>
 
             <p className="checkout-hint">
-              {USE_MOCK
-                ? '테스트 모드에서는 외부 결제창을 열지 않습니다.'
-                : '포트원 결제창에서 결제가 진행됩니다. 승인 후 서버에서 결제 금액을 다시 확인합니다.'}
+              {'포트원 결제창에서 결제가 진행됩니다. 승인 후 서버에서 결제 금액을 다시 확인합니다.'}
             </p>
           </section>
 
-          {!USE_MOCK && (
-            <section className="checkout-panel checkout-terms">
-              <h2>약관 동의</h2>
+          <section className="checkout-panel checkout-terms">
+            <h2>약관 동의</h2>
 
-              <label className="term-line is-all">
+            <label className="term-line is-all">
+              <input
+                type="checkbox"
+                checked={allAgreed}
+                onChange={(event) => toggleAll(event.target.checked)}
+              />
+              전체 동의
+            </label>
+
+            {REQUIRED_TERMS.map((term, index) => (
+              <label className="term-line" key={term}>
                 <input
                   type="checkbox"
-                  checked={allAgreed}
-                  onChange={(event) => toggleAll(event.target.checked)}
+                  checked={agreed[index]}
+                  onChange={() => toggleTerm(index)}
                 />
-                전체 동의
+                [필수] {term}
+
+                <button
+                  type="button"
+                  className="term-view"
+                  onClick={() => window.alert(
+                    `${term}\n\n결제 진행을 위한 필수 동의 항목입니다.`
+                  )}
+                >
+                  보기
+                </button>
               </label>
-
-              {REQUIRED_TERMS.map((term, index) => (
-                <label className="term-line" key={term}>
-                  <input
-                    type="checkbox"
-                    checked={agreed[index]}
-                    onChange={() => toggleTerm(index)}
-                  />
-                  [필수] {term}
-
-                  <button
-                    type="button"
-                    className="term-view"
-                    onClick={() => window.alert(
-                      `${term}\n\n결제 진행을 위한 필수 동의 항목입니다.`
-                    )}
-                  >
-                    보기
-                  </button>
-                </label>
-              ))}
-            </section>
-          )}
+            ))}
+          </section>
         </section>
 
         <aside className="checkout-aside">
@@ -830,17 +794,13 @@ export default function PaymentPage() {
           <button
             className="checkout-pay-button"
             disabled={
-              (!USE_MOCK && !allAgreed) ||
+              !allAgreed ||
               submitting ||
               remaining <= 0
             }
             onClick={handleSubmit}
           >
-            {submitting
-              ? (USE_MOCK ? '테스트 처리 중…' : '결제창 연결 중…')
-              : USE_MOCK
-                ? '모의 결제 완료'
-                : `${money(finalAmount)} 결제하기`}
+            {submitting ? '결제창 연결 중…' : `${money(finalAmount)} 결제하기`}
           </button>
 
           <button
