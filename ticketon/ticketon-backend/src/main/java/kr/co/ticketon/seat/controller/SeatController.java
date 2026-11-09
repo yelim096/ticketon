@@ -1,9 +1,15 @@
 package kr.co.ticketon.seat.controller;
 
+import kr.co.ticketon.global.exception.BusinessException;
+import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.global.security.MemberPrincipal;
+import kr.co.ticketon.seat.captcha.SeatCaptchaService;
+import kr.co.ticketon.seat.captcha.SeatRateLimiter;
 import kr.co.ticketon.seat.dto.SeatResponseDto;
 import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
 import kr.co.ticketon.seat.service.SeatService;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,10 +22,18 @@ import java.util.List;
 @RequestMapping("/api/schedules/{scheduleId}/seats")
 public class SeatController {
 
-    private final SeatService seatService;
+    private static final int SEAT_MAP_LIMIT_PER_MINUTE = 120;
 
-    public SeatController(SeatService seatService) {
+    private final SeatService seatService;
+    private final SeatCaptchaService seatCaptchaService;
+    private final SeatRateLimiter rateLimiter;
+
+    public SeatController(SeatService seatService,
+                          SeatCaptchaService seatCaptchaService,
+                          SeatRateLimiter rateLimiter) {
         this.seatService = seatService;
+        this.seatCaptchaService = seatCaptchaService;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -27,8 +41,19 @@ public class SeatController {
      */
     @GetMapping
     public List<SeatResponseDto> getSeatsBySchedule(
-            @PathVariable Long scheduleId
+            @PathVariable Long scheduleId,
+            @AuthenticationPrincipal MemberPrincipal principal
     ) {
+        // 분당 조회가 한도를 넘으면 인증을 풀어 보안문자를 다시 받게 한다.
+        if (principal != null && principal.getMemberId() != null) {
+            String key = "seat-map:" + principal.getMemberId();
+            if (!rateLimiter.tryAcquire(key, SEAT_MAP_LIMIT_PER_MINUTE)) {
+                seatCaptchaService.invalidate(principal.getMemberId());
+                rateLimiter.reset(key);
+                throw new BusinessException(ErrorCode.SEAT_CAPTCHA_REQUIRED);
+            }
+        }
+
         return seatService.getSeatsBySchedule(scheduleId);
     }
 

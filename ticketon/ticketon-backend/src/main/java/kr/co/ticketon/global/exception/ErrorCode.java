@@ -113,6 +113,8 @@ public enum ErrorCode {
     SEAT_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST),   // 한 번에 처리할 수 있는 좌석 수 초과 ({0} = 최대 개수)
     BOOKING_NOT_OPEN(HttpStatus.CONFLICT),   // 예매 오픈 전
     BOOKING_CLOSED(HttpStatus.CONFLICT),     // 예매 종료
+    SEAT_REQUEST_LIMIT(HttpStatus.TOO_MANY_REQUESTS), // 너무 잦은 요청
+
 
     // 결제
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT),
