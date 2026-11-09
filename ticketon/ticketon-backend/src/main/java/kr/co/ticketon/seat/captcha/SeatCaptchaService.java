@@ -314,6 +314,12 @@ public class SeatCaptchaService {
                 new Session(now, now.plusSeconds(SESSION_IDLE_SECONDS)));
     }
 
+    /** 인증 세션을 지워 다음 선점 때 보안문자를 다시 받게 한다. */
+    public void invalidate(Long memberId) {
+        if (memberId == null) return;
+        sessions.remove(memberId);
+    }
+
     public boolean touchIfActive(Long memberId) {
         if (memberId == null) return false;
 

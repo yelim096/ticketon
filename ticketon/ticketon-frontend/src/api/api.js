@@ -28,6 +28,7 @@ const preview = (data) =>
 
 let token = null; // 서버(/auth/csrf)가 알려 준 CSRF 토큰. 변경 요청의 X-XSRF-TOKEN 헤더에 넣는다
 let csrfPromise = null;
+// 브라우저의 XSRF-TOKEN 쿠키 값 (서버가 비교하는 값 그 자체). 없으면 null
 let refreshPromise = null;
 
 // 로그인 확인(refresh·내 정보) 응답을 기다리는 최대 시간. 넘으면 하얀 화면에서 멈추지 않고 서버 연결 오류 화면을 보여 준다
