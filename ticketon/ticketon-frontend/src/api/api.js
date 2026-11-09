@@ -29,10 +29,6 @@ const preview = (data) =>
 let token = null; // 서버(/auth/csrf)가 알려 준 CSRF 토큰. 변경 요청의 X-XSRF-TOKEN 헤더에 넣는다
 let csrfPromise = null;
 // 브라우저의 XSRF-TOKEN 쿠키 값 (서버가 비교하는 값 그 자체). 없으면 null
-function readCsrfCookie() {
-    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
-    return match ? decodeURIComponent(match[1]) : null;
-}
 let refreshPromise = null;
 
 // 다른 탭이나 서버 응답에서 CSRF 쿠키가 갱신될 수 있으므로 메모리 캐시보다
