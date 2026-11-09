@@ -28,25 +28,7 @@ const preview = (data) =>
 
 let token = null; // 서버(/auth/csrf)가 알려 준 CSRF 토큰. 변경 요청의 X-XSRF-TOKEN 헤더에 넣는다
 let csrfPromise = null;
-// 브라우저의 XSRF-TOKEN 쿠키 값 (서버가 비교하는 값 그 자체). 없으면 null
-function readCsrfCookie() {
-    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
-    return match ? decodeURIComponent(match[1]) : null;
-}
 let refreshPromise = null;
-
-// 다른 탭이나 서버 응답에서 CSRF 쿠키가 갱신될 수 있으므로 메모리 캐시보다
-// 현재 브라우저에 저장된 쿠키 값을 우선 사용한다.
-function readCsrfCookie() {
-    const entry = document.cookie.split(";").map((part) => part.trim())
-        .find((part) => part.startsWith("XSRF-TOKEN="));
-    if (!entry) return null;
-    try {
-        return decodeURIComponent(entry.slice("XSRF-TOKEN=".length));
-    } catch {
-        return entry.slice("XSRF-TOKEN=".length);
-    }
-}
 
 // 로그인 확인(refresh·내 정보) 응답을 기다리는 최대 시간. 넘으면 하얀 화면에서 멈추지 않고 서버 연결 오류 화면을 보여 준다
 const RESTORE_TIMEOUT_MS = 10000;
