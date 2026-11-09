@@ -17,6 +17,7 @@ const TYPE_LABEL = {
   SIGNUP: '가입 축하',
   USE: '예매 사용',
   REFUND: '취소 복구',
+  BOOKING_EARN: '관람 후 적립',
   ADMIN_GRANT: '관리자 지급',
   ADMIN_REVOKE: '관리자 회수',
 };
