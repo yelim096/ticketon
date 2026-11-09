@@ -92,7 +92,6 @@ export default function PaymentResult() {
       <nav className="checkout-steps" aria-label="예매 진행 단계">
         {['관람일·회차', '좌석 선택', '예매 확인·결제', '예매 완료'].map((step, index) => <span className={index === 3 ? 'is-active' : ''} key={step}><b>{index + 1}</b>{step}</span>)}
       </nav>
-      {summary?.isMock && <p className="checkout-hint" role="status">테스트 결과입니다. 실제 결제는 진행되지 않았습니다.</p>}
       <section className="complete-heading"><span className="complete-check">✓</span><h1>예매가 완료되었습니다</h1><p>예매번호 <strong>[{tickets[0]?.bookingNumber || summary?.bookingNumber || '확인 중'}]</strong> · 예매 내역은 마이페이지에서 확인할 수 있어요.</p></section>
       <section className="complete-card">
         <h2>예매 정보</h2>
