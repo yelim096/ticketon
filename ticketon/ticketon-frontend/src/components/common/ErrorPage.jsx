@@ -59,6 +59,12 @@ const PRESETS = {
     desc: '유효하지 않은 주소입니다. 처음부터 다시 진행해 주세요.',
     stub: ['NO', 'ACCESS'],
   },
+   429: {
+    code: '429',
+    title: '요청이 너무 많아요',
+    desc: '짧은 시간에 너무 많은 요청을 보냈습니다. 잠시 후 다시 시도해 주세요.',
+    stub: ['TOO', 'MANY'],
+  },
 };
 
 export default function ErrorPage({

@@ -1009,6 +1009,7 @@ export default function SeatSelect() {
 
   const [pendingBooking, setPendingBooking] = useState(null);
   const [bookingBlock, setBookingBlock] = useState(null); // "BOOKING_NOT_OPEN" | "BOOKING_CLOSED"
+  const [requestBlocked, setRequestBlocked] = useState(false);
   const [scheduleNotFound, setScheduleNotFound] = useState(false);
   const [sameDayNoticeOpen, setSameDayNoticeOpen] = useState(false);
   const [captchaError, setCaptchaError] = useState("");
@@ -1069,6 +1070,15 @@ export default function SeatSelect() {
       );
     } catch (err) {
       const code = err.response?.data?.code;
+
+      if (code === "SEAT_CAPTCHA_REQUIRED") {
+        // 조회가 너무 잦아 인증이 풀림: 선택 좌석을 비우고 보안문자를 다시 요구
+        setCaptchaVerified(false);
+        setSelectedSeats([]);
+        setCaptchaOpen(true);
+        loadCaptcha();
+        return;
+      }
 
       if (code === "BOOKING_NOT_OPEN" || code === "BOOKING_CLOSED") {
         setSeats([]);
@@ -1133,6 +1143,11 @@ useEffect(() => {
     setCaptchaId(data.captchaId ?? "");
     setCaptchaImage(data.image ?? "");
   } catch (err) {
+    if (err.response?.data?.code === "SEAT_REQUEST_LIMIT") {
+      setCaptchaOpen(false);
+      setRequestBlocked(true);
+      return;
+    }
     setCaptchaError("보안문자를 불러오지 못했습니다. 새로고침을 눌러 주세요.");
   } finally {
     setCaptchaLoading(false);
@@ -1511,6 +1526,18 @@ const handleCaptchaCompositionEnd = (event) => {
         status="404"
         title="공연 회차를 찾을 수 없어요"
         description="없어진 회차이거나 잘못된 주소입니다. 공연 목록에서 다시 선택해 주세요."
+        actions={[
+          { label: "홈으로", to: "/" },
+          { label: "공연 보러 가기", to: "/performances" },
+        ]}
+      />
+    );
+  }
+
+  if (requestBlocked) {
+    return (
+      <ErrorPage
+        status="429"
         actions={[
           { label: "홈으로", to: "/" },
           { label: "공연 보러 가기", to: "/performances" },
