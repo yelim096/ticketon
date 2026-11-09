@@ -1,0 +1,36 @@
+.booking-complete { width: min(880px, calc(100% - 32px)); min-height: 75vh; margin: 0 auto; padding: 24px 0 64px; color: #222; }
+.booking-complete > .checkout-steps { width: 100%; }
+.complete-heading { padding: 25px 0 28px; text-align: center; }
+.complete-check { display: grid; width: 72px; height: 72px; place-items: center; margin: 0 auto 14px; border-radius: 50%; color: white; background: var(--to-primary); font-size: 38px; }
+.complete-heading h1 { margin: 0 0 12px; font-size: 29px; }
+.complete-heading p { margin: 0; color: #777; font-size: 13px; }
+.complete-heading strong { color: #222; }
+.complete-card { padding: 22px 24px; border: 1px solid #d8d8d8; border-radius: 14px; background: #fff; }
+.complete-card h2, .complete-tickets h2 { margin: 0 0 16px; font-size: 17px; }
+.complete-card dl { display: grid; gap: 12px; margin: 0; }
+.complete-card dl div { display: flex; justify-content: space-between; gap: 14px; font-size: 13px; }
+.complete-card dt { color: #888; }
+.complete-card dd { margin: 0; text-align: right; font-weight: 600; }
+.complete-tickets { margin-top: 28px; }
+.complete-ticket-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mobile-ticket { overflow: hidden; border: 1px solid #d7d7d7; border-radius: 14px; background: #fff; }
+.mobile-ticket-top { display: flex; flex-direction: column; gap: 7px; padding: 18px 20px; border-bottom: 1px dashed #ccc; }
+.mobile-ticket-top small, .mobile-ticket-bottom small { color: #888; font-size: 11px; }
+.mobile-ticket-top strong { font-size: 16px; }
+.mobile-ticket-top span { font-size: 13px; }
+.mobile-ticket-bottom { display: flex; gap: 14px; align-items: center; padding: 16px 20px; }
+.mobile-ticket-bottom > svg, .ticket-qr-placeholder { flex: 0 0 104px; width: 104px; height: 104px; }
+.ticket-qr-placeholder { display: grid; place-items: center; border: 1px solid #ddd; color: #888; background: #f2f2f2; font-size: 11px; }
+.mobile-ticket-bottom > div:last-child { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mobile-ticket-bottom strong { font-size: 12px; overflow-wrap: anywhere; }
+.ticket-issued { width: fit-content; padding: 3px 6px; border: 1px solid #aaa; border-radius: 4px; font-size: 10px; font-weight: 700; }
+.complete-actions { display: flex; justify-content: center; gap: 10px; margin-top: 26px; }
+.complete-actions a, .result-secondary { display: grid; min-width: 118px; min-height: 48px; place-items: center; padding: 0 18px; border: 1px solid #ccc; border-radius: 9px; color: #222; text-decoration: none; font-size: 13px; }
+.complete-actions a.complete-primary { border-color: #fb0929; color: #fff; background: #fb0929; font-weight: 700; }
+.complete-notice { margin-top: 26px; color: #999; text-align: center; font-size: 12px; }
+.result-state { display: flex; min-height: 60vh; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+.result-state > span { display: grid; width: 64px; height: 64px; place-items: center; border: 2px solid #999; border-radius: 50%; color: #777; font-size: 30px; }
+.result-state h1 { margin: 18px 0 8px; font-size: 26px; }
+.result-state p { color: #777; }
+.result-failed > span { border-color: #d33; color: #d33; }
+@media (max-width: 620px) { .booking-complete { padding-top: 12px; } .complete-ticket-grid { grid-template-columns: 1fr; } .complete-heading h1 { font-size: 24px; } .complete-card { padding: 18px; } .complete-card dl div { font-size: 12px; } .complete-actions { width: min(100%, 360px); flex-direction: column; margin-right: auto; margin-left: auto; } .complete-actions a { width: 100%; box-sizing: border-box; } }
