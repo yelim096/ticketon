@@ -2,7 +2,6 @@ package kr.co.ticketon.member.service;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +40,7 @@ public class MemberLifecycleService {
     @Value("${app.member.withdrawn-retention-days:365}")
     private int withdrawnRetentionDays;
 
-    @Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")
+    /** 매일 04:30 CleanupScheduler 가 서버 한 대에서만 부른다 */
     @Transactional
     public int purgeWithdrawnMembers() {
         // 선호 장르 먼저 (아래 UPDATE 후에는 비밀번호 조건으로 대상을 고를 수 없으므로)

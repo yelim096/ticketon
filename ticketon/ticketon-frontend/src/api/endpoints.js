@@ -9,6 +9,7 @@ const enc = (value) => encodeURIComponent(value);
 export const authPaths = {
   csrf: '/auth/csrf',
   login: '/auth/login',
+  adminLogin: '/auth/admin/login',
   logout: '/auth/logout',
   refresh: '/auth/refresh',
   signup: '/auth/signup',

@@ -103,7 +103,20 @@ public class Member {
     @Column(name = "status_changed_by", length = 50)
     private String statusChangedBy;
 
-    /** 마케팅 정보 수신 동의 일시 (선택, null = 미동의). 필수 약관 동의는 가입할 때 확인만 하고 따로 저장하지 않는다 */
+    /**
+     * 필수 동의 이력 (가입할 때 한 번 기록, 이후 바뀌지 않음). 누가 언제 필수 동의를 했는지 확인하는 근거.
+     * 동의 기록은 개인정보가 아니므로 탈퇴·개인정보 파기 후에도 남긴다. 이 기능 이전 가입자는 null.
+     */
+    @Column(name = "terms_agreed_at")
+    private LocalDateTime termsAgreedAt;        // 이용약관 동의 일시
+
+    @Column(name = "privacy_agreed_at")
+    private LocalDateTime privacyAgreedAt;      // 개인정보 수집·이용 동의 일시
+
+    @Column(name = "age_confirmed_at")
+    private LocalDateTime ageConfirmedAt;       // 만 14세 이상 확인 일시
+
+    /** 마케팅 정보 수신 동의 일시 (선택, null = 미동의) */
     @Column(name = "marketing_agreed_at")
     private LocalDateTime marketingAgreedAt;
 
@@ -142,8 +155,11 @@ public class Member {
         return status == MemberStatus.SUSPENDED;
     }
 
-    /** 가입할 때 마케팅 정보 수신 동의 기록 (필수 동의는 AuthService 에서 확인) */
+    /** 가입할 때 동의 기록: 필수 3개(이용약관·개인정보·만 14세), 선택한 경우 마케팅 (필수 동의 여부는 AuthService 에서 확인) */
     public void agreeOnSignup(LocalDateTime agreedAt, boolean marketing) {
+        this.termsAgreedAt = agreedAt;
+        this.privacyAgreedAt = agreedAt;
+        this.ageConfirmedAt = agreedAt;
         this.marketingAgreedAt = marketing ? agreedAt : null;
     }
 

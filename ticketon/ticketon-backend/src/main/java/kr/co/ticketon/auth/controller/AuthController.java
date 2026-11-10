@@ -3,8 +3,6 @@ package kr.co.ticketon.auth.controller;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
-import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -17,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -24,6 +23,7 @@ import kr.co.ticketon.auth.captcha.CaptchaService;
 import kr.co.ticketon.auth.service.AuthService;
 import kr.co.ticketon.auth.token.TokenService;
 import kr.co.ticketon.global.response.ApiResponse;
+import kr.co.ticketon.global.util.CookieUtil;
 import kr.co.ticketon.global.util.ValidationPatterns;
 import kr.co.ticketon.member.dto.MemberDto;
 import lombok.RequiredArgsConstructor;
@@ -36,34 +36,19 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AuthController {
 
+    /** CSRF 토큰 쿠키 이름 (SecurityConfig 의 CookieCsrfTokenRepository 기본값) */
+    static final String CSRF_COOKIE = "XSRF-TOKEN";
+
     private final AuthService authService;
     private final TokenService tokenService;
     private final CaptchaService captchaService;
 
     /**
      * CSRF 토큰 발급. 앱 시작 시 한 번 호출하면 XSRF-TOKEN 쿠키가 생기고,
-     * 이후 변경 요청(POST·PUT·PATCH·DELETE)에 axios 가 X-XSRF-TOKEN 헤더로 자동 전송한다.
+     * 이후 변경 요청(POST·PUT·PATCH·DELETE)마다 프런트(api.js)가 이 쿠키 값을 읽어 X-XSRF-TOKEN 헤더로 보낸다.
      */
     @GetMapping("/csrf")
-    public ApiResponse<Map<String, String>> csrf(
-            CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
-        // 기존에 /api/auth 경로에만 발급된 쿠키가 남아 있어도 모든 API 경로에서 쓸 수 있게
-        // 동일한 토큰을 사이트 루트 경로에 다시 설정한다.
-        Cookie csrfCookie = new Cookie("XSRF-TOKEN", token.getToken());
-        csrfCookie.setPath("/");
-        csrfCookie.setHttpOnly(false);
-        csrfCookie.setSecure(request.isSecure());
-        response.addCookie(csrfCookie);
-        // 이전 기본 경로로 저장된 동명 쿠키가 더 구체적인 경로에서 먼저 전송되면
-        // Spring이 브라우저의 루트 쿠키와 다른 값을 읽을 수 있으므로 구형 쿠키를 제거한다.
-        for (String legacyPath : new String[] { "/api", "/api/auth" }) {
-            Cookie legacyCookie = new Cookie("XSRF-TOKEN", "");
-            legacyCookie.setPath(legacyPath);
-            legacyCookie.setMaxAge(0);
-            legacyCookie.setHttpOnly(false);
-            legacyCookie.setSecure(request.isSecure());
-            response.addCookie(legacyCookie);
-        }
+    public ApiResponse<Map<String, String>> csrf(CsrfToken token) {
         return ApiResponse.ok(Map.of("token", token.getToken()));
     }
 
@@ -83,7 +68,7 @@ public class AuthController {
     }
 
     /**
-     * 로그인 (일반 회원·관리자 모두 가능, 화면은 응답의 role 로 이동할 곳을 정한다). 요청: { id, password }.
+     * 회원 로그인 (관리자 계정은 ADMIN_LOGIN_REQUIRED → 관리자 로그인 화면 이용). 요청: { id, password }.
      * 토큰은 HttpOnly 쿠키로, 회원 정보는 본문으로.
      * 보안문자가 필요한 상태면 X-Captcha-Id, X-Captcha-Answer 헤더를 함께 보낸다.
      */
@@ -92,7 +77,18 @@ public class AuthController {
                                         @RequestHeader(value = "X-Captcha-Id", required = false) String captchaId,
                                         @RequestHeader(value = "X-Captcha-Answer", required = false) String captchaAnswer,
                                         HttpServletResponse response) {
-        return ApiResponse.ok(authService.login(request, captchaId, captchaAnswer, response));
+        return ApiResponse.ok(authService.login(request, captchaId, captchaAnswer, false, response));
+    }
+
+    /**
+     * 관리자 로그인 (ADMIN 계정만. 일반 회원 계정은 틀린 비밀번호와 같은 LOGIN_FAILED). 요청·응답은 회원 로그인과 같다.
+     */
+    @PostMapping("/admin/login")
+    public ApiResponse<MemberDto> adminLogin(@Validated(MemberDto.Login.class) @RequestBody MemberDto request,
+                                             @RequestHeader(value = "X-Captcha-Id", required = false) String captchaId,
+                                             @RequestHeader(value = "X-Captcha-Answer", required = false) String captchaAnswer,
+                                             HttpServletResponse response) {
+        return ApiResponse.ok(authService.login(request, captchaId, captchaAnswer, true, response));
     }
 
     /**
@@ -114,12 +110,18 @@ public class AuthController {
         return ApiResponse.ok(Map.of("refreshed", true));
     }
 
-    /** 로그아웃: 이 브라우저의 로그인 기록을 지우고 쿠키 삭제 */
+    /**
+     * 로그아웃: 이 브라우저의 로그인 기록을 지우고 쿠키 삭제.
+     * CSRF 토큰 쿠키(XSRF-TOKEN)도 함께 지운다 → 같은 브라우저로 다음 사람이 로그인하면 새 CSRF 토큰을 받는다.
+     * (JWT 구조라 로그인할 때 CSRF 토큰을 바꾸는 Spring 기본 기능은 SecurityConfig 에서 꺼 두었다)
+     */
     @PostMapping("/logout")
     public ApiResponse<Void> logout(
             @CookieValue(value = TokenService.REFRESH_TOKEN_COOKIE, required = false) String refreshToken,
+            HttpServletRequest request,
             HttpServletResponse response) {
         tokenService.logout(refreshToken, response);
+        CookieUtil.deleteCookie(response, CSRF_COOKIE, "/", request.isSecure(), "Lax");
         return ApiResponse.ok();
     }
 

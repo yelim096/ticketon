@@ -159,6 +159,16 @@ public class MemberDto {
     /** 응답 전용: 마케팅 동의 일시 */
     private LocalDateTime marketingAgreedAt;
 
+    /** 응답 전용: 필수 동의 이력 (관리자 회원 상세에 표시). 이 기능 이전 가입자는 null */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private LocalDateTime termsAgreedAt;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private LocalDateTime privacyAgreedAt;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private LocalDateTime ageConfirmedAt;
+
     /**
      * 응답 전용: 탈퇴 회원의 개인정보가 파기되었는지 (탈퇴 1년 후 또는 즉시 파기 요청 처리)
      * 요청 본문에는 없는 값이라 기본형(boolean) 대신 Boolean 으로 둔다 — Jackson 3 은 기본형 칸이 비면 요청을 거절한다.
@@ -191,6 +201,9 @@ public class MemberDto {
                 .personalInfoPurged(member.isPersonalInfoPurged())
                 .marketingAgreedAt(member.getMarketingAgreedAt())
                 .marketingAgreed(member.getMarketingAgreedAt() != null)
+                .termsAgreedAt(member.getTermsAgreedAt())
+                .privacyAgreedAt(member.getPrivacyAgreedAt())
+                .ageConfirmedAt(member.getAgeConfirmedAt())
                 .createdAt(member.getCreatedAt())
                 .updatedAt(member.getUpdatedAt())
                 .build();

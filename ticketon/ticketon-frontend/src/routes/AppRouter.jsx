@@ -143,8 +143,9 @@ export default function AppRouter() {
             </Route>
 
           {/* 인증 및 마이페이지 (1번 곽예림) */}
-          <Route path="/login" element={<Login />} />
-          <Route path="/admin/login" element={<Navigate to="/login" replace />} />
+          {/* 회원·관리자 로그인 화면 분리 (같은 디자인, key 로 화면을 오갈 때 입력값을 새로 시작) */}
+          <Route path="/login" element={<Login key="member" />} />
+          <Route path="/admin/login" element={<Login key="admin" admin />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/mypage" element={<PrivateRoute><MyPage /></PrivateRoute>} />
           <Route path="/mypage/bookings/:bookingId" element={<PrivateRoute><MyPage booking /></PrivateRoute>} />

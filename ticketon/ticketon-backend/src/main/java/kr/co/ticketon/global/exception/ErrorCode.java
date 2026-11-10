@@ -33,6 +33,7 @@ public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN),
     CSRF_TOKEN_INVALID(HttpStatus.FORBIDDEN),        // 프런트는 GET /api/auth/csrf 후 재시도
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED),
+    ADMIN_LOGIN_REQUIRED(HttpStatus.FORBIDDEN),       // 회원 로그인 화면에 관리자 계정 → 관리자 로그인 이용
     CAPTCHA_REQUIRED(HttpStatus.BAD_REQUEST),
     CAPTCHA_INVALID(HttpStatus.BAD_REQUEST),
     SMS_DAILY_LIMIT(HttpStatus.TOO_MANY_REQUESTS),   // 서버 전체 하루 문자 발송 상한 도달 → 이메일 인증 안내

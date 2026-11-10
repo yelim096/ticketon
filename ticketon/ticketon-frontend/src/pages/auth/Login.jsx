@@ -1,58 +1,61 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../api/store";
-import { errorText, PASSWORD_PATTERN } from "../../api/api";
-import { getLoginCaptcha, login as loginRequest, resetPassword } from "../../services/authService";
+import { errorText, PASSWORD_PATTERN, SAVED_ID_KEYS } from "../../api/api";
+import { adminLogin as adminLoginRequest, getLoginCaptcha, login as loginRequest, resetPassword } from "../../services/authService";
 import { AuthBrand, TypeSelect, ContactVerify, PasswordInput, FieldHint } from "./Signup";
 import useFieldErrors from "../../hooks/useFieldErrors";
 import ClearableInput from "../../components/common/ClearableInput";
 import "./Auth.css";
 
 /*
-로그인 (일반 회원 / 관리자)
-<Login /> → POST /api/auth/login  회원·관리자 공용 (관리자 로그인 화면은 따로 없음)
-           성공 시 회원은 /mypage, 관리자는 /admin
+로그인 (일반 회원 / 관리자 화면 분리, 디자인은 같음)
+<Login />       /login       → POST /api/auth/login        성공 시 인덱스(/) (로그인 필요 화면에서 왔으면 그 화면)
+<Login admin /> /admin/login → POST /api/auth/admin/login  성공 시 관리자 대시보드(/admin)
+- 회원 화면에 관리자 계정 → "관리자 로그인에서 로그인해 주세요" (아래 관리자 로그인 링크)
+- 관리자 화면에 회원 계정 → 아이디·비밀번호 불일치와 같은 안내
 
 - 같은 아이디로 5번 실패하면 서버가 data.captchaRequired=true 를 준다.
   그때부터 보안문자(GET /api/auth/captcha)를 보여주고 X-Captcha-Id, X-Captcha-Answer 헤더로 함께 보낸다.
 - 일반 로그인 화면에는 "비밀번호 찾기"(아이디 + 이메일 또는 휴대폰 인증 후 새 비밀번호 설정)가 있다.
 - "아이디 저장"을 체크하고 로그인에 성공하면 아이디만 이 브라우저(localStorage)에 저장해
   다음에 로그인 화면을 열 때 채워 준다. (비밀번호는 저장하지 않는다)
+  회원·관리자 화면은 따로 저장하고, 로그아웃하면 둘 다 지운다 (api.js logout).
 */
-const SAVED_ID_KEY = "ticketon.savedId";
 
 // 저장된 아이디 읽기 (사생활 보호 모드 등으로 localStorage 를 못 쓰면 빈 값)
-function readSavedId() {
+function readSavedId(key) {
     try {
-        return localStorage.getItem(SAVED_ID_KEY) ?? "";
+        return localStorage.getItem(key) ?? "";
     } catch {
         return "";
     }
 }
 
 // 아이디 저장 / 삭제 (id 가 빈 값이면 삭제)
-function writeSavedId(id) {
+function writeSavedId(key, id) {
     try {
         if (id) {
-            localStorage.setItem(SAVED_ID_KEY, id);
+            localStorage.setItem(key, id);
         } else {
-            localStorage.removeItem(SAVED_ID_KEY);
+            localStorage.removeItem(key);
         }
     } catch {
         // 저장할 수 없는 환경이면 조용히 넘어간다 (로그인에는 영향 없음)
     }
 }
 
-export default function Login() {
+export default function Login({ admin = false }) {
+    const savedIdKey = admin ? SAVED_ID_KEYS.admin : SAVED_ID_KEYS.member;
     useEffect(() => {
         window.scrollTo(0, 0);
     }, []);
     const [form, setForm] = useState(() => ({
-        id: readSavedId(),
+        id: readSavedId(savedIdKey),
         password: "",
     }));
     // 저장된 아이디가 있으면 체크된 상태로 시작
-    const [saveId, setSaveId] = useState(() => readSavedId() !== "");
+    const [saveId, setSaveId] = useState(() => readSavedId(savedIdKey) !== "");
     const [captcha, setCaptcha] = useState(null); // { captchaId, image, expiresInSeconds }
     const [captchaAnswer, setCaptchaAnswer] = useState("");
     const [message, setMessage] = useState("");
@@ -86,7 +89,8 @@ export default function Login() {
         setBusy(true);
         setMessage("");
         try {
-            const res = await loginRequest(
+            const request = admin ? adminLoginRequest : loginRequest;
+            const res = await request(
                 { id: form.id, password: form.password },
                 captcha ? { captchaId: captcha.captchaId, answer: captchaAnswer } : null
             );
@@ -107,20 +111,23 @@ export default function Login() {
     // 로그인 성공
     function finishLogin(member) {
         // 로그인에 성공했을 때만 아이디 저장 여부를 반영한다
-        writeSavedId(saveId ? form.id.trim() : "");
+        writeSavedId(savedIdKey, saveId ? form.id.trim() : "");
         login(member); // MemberDto
 
-        // 일반 로그인 화면에서도 관리자는 관리자 대시보드로
-        // 로그인 전 이동하려던 페이지가 있으면 해당 페이지로 복귀
+        // 관리자 로그인 → 관리자 대시보드
+        if (admin) {
+            navigate("/admin", { replace: true });
+            return;
+        }
+
+        // 회원 → 인덱스. 로그인 전 이동하려던 페이지가 있으면 해당 페이지로 복귀
         const from = location.state?.from;
         const returnPath = from
             ? `${from.pathname || ""}${from.search || ""}${from.hash || ""}`
-            : "/mypage";
+            : "/";
 
         navigate(
-            member.role === "ADMIN" ? "/admin" : returnPath.startsWith("/") && returnPath !== "/login"
-                ? returnPath
-                : "/mypage",
+            returnPath.startsWith("/") && returnPath !== "/login" ? returnPath : "/",
             { replace: true }
         );
     }
@@ -141,9 +148,13 @@ export default function Login() {
 
     return (
         <section className="panel auth">
-            <AuthBrand title={"다시 만나서\n반가워요"} desc={"아이디로 로그인하고\n보고 싶은 공연을 예매하세요."} />
+            {admin ? (
+                <AuthBrand title={"관리자\n로그인"} desc={"관리자 계정으로 로그인하고\n공연·예매·회원을 관리하세요."} />
+            ) : (
+                <AuthBrand title={"다시 만나서\n반가워요"} desc={"아이디로 로그인하고\n보고 싶은 공연을 예매하세요."} />
+            )}
             <div className="auth-body">
-                <h1>로그인</h1>
+                <h1>{admin ? "관리자 로그인" : "로그인"}</h1>
                 <form onSubmit={submit}>
                     <label>
                         아이디
@@ -179,7 +190,7 @@ export default function Login() {
                             onChange={(e) => {
                                 setSaveId(e.target.checked);
                                 // 체크를 풀면 저장해 둔 아이디를 바로 지운다
-                                if (!e.target.checked) writeSavedId("");
+                                if (!e.target.checked) writeSavedId(savedIdKey, "");
                             }}
                         />
                         아이디 저장
@@ -213,7 +224,11 @@ export default function Login() {
                     <button type="button" className="nav-button" onClick={() => setResetMode(true)}>
                         비밀번호 찾기
                     </button>
-                    <Link to="/signup">회원가입</Link>
+                    {admin ? (
+                        <Link to="/login">회원 로그인</Link>
+                    ) : (
+                        <Link to="/signup">회원가입</Link>
+                    )}
                 </p>
             </div>
         </section>

@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 로그인 대입 · 보안문자 연타 · 인증번호 발송(문자 요금) · 가입 남용처럼 "돈이 들거나 무차별 대입이 되는" 요청만 제한한다.
  * 같은 IP 가 정해진 시간 안에 한도를 넘으면 컨트롤러까지 가지 않고 429 TOO_MANY_REQUESTS + Retry-After 헤더로 답한다.
  *
- *   POST  *   POST /api/auth/login, /api/members/me/password/verify : app.rate-limit.login-per-minute (1분, 비밀번호 대입 방지)
+ *   POST  *   POST /api/auth/login, /api/auth/admin/login, /api/members/me/password/verify : app.rate-limit.login-per-minute (1분, 비밀번호 대입 방지)
  *   GET  /api/auth/captcha, /api/seats/captcha : app.rate-limit.captcha-per-minute (1분)
  *   POST /api/auth/verifications/{목적}   : app.rate-limit.verification-per-hour    (1시간, /confirm 은 제외)
  *   POST /api/auth/signup, /password/reset : app.rate-limit.account-per-hour       (1시간)
@@ -121,7 +121,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return null;
         }
         if ("POST".equals(method)) {
-            if (uri.equals("/api/auth/login") || uri.equals("/api/members/me/password/verify")) {
+            if (uri.equals("/api/auth/login") || uri.equals("/api/auth/admin/login")
+                    || uri.equals("/api/members/me/password/verify")) {
                 return new Rule("login", loginPerMinute, MINUTE);
             }
             if (uri.startsWith("/api/auth/verifications/") && !uri.equals("/api/auth/verifications/confirm")) {

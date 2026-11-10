@@ -36,7 +36,7 @@ spring:
 
 app:
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost}   # 쉼표로 여러 개. 운영: 실제 프런트 주소
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}   # 쉼표로 여러 개. 운영: 실제 프런트 주소
 
   cookie:
     secure: ${COOKIE_SECURE:false}   # 운영(HTTPS)에서는 true

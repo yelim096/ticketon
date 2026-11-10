@@ -6,10 +6,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import kr.co.ticketon.global.scheduling.SchedulerLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/** 관람 종료 후 확정 예매 포인트 적립 작업을 주기적으로 실행한다. */
+/**
+ * 관람 종료 후 확정 예매 포인트 적립 작업을 주기적으로 실행한다.
+ * 서버가 여러 대여도 SchedulerLock 으로 한 대에서만 실행한다 (같은 예매를 두 서버가 동시에 적립하지 않게).
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -17,9 +21,15 @@ public class BookingPointAccrualScheduler {
 
     private final JdbcTemplate jdbcTemplate;
     private final BookingPointAccrualService accrualService;
+    private final SchedulerLock schedulerLock;
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
     public void accrueAfterPerformances() {
+        // 다른 서버가 이번 회차를 실행 중이면 건너뛴다 (1분 뒤 다시 시도)
+        schedulerLock.runExclusively("booking-point-accrual", this::accrue);
+    }
+
+    private void accrue() {
         List<Long> bookingIds = jdbcTemplate.queryForList("""
                 SELECT b.booking_id
                 FROM booking b
