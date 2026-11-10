@@ -1,9 +1,11 @@
 package kr.co.ticketon.admin.repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Collection;
 
+import kr.co.ticketon.admin.dto.AdminScheduleGradePrice;
 import kr.co.ticketon.schedule.entity.PerformanceSchedule;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -148,5 +150,40 @@ public interface AdminScheduleSeatRepository extends JpaRepository<ScheduleSeat,
     List<String> findPlaceIdsOfActiveSchedules(
             @Param("performanceId") String performanceId,
             @Param("cancelledStatus") String cancelledStatus
+    );
+
+    /* 회차의 등급별 좌석 수·가격 (회차 수정 화면) */
+    @Query("""
+            select new kr.co.ticketon.admin.dto.AdminScheduleGradePrice(
+                ss.seatGrade, count(ss), min(ss.price), max(ss.price)
+            )
+            from ScheduleSeat ss
+            where ss.schedule.scheduleId = :scheduleId
+            group by ss.seatGrade
+            order by max(ss.price) desc
+            """)
+    List<AdminScheduleGradePrice> findGradePrices(@Param("scheduleId") Long scheduleId);
+
+    /*
+     * 회차 수정 → 등급 가격 변경 (AdminScheduleSeatService.updatePrices).
+     * 수정은 예매·선점이 없을 때만 되지만, 검사 직후 예매가 들어오는 경우를 대비해 BOOKED 좌석은 제외.
+     * blockSeats 와 같은 이유로 version 을 직접 +1 (그 사이 이 좌석을 선점하려던 쪽이 충돌로 알 수 있게)
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ScheduleSeat ss
+               set ss.price = :price,
+                   ss.updatedAt = :now,
+                   ss.version = ss.version + 1
+             where ss.schedule.scheduleId = :scheduleId
+               and ss.seatGrade = :grade
+               and ss.status <> :booked
+            """)
+    int updatePrice(
+            @Param("scheduleId") Long scheduleId,
+            @Param("grade") String grade,
+            @Param("price") BigDecimal price,
+            @Param("booked") ScheduleSeatStatus booked,
+            @Param("now") LocalDateTime now
     );
 }

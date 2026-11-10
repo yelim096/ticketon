@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react';
 import { createInquiry, getMyInquiries } from '../../services/supportService';
 import { errorText, formatDateTime } from '../../api/api';
 import ticketonIcon from '../../assets/logo/ticketon-icon.png';
+import Pagination from '../../components/common/Pagination';
 import './InquiryPage.css';
 
+
+const PAGE_SIZE = 10; 
 const EMPTY_FORM = { title: '', content: '' };
 
 const STATUS_LABEL = {
@@ -22,6 +25,7 @@ export default function InquiryPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [openId, setOpenId] = useState(null);         // 펼친 문의 id
+  const [page, setPage] = useState(0);
 
   const loadInquiries = async () => {
     try {
@@ -60,6 +64,7 @@ export default function InquiryPage() {
       await createInquiry(form);
       alert('문의가 등록되었습니다. 답변이 등록되면 이곳에서 확인할 수 있습니다.');
       setIsWriting(false);
+      setPage(0);
       await loadInquiries();
     } catch (e) {
       // 검증 실패(INVALID_INPUT)면 필드별 메시지를 입력칸 아래에 표시
@@ -74,6 +79,17 @@ export default function InquiryPage() {
   };
 
   const toggle = (id) => setOpenId((prev) => (prev === id ? null : id));
+
+  // 최신순 목록을 페이지로 나누기
+  const totalPages = Math.ceil(inquiries.length / PAGE_SIZE);
+  const currentPage = Math.min(page, Math.max(totalPages - 1, 0));
+  const pageInquiries = inquiries.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+
+  const changePage = (next) => {
+    setPage(next);
+    setOpenId(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <section className="inquiry-page">
@@ -119,7 +135,7 @@ export default function InquiryPage() {
 
       {!loading && !error && inquiries.length > 0 && (
         <ul className="inquiry-list">
-          {inquiries.map((inquiry) => {
+          {pageInquiries.map((inquiry) => {
             const isOpen = openId === inquiry.id;
             return (
               <li key={inquiry.id}>
@@ -152,6 +168,9 @@ export default function InquiryPage() {
             );
           })}
         </ul>
+      )}
+       {!loading && !error && (
+        <Pagination page={currentPage} totalPages={totalPages} onChange={changePage} />
       )}
     </section>
   );

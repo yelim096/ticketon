@@ -22,15 +22,30 @@ export const toSeatPriceRequest = (prices) =>
 export const missingGrades = (info, prices) =>
   (info?.grades ?? []).filter((g) => prices[g.grade] === '' || prices[g.grade] === undefined).map((g) => g.grade);
 
-export default function SeatPriceFields({ info, error, prices, onChange }) {
+// 회차 수정: 지금 가격과 달라진 등급만 { VIP: 160000 } (빈칸 = 그대로 두기)
+export const changedPrices = (info, prices) =>
+  Object.fromEntries(
+    (info?.grades ?? [])
+      .filter((g) => prices[g.grade] !== '' && prices[g.grade] !== undefined)
+      .filter((g) => Number(prices[g.grade]) !== g.autoPrice)
+      .map((g) => [g.grade, Number(prices[g.grade])]),
+  );
+
+export default function SeatPriceFields({ info, error, prices, onChange, mode = 'create' }) {
+  const isEdit = mode === 'edit';
   if (error) {
     return <p className="admin-seat-price-note admin-error">좌석 정보를 확인할 수 없습니다. {error}</p>;
   }
   if (!info) {
     return <p className="admin-seat-price-note">좌석 정보를 불러오는 중...</p>;
   }
+
   if (!info.placeId) {
-    return <p className="admin-seat-price-note">이 공연장은 좌석 정보가 없어 좌석 없이 회차만 등록됩니다.</p>;
+    return (
+      <p className="admin-seat-price-note">
+        {isEdit ? '이 회차는 좌석이 없어 가격을 바꿀 수 없습니다.' : '이 공연장은 좌석 정보가 없어 좌석 없이 회차만 등록됩니다.'}
+      </p>
+    );
   }
 
   return (
@@ -66,16 +81,21 @@ export default function SeatPriceFields({ info, error, prices, onChange }) {
                   </div>
                 </td>
                 <td className="admin-seat-price-state">
-                  {value === ''
-                    ? <span className="admin-badge status-waiting">입력 필요</span>
-                    : isAuto && <span className="admin-badge">자동</span>}
+                  {isEdit
+                    ? value !== '' && Number(value) !== g.autoPrice && <span className="admin-badge status-waiting">변경</span>
+                    : value === ''
+                      ? <span className="admin-badge status-waiting">입력 필요</span>
+                      : isAuto && <span className="admin-badge">자동</span>}
                 </td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="admin-form-help">휠체어석은 예매할 때 등급 가격의 50%가 자동으로 적용됩니다.</p>
+      <p className="admin-form-help">
+        {isEdit && '바꾼 등급만 저장됩니다. 빈칸으로 두면 지금 가격이 그대로 유지됩니다. '}
+        휠체어석은 예매할 때 등급 가격의 50%가 자동으로 적용됩니다.
+      </p>
     </fieldset>
   );
 }

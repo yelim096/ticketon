@@ -2,6 +2,7 @@ package kr.co.ticketon.admin.controller;
 
 import java.time.LocalDate;
 
+import kr.co.ticketon.admin.dto.AdminRefundResolveRequest;
 import org.springframework.data.web.PagedModel;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -88,6 +89,18 @@ public class AdminBookingController {
     public ApiResponse<AdminBookingDetailResponse> cancelBooking(@PathVariable Long bookingId,
                                                                  @Valid @RequestBody AdminBookingCancelRequest request) {
         adminBookingCancelService.cancel(bookingId, request);
+        return ApiResponse.ok(adminBookingService.getBooking(bookingId));
+    }
+
+    /*
+     * 환불 대기 정리 (예매 취소 + 결제 PAID).
+     * 예) POST /api/admin/bookings/15/refund-resolve  { "reason": "PG 환불 누락", "pgRefund": true }
+     * pgRefund=false 는 포트원 콘솔에서 이미 환불한 경우 (PG 호출 없이 상태만 REFUNDED)
+     */
+    @PostMapping("/{bookingId}/refund-resolve")
+    public ApiResponse<AdminBookingDetailResponse> resolveRefundPending(@PathVariable Long bookingId,
+                                                                        @Valid @RequestBody AdminRefundResolveRequest request) {
+        adminBookingCancelService.resolveRefundPending(bookingId, request);
         return ApiResponse.ok(adminBookingService.getBooking(bookingId));
     }
 }

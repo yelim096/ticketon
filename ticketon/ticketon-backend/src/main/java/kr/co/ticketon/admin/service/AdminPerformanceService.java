@@ -4,11 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
 import kr.co.ticketon.admin.constant.PerformanceStateConst;
-import kr.co.ticketon.admin.dto.AdminPerformanceCreateRequest;
-import kr.co.ticketon.admin.dto.AdminPerformanceDetailResponse;
-import kr.co.ticketon.admin.dto.AdminPerformanceResponse;
-import kr.co.ticketon.admin.dto.AdminVenuePlaceResponse;
-import kr.co.ticketon.admin.dto.AdminVenueResponse;
+import kr.co.ticketon.admin.dto.*;
 import kr.co.ticketon.admin.repository.AdminPerformanceRepository;
 import kr.co.ticketon.admin.repository.AdminScheduleSeatRepository;
 import kr.co.ticketon.admin.repository.AdminVenueRepository;
@@ -97,6 +93,11 @@ public class AdminPerformanceService {
             throw new BusinessException(ErrorCode.VENUE_NOT_FOUND);
         }
         return venueSeatRepository.findPlacesWithSeatCount(venueId);
+    }
+
+    // 홀의 좌석 등급 목록 (좌석 번호가 앞선 등급부터 → 보통 VIP, R, S, A 순). 좌석 정보가 없는 홀이면 빈 목록
+    public List<AdminSeatGradeCount> getPlaceGrades(String placeId) {
+        return venueSeatRepository.countActiveByGrade(placeId);
     }
 
     // 공연 등록 → 새 공연 ID 반환

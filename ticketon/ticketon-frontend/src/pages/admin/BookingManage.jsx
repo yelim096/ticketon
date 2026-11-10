@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getAdminBookings, getAdminBooking, cancelAdminBooking, downloadBookingsCsv } from '../../services/adminService';
+import { getAdminBookings, getAdminBooking, cancelAdminBooking, resolveRefundPending, downloadBookingsCsv } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import AdminPagination from './AdminPagination';
 import useListParams from './useListParams';
@@ -32,6 +32,8 @@ const PAYMENT_METHOD = { CARD: '카드', TRANSFER: '계좌이체', EASY_PAY: '�
 const TICKET_STATUS = { ISSUED: '발급', USED: '사용', CANCELLED: '취소' };
 
 const labelOf = (list, value) => list.find((s) => s.value === value)?.label ?? value ?? '-';
+// 환불 대기 = 예매는 취소됐는데 결제는 아직 PAID (대시보드 "환불 대기"와 같은 기준)
+const isRefundPending = (status, paymentStatus) => status === 'CANCELLED' && paymentStatus === 'PAID';
 const won = (v) => `${Number(v ?? 0).toLocaleString()}원`;
 const point = (v) => `${Number(v ?? 0).toLocaleString()}P`;
 
@@ -256,6 +258,32 @@ function BookingManageView({ memberId, memberLabel, initialBookingId }) {
     }
   };
 
+    // ===== 환불 대기 정리 =====
+  const handleResolveRefund = async (pgRefund) => {
+    if (cancelling) return;
+    const refund = Number(detail.payment.amount) - Number(detail.cancelFee ?? 0);
+    const guide = pgRefund
+      ? `포트원에 ${won(refund)} 환불을 다시 요청합니다.\n실패하면 상태는 그대로 남습니다.`
+      : `포트원 콘솔에서 이미 ${won(refund)}을 환불했을 때만 사용하세요.\n결제사 요청 없이 상태만 "환불"로 바꿉니다.`;
+    const reason = window.prompt(`${guide}\n\n처리 사유를 입력해 주세요.`, pgRefund ? 'PG 환불 누락 재처리' : 'PG 콘솔에서 직접 환불');
+    if (reason === null) return;                    // 취소 누름
+    if (!reason.trim()) {
+      alert('처리 사유를 입력해 주세요.');
+      return;
+    }
+    try {
+      setCancelling(true);
+      const updated = await resolveRefundPending(detail.bookingId, { reason: reason.trim(), pgRefund });
+      setDetail(updated);
+      setReloadKey((key) => key + 1);   // 목록 배지도 갱신
+      alert('환불 대기를 정리했습니다.');
+    } catch (e) {
+      alert('처리하지 못했습니다. ' + errorText(e));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   // 엑셀(CSV) 다운로드: 지금 목록에 적용된 조건(search) + 회원 조건 그대로. 입력만 하고 '조회'를 안 누른 검색어는 포함 안 됨
   const handleDownload = async () => {
     try {
@@ -416,7 +444,11 @@ function BookingManageView({ memberId, memberLabel, initialBookingId }) {
                           </span>
                         </td>
                         <td className="text-center">
-                          {b.paymentStatus ? (
+                          {isRefundPending(b.status, b.paymentStatus) ? (
+                            <span className="status-badge pay-refund-pending" title="예매는 취소됐지만 결제가 아직 환불되지 않았습니다">
+                              환불 대기
+                            </span>
+                          ) : b.paymentStatus ? (
                             <span className={`status-badge pay-${b.paymentStatus.toLowerCase()}`}>
                               {labelOf(PAYMENT_STATUS, b.paymentStatus)}
                             </span>
@@ -575,6 +607,32 @@ function BookingManageView({ memberId, memberLabel, initialBookingId }) {
             </dl>
 
             {/* 관리자 취소·환불 (금액 요약 아래) */}
+            {/* 환불 대기 정리 (예매 취소 + 결제 PAID) */}
+            {detail.payment && isRefundPending(detail.status, detail.payment.status) && (
+              <div className="booking-refund-pending">
+                <p className="admin-message admin-error">
+                  예매는 취소됐지만 결제가 아직 환불되지 않았습니다.
+                </p>
+                <div className="admin-form-actions">
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-primary"
+                    onClick={() => handleResolveRefund(true)}
+                    disabled={cancelling}
+                  >
+                    환불 다시 요청
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn"
+                    onClick={() => handleResolveRefund(false)}
+                    disabled={cancelling}
+                  >
+                    환불 완료로 표시
+                  </button>
+                </div>
+              </div>
+            )}
             {canCancel(detail) && (
               <button
                 type="button"

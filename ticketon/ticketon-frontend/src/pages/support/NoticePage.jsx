@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getNotices } from '../../services/supportService';
 import { errorText } from '../../api/api';
+import Pagination from '../../components/common/Pagination';
 import './NoticePage.css';
 
 const PAGE_SIZE = 10;
@@ -94,19 +95,15 @@ export default function NoticePage() {
       )}
 
       {/* 페이지 이동 */}
-      {pageInfo.totalPages > 1 && (
-        <nav className="notice-pagination" aria-label="페이지 이동">
-          <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>
-            이전
-          </button>
-          <span>
-            {page + 1} / {pageInfo.totalPages}
-          </span>
-          <button type="button" disabled={page + 1 >= pageInfo.totalPages} onClick={() => setPage(page + 1)}>
-            다음
-          </button>
-        </nav>
-      )}
+            {/* 페이지 이동 (주소의 ?page= 를 바꿈 → 상세에서 돌아와도 그 페이지) */}
+      <Pagination
+        page={page}
+        totalPages={pageInfo.totalPages}
+        onChange={(next) => {
+          setPage(next);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
     </section>
   );
 }

@@ -121,6 +121,90 @@
   color: var(--admin-sub);
 }
 
+/* 공연 목록 카드 위 안내: 두 줄, 오른쪽 정렬 */
+.perf-list-hint {
+  text-align: right;
+  line-height: 1.5;
+}
+
+/* 표 안의 정지 버튼: 메인 빨강 바탕 (.admin-btn 보다 뒤에 있지 않아도 이기도록 두 클래스로) */
+.admin-btn.admin-btn-danger {
+  border-color: var(--admin-primary);
+  background: var(--admin-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.admin-btn.admin-btn-danger:hover:not(:disabled) {
+  border-color: var(--admin-primary-hover);
+  background: var(--admin-primary-hover);
+  color: #fff;
+}
+
+/* 정지·해제 버튼: "처리 중..."으로 글자가 바뀌어도 칸 너비가 흔들리지 않게 */
+.admin-btn-suspend {
+  min-width: 64px;
+}
+
+/* ===== 의심 예매 판단 기준 자세히 (모달) ===== */
+.admin-rule-guide-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-rule-guide-common {
+  margin: 0 0 20px;
+  padding: 14px 16px 14px 32px;
+  border-radius: 8px;
+  background: #f7f7f8;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.admin-rule-guide-item {
+  padding: 16px 0;
+  border-top: 1px solid #e5e5e5;
+}
+
+.admin-rule-guide-item h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.admin-rule-guide-item dl {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.admin-rule-guide-item dt {
+  color: #6b6b6b;
+  font-weight: 600;
+}
+
+.admin-rule-guide-item dd {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .admin-rule-guide-item dl {
+    grid-template-columns: 1fr;
+  }
+  .admin-rule-guide-item dd {
+    margin-bottom: 8px;
+  }
+}
+
 /* 목록 + 오른쪽 상세 패널 (회원 관리 시안 구조) */
 .admin-split {
   display: grid;
@@ -211,6 +295,14 @@
 
 .admin-member-filter>span {
   flex: 1 1 auto;
+}
+
+/* 환불 대기 (예매 취소 + 결제 완료): 처리가 필요한 건이라 메인 빨강으로 강조 */
+.status-badge.pay-refund-pending {
+  border-color: var(--admin-primary);
+  background: #fff1f2;
+  color: var(--admin-primary);
+  font-weight: 700;
 }
 
 /* ===================== 회원 상세 요약 카드 (AdminMemberSummary) ===================== */
@@ -568,6 +660,20 @@
   cursor: pointer;
 }
 
+.admin-pagination-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  color: var(--admin-sub);
+  font-size: 12px;
+}
+
+/* 현재 페이지는 눌러도 아무 일 없음 → 손가락 커서 대신 기본 커서 */
+.admin-pagination button[aria-current='page'] {
+  cursor: default;
+}
+
 .admin-pagination button:hover:not(:disabled) {
   border-color: var(--admin-dark);
 }
@@ -622,6 +728,48 @@
   margin: 0 0 18px;
   font-size: 18px;
   font-weight: 700;
+}
+
+/* 모달 제목줄 + 닫기(✕). 긴 모달에서 스크롤해도 위에 붙어 있게 */
+.admin-modal-header {
+  position: sticky;
+  top: -24px;                /* .admin-modal 의 padding 만큼 올려서 맨 위에 딱 붙게 */
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -24px -24px 18px;  /* 모달 padding 을 상쇄해서 가로 끝까지 */
+  padding: 20px 24px 14px;
+  border-bottom: 1px solid var(--admin-line);
+  background: #fff;
+}
+
+.admin-modal-header h2 {
+  margin: 0;
+}
+
+.admin-modal-close {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--admin-radius-sm);
+  background: transparent;
+  color: var(--admin-sub);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.admin-modal-close:hover:not(:disabled) {
+  background: var(--admin-head);
+  color: var(--admin-text);
+}
+
+.admin-modal-close:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* 넓은 모달 (공연 등록처럼 입력칸이 많은 폼) */
@@ -922,6 +1070,68 @@
   color: var(--admin-sub);
 }
 
+/* ===== 대시보드 요약 카드: 누르면 상세로 ===== */
+.dashboard-card.is-link {
+  position: relative;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.dashboard-card.is-link:hover,
+.dashboard-card.is-link:focus-within {
+  border-color: var(--admin-dark);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+/* 제목 링크의 클릭 영역을 카드 전체로 넓힘 */
+.dashboard-card-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.dashboard-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.dashboard-card-link:focus-visible {
+  outline: none;
+}
+
+.dashboard-card.is-link:has(.dashboard-card-link:focus-visible) {
+  outline: 2px solid var(--admin-primary);
+  outline-offset: 2px;
+}
+
+/* 카드 안의 작은 링크 (환불 대기): 카드 링크 위에 떠서 따로 눌림 */
+.dashboard-card-sublink {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.dashboard-card-sublink:hover {
+  color: var(--admin-primary);
+  text-decoration: underline;
+}
+
+/* 오른쪽 위 › (누를 수 있다는 표시) */
+.dashboard-card-arrow {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  color: var(--admin-sub);
+  font-size: 16px;
+  transition: color 0.15s, transform 0.15s;
+}
+
+.dashboard-card.is-link:hover .dashboard-card-arrow {
+  color: var(--admin-text);
+  transform: translateX(2px);
+}
+
 .dashboard-charts {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
@@ -1114,6 +1324,23 @@
   border-bottom: 0;
 }
 
+/* 확인이 필요한 회차: 줄 전체 클릭 (표의 is-clickable 과 같은 느낌) */
+.dashboard-attention-list li.is-clickable {
+  margin: 0 -12px;
+  padding-inline: 12px;
+  border-radius: var(--admin-radius-sm);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.dashboard-attention-list li.is-clickable:hover {
+  background: var(--admin-head);
+}
+
+.dashboard-attention-list li.is-clickable:hover .admin-link {
+  color: var(--admin-primary);
+}
+
 .dashboard-attention-title {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1169,6 +1396,62 @@
 
 .perf-delete-btn:hover:not(:disabled) {
   background: #fff5f6;
+}
+
+/* ===== 공연 상세 패널: 회차 · 좌석 바로가기 ===== */
+.perf-schedule-box {
+  margin: 16px 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--admin-line);
+}
+
+.perf-schedule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.perf-schedule-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.perf-schedule-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.perf-schedule-list li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--admin-line);
+  font-size: 13px;
+}
+
+.perf-schedule-list li:last-child {
+  border-bottom: 0;
+}
+
+.perf-schedule-time {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.perf-schedule-seats {
+  color: var(--admin-sub);
+  white-space: nowrap;
+}
+
+.perf-schedule-list .perf-schedule-more {
+  display: block;
+  color: var(--admin-sub);
+  font-size: 12px;
 }
 
 /* ===================== 대시보드 차트 ===================== */
@@ -1561,6 +1844,38 @@ table.sr-only {
   font-weight: 700;
 }
 
+/* 환불 대기 정리 칸 */
+.booking-refund-pending {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--admin-primary);
+  border-radius: var(--admin-radius-sm);
+  background: #fff5f6;
+}
+
+.booking-refund-pending .admin-message {
+  margin: 0 0 10px;
+}
+
+.booking-refund-pending .admin-form-actions {
+  margin-top: 0;
+}
+
+/* 환불 대기 칸 버튼: 작게, 오른쪽 정렬 */
+.booking-refund-pending .admin-form-actions {
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.booking-refund-pending .admin-btn {
+  flex: 0 0 auto;      /* 칸 너비만큼 늘어나지 않게 */
+  width: auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
 
 /* =========================================================
    회차 등록 — 좌석 등급별 가격 (SeatPriceFields.jsx)
@@ -1626,6 +1941,17 @@ table.sr-only {
   grid-template-columns: 1fr 1fr auto;
   gap: 8px;
   align-items: center;
+}
+
+/* 가격 안내 아래 버튼 줄 (+ 등급 추가 · 홀 등급 모두 불러오기) */
+.admin-price-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-price-row select[aria-invalid='true'] {
+  border-color: var(--admin-primary);
 }
 
 /*
@@ -2623,6 +2949,71 @@ table.sr-only {
 .admin-suspicious-member-status {
   margin-left: 6px;
   vertical-align: middle;
+}
+
+/* ===== 판매 중지 사유: 칩 모양 선택 ===== */
+.admin-block-reason {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.admin-block-reason legend {
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.admin-block-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 공통 .admin-form label(세로 쌓기)보다 우선하도록 선택자를 구체적으로 */
+.admin-form .admin-block-reason-chips label {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  margin: 0;
+  padding: 7px 14px;
+  border: 1px solid #d6d6d6;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--admin-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.admin-form .admin-block-reason-chips label:hover {
+  border-color: var(--admin-dark);
+}
+
+/* 고른 칩: 메인 빨강 테두리 + 연분홍 바탕 (의심 예매 배지와 같은 톤) */
+.admin-form .admin-block-reason-chips label.is-checked {
+  border-color: var(--admin-primary);
+  background: #fff1f2;
+  color: var(--admin-primary);
+  font-weight: 700;
+}
+
+/* 진짜 라디오는 화면에서만 숨김 (Tab·←→·스크린리더는 그대로) */
+.admin-block-reason-chips input[type='radio'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 키보드로 이동했을 때 어디에 있는지 보이게 */
+.admin-block-reason-chips label:has(input:focus-visible) {
+  outline: 2px solid var(--admin-primary);
+  outline-offset: 2px;
 }
 
 @media (max-width: 900px) {

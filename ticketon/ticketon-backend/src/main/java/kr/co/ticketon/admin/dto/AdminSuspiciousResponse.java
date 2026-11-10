@@ -37,9 +37,6 @@ public record AdminSuspiciousResponse(
             long confirmedCount,
             long memberCancelCount,
             long expiredCount,
-            long maxSeatsInSchedule,      // 한 회차에서 가진 좌석 수 최대값 (기준 미만이면 0)
-            String maxSeatsPerformance,   // 그 회차의 공연명 (없으면 null)
-            LocalDateTime maxSeatsStartAt,// 그 회차 시작 시각 (없으면 null)
             long maxBurstCount,           // 10분 안 최대 예매 시도 수
             LocalDateTime lastBookingAt,
             List<SuspiciousType> reasons

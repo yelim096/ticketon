@@ -10,7 +10,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -20,22 +19,19 @@ import kr.co.ticketon.admin.constant.SuspiciousType;
 import kr.co.ticketon.admin.dto.AdminBookingTimeRow;
 import kr.co.ticketon.admin.dto.AdminSuspiciousCountRow;
 import kr.co.ticketon.admin.dto.AdminSuspiciousResponse;
-import kr.co.ticketon.admin.dto.AdminSuspiciousSeatRow;
-import kr.co.ticketon.admin.repository.AdminScheduleRepository;
 import kr.co.ticketon.admin.repository.AdminSuspiciousRepository;
 import kr.co.ticketon.booking.entity.BookingStatus;
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
 import kr.co.ticketon.member.entity.Role;
-import kr.co.ticketon.schedule.entity.PerformanceSchedule;
 import lombok.RequiredArgsConstructor;
 
 /*
  * 관리자 의심 예매 모니터링 (조회만).
- * 매크로·되팔이로 의심되는 회원을 4가지 기준(SuspiciousType)으로 골라서 보여준다.
+ * 매크로·되팔이로 의심되는 회원을 3가지 기준(SuspiciousType)으로 골라서 보여준다.
  * 정지 처리는 여기서 하지 않고, 화면에서 회원 상세(곽예림 님 화면)로 이동해서 한다.
  *
- * 쿼리 3~4번: 회원별 건수 1 + 회차 좌석 1 + (필요할 때) 예매 시각 1 + (필요할 때) 회차 정보 1
+ * 쿼리 1~2번: 회원별 건수 1 + (필요할 때) 예매 시각 1
  */
 @Service
 @RequiredArgsConstructor
@@ -48,11 +44,7 @@ public class AdminSuspiciousService {
     private static final Duration BURST_WINDOW = Duration.ofMinutes(10);
     private static final String CANCELLED_BY_MEMBER = "MEMBER";   // 박지민 님 BookingCancelService 와 같은 값
 
-    /* 좌석을 "가지고 있는" 예매 상태 = 결제 대기 + 확정 */
-    private static final List<BookingStatus> HOLDING_STATUSES = List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED);
-
     private final AdminSuspiciousRepository suspiciousRepository;
-    private final AdminScheduleRepository scheduleRepository;     // 공연명·회차 시각 표시용 (조회만)
 
     public AdminSuspiciousResponse getSuspiciousMembers(LocalDate from, LocalDate to) {
         // ===== 1) 기간 정리 =====
@@ -69,17 +61,7 @@ public class AdminSuspiciousService {
                 BookingStatus.CONFIRMED, BookingStatus.CANCELLED, BookingStatus.EXPIRED,
                 CANCELLED_BY_MEMBER);
 
-        // ===== 3) 한 회차 좌석 과다 → 회원별로 좌석이 가장 많은 회차 하나만 남김 =====
-        Map<Long, AdminSuspiciousSeatRow> maxSeatByMember = suspiciousRepository.findSeatOverLimit(
-                        fromTime, toTime, Role.USER, HOLDING_STATUSES,
-                        SuspiciousType.SEAT_OVER_LIMIT.getThreshold())
-                .stream()
-                .collect(Collectors.toMap(
-                        AdminSuspiciousSeatRow::memberId,
-                        Function.identity(),
-                        (a, b) -> a.seatCount() >= b.seatCount() ? a : b));   // 같은 회원이 여러 회차면 큰 쪽
-
-        // ===== 4) 짧은 시간 연속 예매 → 예매 시도가 기준 이상인 회원만 계산 =====
+        // ===== 3) 짧은 시간 연속 예매 → 예매 시도가 기준 이상인 회원만 계산 =====
         List<Long> burstCandidates = counts.stream()
                 .filter(c -> SuspiciousType.BURST.isOver(c.bookingCount()))
                 .map(AdminSuspiciousCountRow::memberId)
@@ -88,18 +70,9 @@ public class AdminSuspiciousService {
                 ? Map.of()
                 : maxBurstByMember(suspiciousRepository.findBookingTimes(burstCandidates, fromTime, toTime));
 
-        // ===== 5) 공연명·회차 시각 (좌석 과다 회원이 있을 때만) =====
-        Map<Long, PerformanceSchedule> schedules = maxSeatByMember.isEmpty()
-                ? Map.of()
-                : scheduleRepository.findWithPerformanceByIdIn(
-                        maxSeatByMember.values().stream().map(AdminSuspiciousSeatRow::scheduleId).toList())
-                .stream()
-                .collect(Collectors.toMap(PerformanceSchedule::getScheduleId, Function.identity()));
-
-        // ===== 6) 회원 한 명씩 사유를 붙이고, 사유가 있는 회원만 남김 =====
+        // ===== 4) 회원 한 명씩 사유를 붙이고, 사유가 있는 회원만 남김 =====
         List<AdminSuspiciousResponse.SuspiciousMember> members = counts.stream()
-                .map(c -> toMember(c, maxSeatByMember.get(c.memberId()),
-                        burstByMember.getOrDefault(c.memberId(), 0L), schedules))
+                .map(c -> toMember(c, burstByMember.getOrDefault(c.memberId(), 0L)))
                 .filter(m -> !m.reasons().isEmpty())
                 .sorted(Comparator
                         .comparingInt((AdminSuspiciousResponse.SuspiciousMember m) -> m.reasons().size()).reversed()
@@ -116,28 +89,18 @@ public class AdminSuspiciousService {
 
     // ===================== 내부 메서드 =====================
 
-    private AdminSuspiciousResponse.SuspiciousMember toMember(AdminSuspiciousCountRow c,
-                                                              AdminSuspiciousSeatRow seat,
-                                                              long burst,
-                                                              Map<Long, PerformanceSchedule> schedules) {
+    private AdminSuspiciousResponse.SuspiciousMember toMember(AdminSuspiciousCountRow c, long burst) {
         long bookingCount = nz(c.bookingCount());
         long cancelOrExpired = nz(c.memberCancelCount()) + nz(c.expiredCount());
-        long maxSeats = seat != null ? seat.seatCount() : 0L;
 
         List<SuspiciousType> reasons = new ArrayList<>();
         if (SuspiciousType.MANY_BOOKINGS.isOver(bookingCount)) reasons.add(SuspiciousType.MANY_BOOKINGS);
         if (SuspiciousType.REPEAT_CANCEL.isOver(cancelOrExpired)) reasons.add(SuspiciousType.REPEAT_CANCEL);
-        if (SuspiciousType.SEAT_OVER_LIMIT.isOver(maxSeats)) reasons.add(SuspiciousType.SEAT_OVER_LIMIT);
         if (SuspiciousType.BURST.isOver(burst)) reasons.add(SuspiciousType.BURST);
-
-        PerformanceSchedule schedule = seat != null ? schedules.get(seat.scheduleId()) : null;
 
         return new AdminSuspiciousResponse.SuspiciousMember(
                 c.memberId(), c.loginId(), c.name(), c.memberStatus(),
                 bookingCount, nz(c.confirmedCount()), nz(c.memberCancelCount()), nz(c.expiredCount()),
-                maxSeats,
-                schedule != null ? schedule.getPerformance().getPrfnm() : null,
-                schedule != null ? schedule.getStartAt() : null,
                 burst,
                 c.lastBookingAt(),
                 reasons);

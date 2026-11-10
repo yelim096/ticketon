@@ -107,4 +107,13 @@ public class AdminScheduleController {
     public ApiResponse<AdminScheduleResponse> cancelSchedule(@PathVariable Long scheduleId) {
         return ApiResponse.ok(adminScheduleService.cancelSchedule(scheduleId));
     }
+
+    /*
+     * 회차 수정 폼용: 이 회차 좌석의 등급별 좌석 수 + 지금 가격
+     * 예) GET /api/admin/schedules/12/seat-prices
+     */
+    @GetMapping("/schedules/{scheduleId}/seat-prices")
+    public ApiResponse<AdminSeatPriceResponse> getScheduleSeatPrices(@PathVariable Long scheduleId) {
+        return ApiResponse.ok(adminScheduleService.getScheduleSeatPrices(scheduleId));
+    }
 }

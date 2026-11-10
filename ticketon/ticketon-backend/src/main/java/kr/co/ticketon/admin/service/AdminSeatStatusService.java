@@ -14,6 +14,7 @@ import kr.co.ticketon.admin.dto.AdminSeatStatusResponse;
 import kr.co.ticketon.admin.dto.AdminSeatStatusRow;
 import kr.co.ticketon.admin.repository.AdminScheduleRepository;
 import kr.co.ticketon.admin.repository.AdminScheduleSeatRepository;
+import kr.co.ticketon.admin.repository.AdminSeatBlockRepository;
 import kr.co.ticketon.admin.repository.AdminSeatStatusRepository;
 import kr.co.ticketon.admin.repository.AdminVenueSeatRepository;
 import kr.co.ticketon.booking.entity.BookingStatus;
@@ -31,6 +32,7 @@ import lombok.extern.slf4j.Slf4j;
  *   선점 중(HELD)·예매 완료(BOOKED) 좌석은 회원 결제와 엮여 있어 건드리지 않는다 (skipped 로 알려 줌)
  * - 판매 재개: BLOCKED → AVAILABLE. 취소된 회차는 불가 (회차 취소 때 막은 좌석이 다시 팔리면 안 됨)
  * - BLOCKED 좌석은 회원 좌석 선택 화면에서 선택 불가로 보이고, 회차 목록의 "남은 좌석"에서도 빠진다
+ * - 판매 중지 사유는 admin_seat_block 에 저장 (중지된 좌석만, 재개하면 삭제). 회차 취소로 막힌 좌석은 사유 없음
  */
 @Slf4j
 @Service
@@ -44,6 +46,7 @@ public class AdminSeatStatusService {
     private final AdminScheduleSeatRepository scheduleSeatRepository;
     private final AdminVenueSeatRepository venueSeatRepository;
     private final AdminSeatStatusRepository seatStatusRepository;
+    private final AdminSeatBlockRepository seatBlockRepository;      // 판매 중지 사유
 
     // ===================== 좌석 현황 =====================
 
@@ -71,14 +74,26 @@ public class AdminSeatStatusService {
 
     // ===================== 판매 중지·재개 =====================
 
+    /* 판매 중지 + 실제로 중지된 좌석에 사유 저장 (같은 트랜잭션 → 사유 저장이 실패하면 중지도 취소) */
     @Transactional
-    public AdminSeatBlockResponse block(Long scheduleId, List<Long> seatIds) {
-        return change(scheduleId, seatIds, ScheduleSeatStatus.AVAILABLE, ScheduleSeatStatus.BLOCKED);
+    public AdminSeatBlockResponse block(Long scheduleId, List<Long> seatIds, String reason, Long adminId) {
+        String trimmed = reason.trim();
+        AdminSeatBlockResponse result = change(scheduleId, seatIds, ScheduleSeatStatus.AVAILABLE, ScheduleSeatStatus.BLOCKED);
+        if (result.changed() > 0) {
+            seatBlockRepository.saveReasons(scheduleId, new LinkedHashSet<>(seatIds), trimmed, adminId, LocalDateTime.now());
+        }
+        log.info("[관리자 좌석 판매 중지 사유] scheduleId={} adminId={} reason={}", scheduleId, adminId, trimmed);
+        return result;
     }
 
+    /* 판매 재개 + 풀린 좌석의 사유 삭제 */
     @Transactional
     public AdminSeatBlockResponse unblock(Long scheduleId, List<Long> seatIds) {
-        return change(scheduleId, seatIds, ScheduleSeatStatus.BLOCKED, ScheduleSeatStatus.AVAILABLE);
+        AdminSeatBlockResponse result = change(scheduleId, seatIds, ScheduleSeatStatus.BLOCKED, ScheduleSeatStatus.AVAILABLE);
+        if (result.changed() > 0) {
+            seatBlockRepository.deleteReasons(scheduleId, new LinkedHashSet<>(seatIds));
+        }
+        return result;
     }
 
     // ===================== 내부 메서드 =====================

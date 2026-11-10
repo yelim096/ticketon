@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { getFaqs } from '../../services/supportService';
 import { errorText } from '../../api/api';
+import Pagination from '../../components/common/Pagination';
 import './FaqPage.css';
 
 const ALL = '전체';
+const PAGE_SIZE = 10; 
 
 export default function FaqPage() {
   const [faqs, setFaqs] = useState([]);           // 서버에서 받은 FAQ 전체
@@ -13,6 +15,7 @@ export default function FaqPage() {
   const [category, setCategory] = useState(ALL);  // 선택한 카테고리 탭
   const [keyword, setKeyword] = useState('');     // 검색어
   const [openId, setOpenId] = useState(null);     // 펼쳐진 FAQ의 id (한 번에 하나만)
+  const [page, setPage] = useState(0);
 
   // 화면이 처음 열릴 때 목록 불러오기
   useEffect(() => {
@@ -44,6 +47,17 @@ export default function FaqPage() {
     return matchCategory && matchKeyword;
   });
 
+  // 걸러낸 목록을 페이지로 나누기 (검색 결과가 줄어 지금 페이지가 없어지면 마지막 페이지로)
+  const totalPages = Math.ceil(filteredFaqs.length / PAGE_SIZE);
+  const currentPage = Math.min(page, Math.max(totalPages - 1, 0));
+  const pageFaqs = filteredFaqs.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+
+  const changePage = (next) => {
+    setPage(next);
+    setOpenId(null);   // 다른 페이지로 가면 펼친 것 닫기
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   // 같은 질문을 다시 누르면 닫히고, 다른 질문을 누르면 그것만 열림
   const toggle = (id) => {
     setOpenId((prev) => (prev === id ? null : id));
@@ -52,6 +66,7 @@ export default function FaqPage() {
   const selectCategory = (name) => {
     setCategory(name);
     setOpenId(null); // 탭을 바꾸면 펼친 것 닫기
+    setPage(0);      // 탭을 바꾸면 1페이지부터
   };
 
   if (loading) return <p>불러오는 중...</p>;
@@ -82,7 +97,10 @@ export default function FaqPage() {
         type="search"
         className="faq-search"
         value={keyword}
-        onChange={(e) => setKeyword(e.target.value)}
+        onChange={(e) => {
+          setKeyword(e.target.value);
+          setPage(0);   // 검색어가 바뀌면 1페이지부터
+        }}
         placeholder="궁금한 내용을 검색해 보세요"
       />
 
@@ -93,7 +111,7 @@ export default function FaqPage() {
         </p>
       ) : (
         <ul className="faq-list">
-          {filteredFaqs.map((faq) => {
+          {pageFaqs.map((faq) => {
             const isOpen = openId === faq.id;
             return (
               <li key={faq.id} className={isOpen ? 'open' : ''}>
@@ -117,6 +135,7 @@ export default function FaqPage() {
           })}
         </ul>
       )}
+      <Pagination page={currentPage} totalPages={totalPages} onChange={changePage} />
     </section>
   );
 }

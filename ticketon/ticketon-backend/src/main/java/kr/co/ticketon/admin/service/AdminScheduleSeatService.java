@@ -1,5 +1,6 @@
 package kr.co.ticketon.admin.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -7,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import kr.co.ticketon.admin.dto.AdminScheduleGradePrice;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -237,5 +239,65 @@ public class AdminScheduleSeatService {
     public String placeOfSchedule(Long scheduleId) {
         List<String> placeIds = scheduleSeatRepository.findPlaceIdsOfSchedule(scheduleId);
         return placeIds.isEmpty() ? null : placeIds.get(0);
+    }
+
+    // ===================== 회차 수정: 등급별 가격 =====================
+
+    /*
+     * 회차 수정 화면: 이 회차 좌석의 등급별 좌석 수 + 지금 가격.
+     * 화면의 SeatPriceFields 를 그대로 쓰도록 등록 화면과 같은 모양(AdminSeatPriceResponse)으로 준다
+     *   autoPrice 자리에 "지금 가격" (등급 안에서 가격이 섞여 있으면 null → 화면에서 빈칸)
+     */
+    public AdminSeatPriceResponse currentPrices(Long scheduleId, String priceGuidance) {
+        List<AdminScheduleGradePrice> rows = scheduleSeatRepository.findGradePrices(scheduleId);
+        if (rows.isEmpty()) {
+            return AdminSeatPriceResponse.noSeats(priceGuidance);
+        }
+
+        List<AdminSeatPriceResponse.Grade> grades = rows.stream()
+                .map(r -> new AdminSeatPriceResponse.Grade(
+                        r.grade(),
+                        r.seatCount(),
+                        r.minPrice().compareTo(r.maxPrice()) == 0 ? r.minPrice().longValue() : null))
+                .toList();
+        long total = rows.stream().mapToLong(AdminScheduleGradePrice::seatCount).sum();
+        String placeId = placeOfSchedule(scheduleId);
+        String placeName = venueSeatRepository.findPlaceName(placeId).orElse(placeId);
+
+        return new AdminSeatPriceResponse(placeId, placeName, priceGuidance, total, grades);
+    }
+
+    /*
+     * 회차 수정: 요청에 담긴 등급만 가격을 바꾼다 (호출하는 쪽 트랜잭션 안 → 실패하면 시간 수정도 취소).
+     * 등급 이름은 등록과 같이 "VIP석"·"vip" 로 와도 된다. 이 회차에 없는 등급은 무시
+     */
+    @Transactional
+    public void updatePrices(Long scheduleId, Map<String, Long> requestedPrices) {
+        if (requestedPrices == null || requestedPrices.isEmpty()) {
+            return;
+        }
+
+        // { 비교용 이름 : 실제 seat_grade 값 }
+        Map<String, String> gradeByKey = new HashMap<>();
+        for (AdminScheduleGradePrice row : scheduleSeatRepository.findGradePrices(scheduleId)) {
+            gradeByKey.put(SeatPriceParser.normalize(row.grade()), row.grade());
+        }
+
+        // 먼저 전부 검사하고 나서 바꾼다 (중간에 막혀서 일부 등급만 UPDATE 쿼리가 나가는 일이 없게)
+        Map<String, Long> changes = new LinkedHashMap<>();
+        requestedPrices.forEach((requestedGrade, price) -> {
+            String grade = gradeByKey.get(SeatPriceParser.normalize(requestedGrade));
+            if (grade == null || price == null) {
+                return;
+            }
+            if (price < 0 || price > MAX_PRICE) {
+                throw BusinessException.withArgs(ErrorCode.SEAT_PRICE_INVALID, grade, MAX_PRICE);
+            }
+            changes.put(grade, price);
+        });
+
+        LocalDateTime now = LocalDateTime.now();
+        changes.forEach((grade, price) -> scheduleSeatRepository.updatePrice(
+                scheduleId, grade, BigDecimal.valueOf(price), ScheduleSeatStatus.BOOKED, now));
     }
 }

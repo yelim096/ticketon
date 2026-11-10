@@ -22,6 +22,9 @@ import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
 import kr.co.ticketon.seat.repository.ScheduleSeatRepository;
 import kr.co.ticketon.ticket.entity.TicketStatus;
 import kr.co.ticketon.ticket.repository.TicketRepository;
+import kr.co.ticketon.admin.dto.AdminRefundResolveRequest;
+import kr.co.ticketon.ticket.entity.Ticket;
+import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
 
 /*
@@ -39,6 +42,8 @@ import lombok.RequiredArgsConstructor;
  *   PG 환불은 외부 결제사에 실제로 돈을 돌려주는 요청이라 DB처럼 롤백이 안 된다.
  *   그래서 "실패할 수 있는 검사"를 전부 먼저 끝내고, PG 환불은 마지막 쪽에서 한 번만 호출한다.
  */
+
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AdminBookingCancelService {
@@ -57,6 +62,56 @@ public class AdminBookingCancelService {
     @Transactional
     public void cancel(Long bookingId, AdminBookingCancelRequest request) {
         cancel(bookingId, request, null);
+    }
+
+
+    /*
+     * 환불 대기 정리: 예매는 취소(CANCELLED)됐는데 결제가 아직 결제 완료(PAID)인 건.
+     * 정상 흐름(회원·관리자 취소)에서는 환불과 취소가 한 트랜잭션이라 생기지 않고,
+     * DB 직접 수정·버그 등으로 어긋났을 때 관리자가 손으로 맞추는 용도.
+     *
+     * 환불 금액 = 결제 금액 - 취소 때 기록된 수수료(booking.cancelFee)
+     * 좌석은 취소 때 이미 반납됐으므로 건드리지 않는다.
+     * 사용 포인트 복구는 연승혁 님 SQL 이 "예매 CONFIRMED"일 때만 동작해서 여기서는 되지 않는다
+     *   → 필요하면 회원 상세의 [포인트 지급]으로 따로 돌려준다
+     */
+    @Transactional
+    public void resolveRefundPending(Long bookingId, AdminRefundResolveRequest request) {
+
+        // 1) 예매를 잠그고 조회 → 두 관리자가 동시에 눌러도 한 번만 처리
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.BOOKING_NOT_FOUND));
+
+        // 2) 환불 대기인지 확인: 예매 취소 + 최근 결제 PAID
+        Payment payment = paymentRepository.findFirstByBookingIdOrderByIdDesc(bookingId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND));
+        if (booking.getStatus() != BookingStatus.CANCELLED || payment.getStatus() != PaymentStatus.PAID) {
+            throw new BusinessException(ErrorCode.INVALID_PAYMENT_STATUS);
+        }
+
+        // 3) 환불 금액 확인 (실제 결제가 있었는데 0원 환불이면 포트원이 전액 취소로 볼 수 있어서 막음)
+        BigDecimal cancelFee = booking.getCancelFee() == null ? BigDecimal.ZERO : booking.getCancelFee();
+        BigDecimal refundAmount = payment.getAmount().subtract(cancelFee).max(BigDecimal.ZERO);
+        if (payment.getAmount().signum() > 0 && refundAmount.signum() == 0) {
+            throw new BusinessException(ErrorCode.REFUND_AMOUNT_INVALID);
+        }
+
+        String reason = request.reason().trim();
+        if (request.pgRefund()) {
+            // 4-1) 포트원에 환불 다시 요청 → 결제 REFUNDED → 티켓 CANCELLED (연승혁 님 로직 그대로)
+            //      PG 가 실패하면 예외 → 전부 롤백 → 환불 대기 그대로 남음
+            paymentService.refund(bookingId, cancelFee, "[환불 재처리] " + reason);
+        } else {
+            // 4-2) 이미 포트원 콘솔에서 환불한 경우: PG 호출 없이 상태만 맞춘다
+            payment.markRefunded(refundAmount);
+            List<Long> bookingSeatIds = bookingSeatRepository.findBookingSeatIdsByBookingId(bookingId);
+            if (!bookingSeatIds.isEmpty()) {
+                ticketRepository.findByBookingSeatIdInForUpdate(bookingSeatIds).forEach(Ticket::cancel);
+            }
+        }
+
+        log.info("[AUDIT] 환불 대기 정리: bookingId={} pgRefund={} refundAmount={} reason={}",
+                bookingId, request.pgRefund(), refundAmount, reason);
     }
 
     /*
