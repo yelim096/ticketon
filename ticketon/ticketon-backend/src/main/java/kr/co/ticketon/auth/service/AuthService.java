@@ -18,6 +18,7 @@ import kr.co.ticketon.global.util.ClientIpUtil;
 import kr.co.ticketon.global.util.NormalizeUtil;
 import kr.co.ticketon.member.dto.MemberDto;
 import kr.co.ticketon.member.entity.Member;
+import kr.co.ticketon.member.entity.Role;
 import kr.co.ticketon.member.entity.VerificationType;
 import kr.co.ticketon.member.repository.MemberRepository;
 import lombok.RequiredArgsConstructor;
@@ -134,7 +135,10 @@ public class AuthService {
      * 로그인. 성공하면 토큰 쿠키를 응답에 싣는다.
      * 실패 시 응답 data 에 { "captchaRequired": true/false } 를 담아 프런트가 보안문자 표시 여부를 알 수 있게 한다.
      * 존재하지 않는 아이디, 틀린 비밀번호는 같은 오류(LOGIN_FAILED)로 응답한다.
-     * 회원·관리자 모두 이 로그인 하나로 들어오고, 화면은 응답의 role 로 이동할 곳을 정한다.
+     * 회원 로그인(POST /api/auth/login)과 관리자 로그인(POST /api/auth/admin/login)은 화면·주소가 따로다.
+     * - 회원 로그인에 관리자 계정 → ADMIN_LOGIN_REQUIRED (비밀번호까지 맞았을 때만 알려 준다)
+     * - 관리자 로그인에 일반 회원 계정 → 틀린 비밀번호와 같은 LOGIN_FAILED (실패 횟수에도 포함).
+     *   관리자 화면에서는 회원 아이디가 있는지조차 알 수 없게 한다.
      *
      * @param request       id, password
      * @param captchaId     보안문자가 필요할 때만 (X-Captcha-Id 헤더)
@@ -142,6 +146,15 @@ public class AuthService {
      */
     @Transactional(noRollbackFor = BusinessException.class)
     public MemberDto login(MemberDto request, String captchaId, String captchaAnswer,
+                           HttpServletResponse response) {
+        return login(request, captchaId, captchaAnswer, false, response);
+    }
+
+    /**
+     * @param adminLogin true = 관리자 로그인 화면에서 온 요청 (ADMIN 계정만 통과)
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public MemberDto login(MemberDto request, String captchaId, String captchaAnswer, boolean adminLogin,
                            HttpServletResponse response) {
         String loginId = NormalizeUtil.loginId(request.getId());
 
@@ -162,7 +175,8 @@ public class AuthService {
         // (없는 아이디만 빨리 실패하면 응답 시간으로 아이디가 있는지 알아낼 수 있다)
         String storedHash = member != null ? member.getPassword() : dummyHash();
         boolean passwordOk = passwordEncoder.matches(request.getPassword(), storedHash);
-        if (member == null || !passwordOk) {
+        boolean adminAccount = member != null && member.getRole() == Role.ADMIN;
+        if (member == null || !passwordOk || (adminLogin && !adminAccount)) {
             int failures = loginAttemptService.recordFailure(loginId);
             boolean captchaRequired = failures >= loginAttemptService.getCaptchaThreshold();
             log.info("[AUDIT] 로그인 실패: id={}, failures={}, ip={}", loginId, failures, ClientIpUtil.current());
@@ -171,6 +185,12 @@ public class AuthService {
         if (member.isSuspended()) {
             log.info("[AUDIT] 정지 회원 로그인 시도: memberId={}, ip={}", member.getId(), ClientIpUtil.current());
             throw new BusinessException(ErrorCode.MEMBER_SUSPENDED);
+        }
+        if (!adminLogin && adminAccount) {
+            throw new BusinessException(ErrorCode.ADMIN_LOGIN_REQUIRED);
+        }
+        if (adminLogin) {
+            log.info("[AUDIT] 관리자 로그인: memberId={}, ip={}", member.getId(), ClientIpUtil.current());
         }
 
         loginAttemptService.reset(loginId);

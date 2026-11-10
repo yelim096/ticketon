@@ -9,9 +9,10 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import kr.co.ticketon.auth.dto.VerificationDto;
 import kr.co.ticketon.global.exception.BusinessException;
@@ -87,8 +88,7 @@ public class VerificationService {
 
     private final VerificationRepository verificationRepository;
     private final MemberRepository memberRepository;
-    private final EmailVerificationSender emailSender;
-    private final SmsVerificationSender smsSender;
+    private final VerificationCodeDelivery codeDelivery;
 
 
     /** 서버 시작 시 발송 모드를 알려준다. (메일이 안 올 때 가장 먼저 확인) */
@@ -259,8 +259,7 @@ public class VerificationService {
         }
     }
 
-    /** 매일 04:00 만료 후 하루 지난 인증 행 정리 */
-    @Scheduled(cron = "0 0 4 * * *")
+    /** 만료 후 하루 지난 인증 행 정리. 매일 04:00 CleanupScheduler 가 서버 한 대에서만 부른다 */
     @Transactional
     public void deleteExpired() {
         int deleted = verificationRepository.deleteExpiredBefore(LocalDateTime.now().minusDays(1));
@@ -330,12 +329,25 @@ public class VerificationService {
         }
     }
 
+    /**
+     * 인증번호 발송 예약. 실제 발송(Gmail SMTP·솔라피)은 DB 저장이 끝난(커밋) 뒤 별도 스레드에서 한다.
+     * → 메일·문자 서버가 느려도 '인증번호 받기' 응답은 바로 나가고, 발송 실패는 VerificationCodeDelivery 가 재시도·기록한다.
+     * 문자 하루 상한은 여기서 바로 확인한다 (넘으면 SMS_DAILY_LIMIT 응답).
+     */
     private void deliver(VerificationType type, String target, String code) {
-        if (type == VerificationType.EMAIL) {
-            emailSender.send(target, code);
-        } else {
+        if (type == VerificationType.SMS) {
             reserveSmsQuota();
-            smsSender.send(target, code);
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            // 커밋 전에 보내면, 저장이 실패(롤백)했을 때 쓸 수 없는 번호가 사용자에게 가 버린다
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    codeDelivery.deliverAsync(type, target, code);
+                }
+            });
+        } else {
+            codeDelivery.deliverAsync(type, target, code);
         }
     }
 

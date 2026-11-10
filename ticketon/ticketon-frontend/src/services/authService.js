@@ -8,13 +8,19 @@ import { authPaths } from "../api/endpoints";
 */
 export { logout };
 
-// 로그인. 보안문자가 필요할 때(실패 5회 이상)만 captcha = { captchaId, answer } 를 함께 보낸다
-export const login = ({ id, password }, captcha) =>
+// 보안문자가 필요할 때(실패 5회 이상)만 captcha = { captchaId, answer } 를 헤더로 함께 보낸다
+const loginTo = (path, { id, password }, captcha) =>
     api.post(
-        authPaths.login,
+        path,
         { id, password },
         captcha ? { headers: { "X-Captcha-Id": captcha.captchaId, "X-Captcha-Answer": captcha.answer } } : undefined
     );
+
+// 회원 로그인 (관리자 계정은 ADMIN_LOGIN_REQUIRED)
+export const login = (form, captcha) => loginTo(authPaths.login, form, captcha);
+
+// 관리자 로그인 (ADMIN 계정만, 일반 회원 계정은 LOGIN_FAILED)
+export const adminLogin = (form, captcha) => loginTo(authPaths.adminLogin, form, captcha);
 
 // 로그인 보안문자 발급 → data.data = { captchaId, image, expiresInSeconds }
 export const getLoginCaptcha = () => api.get(authPaths.captcha);

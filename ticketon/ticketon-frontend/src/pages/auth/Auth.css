@@ -482,6 +482,25 @@ section.panel .message::before {
     text-decoration: underline;
 }
 
+/* 회원 로그인 맨 아래: 관리자 로그인으로 가는 작은 링크 (회원 링크보다 눈에 덜 띄게) */
+.auth .auth-admin-link {
+    margin: 18px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--to-field-line);
+    text-align: center;
+    font-size: 13px;
+}
+
+.auth .auth-admin-link a {
+    color: var(--to-sub);
+    text-decoration: none;
+}
+
+.auth .auth-admin-link a:hover {
+    color: var(--to-black);
+    text-decoration: underline;
+}
+
 /* ===== 인증 방법 선택: 검정 세그먼트 버튼 ===== */
 .auth .type-select {
     margin: 22px 0 0;

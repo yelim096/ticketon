@@ -192,7 +192,7 @@ export default function AdminLayout() {
   const handleLogout = async () => {
     try {
       await serverLogout();
-      navigate('/');
+      navigate('/admin/login');
     } catch (e) {
       alert(errorText(e));
     }

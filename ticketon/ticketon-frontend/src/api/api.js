@@ -13,9 +13,8 @@ export const api = axios.create({
     withCredentials: true, // HttpOnly 쿠키(access_token, refresh_token) 전송
     // axios 는 기본으로 XSRF-TOKEN 쿠키를 직접 읽어 X-XSRF-TOKEN 헤더를 '덮어쓴다'.
     // 쿠키가 여러 개 남아 있으면 엉뚱한 값이 들어가 CSRF_TOKEN_INVALID 가 되므로 끄고,
-    // 아래 요청 인터셉터가 서버(/auth/csrf)에서 받은 토큰만 넣는다. (지우지 말 것)
+    // 아래 요청 인터셉터가 서버(/auth/csrf)에서 받은 토큰만 넣는다.
     withXSRFToken: false,
-    xsrfCookieName: null,
 });
 
 // 응답 형식이 다를 때 보여줄 안내 (8080 에 다른 서버가 떠 있거나 vite 프록시가 적용되지 않은 경우)
@@ -26,9 +25,13 @@ const WRONG_SERVER =
 const preview = (data) =>
     (typeof data === "string" ? data : JSON.stringify(data) ?? "(빈 응답)").replace(/\s+/g, " ").slice(0, 120);
 
-let token = null; // 서버(/auth/csrf)가 알려 준 CSRF 토큰. 변경 요청의 X-XSRF-TOKEN 헤더에 넣는다
+let token = null;
 let csrfPromise = null;
 // 브라우저의 XSRF-TOKEN 쿠키 값 (서버가 비교하는 값 그 자체). 없으면 null
+function readCsrfCookie() {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : null;
+}
 let refreshPromise = null;
 
 // 로그인 확인(refresh·내 정보) 응답을 기다리는 최대 시간. 넘으면 하얀 화면에서 멈추지 않고 서버 연결 오류 화면을 보여 준다
@@ -45,18 +48,26 @@ function loadCsrfToken() {
     return csrfPromise;
 }
 
-/*
-CSRF 토큰 처리 (변경 요청 POST·PUT·PATCH·DELETE)
-- 헤더에는 서버(/auth/csrf)가 알려 준 토큰만 넣는다. 브라우저 쿠키(document.cookie)는 읽지 않는다.
-  /auth/csrf 는 서버가 그 요청에서 실제로 받은 XSRF-TOKEN 쿠키 기준의 값을 돌려주므로,
-  옛 쿠키가 여러 개 남아 있거나 다른 탭이 쿠키를 바꿔도 서버가 비교하는 값과 같다.
-- 처음 한 번만 받아 두고 계속 쓴다. 서버가 CSRF_TOKEN_INVALID 로 거절하면
-  아래 응답 인터셉터가 토큰을 비우고 새로 받아 그 요청을 한 번만 다시 보낸다.
-*/
 api.interceptors.request.use(async (config) => {
     if (!["get", "head", "options"].includes(config.method?.toLowerCase())) {
-        if (!token) await loadCsrfToken();
-        config.headers["X-XSRF-TOKEN"] = token;
+        // 현재 브라우저의 CSRF 쿠키 확인
+        let cookieToken = readCsrfCookie();
+
+        // 쿠키가 없으면 서버에서 새 토큰 발급 (쿠키를 못 읽는 환경이면 응답으로 받은 토큰을 쓴다)
+        if (!cookieToken) {
+            await loadCsrfToken();
+            cookieToken = readCsrfCookie() ?? token;
+        }
+
+        // 발급 이후에도 쿠키가 없다면 요청 중단
+        if (!cookieToken) {
+            throw new Error("CSRF 쿠키를 찾을 수 없습니다.");
+        }
+
+        // 항상 현재 쿠키 값과 동일한 값을 헤더에 설정
+        token = cookieToken;
+
+        config.headers["X-XSRF-TOKEN"] = cookieToken;
     }
 
     return config;
@@ -127,15 +138,11 @@ api.interceptors.response.use(
         if (error.response?.status === 403 && error.response.data?.code === "CSRF_TOKEN_INVALID" &&
             config && !config._csrfRetry) {
             config._csrfRetry = true;
-            // 서버가 403 응답에 '이 요청에서 받아 줄 토큰'(data.token)을 담아 준다 → 그 값으로 다시 보낸다
-            // (없으면 /auth/csrf 로 새로 받는다)
-            token = error.response.data?.data?.token ?? null;
-            if (!token) {
-                try {
-                    await loadCsrfToken();
-                } catch {
-                    return Promise.reject(error);
-                }
+            token = null;
+            try {
+                await loadCsrfToken();
+            } catch {
+                return Promise.reject(error);
             }
             return api(config);
         }
@@ -176,6 +183,12 @@ function notifySessionEnded() {
     alert("다른 기기에서 같은 아이디로 로그인했거나 로그인 시간이 만료되어 로그아웃되었습니다.\n다시 로그인해 주세요.");
 }
 
+/* "아이디 저장" localStorage 키 (회원·관리자 로그인 화면이 따로 저장). 로그아웃하면 둘 다 지운다 */
+export const SAVED_ID_KEYS = {
+    member: "ticketon.savedId",
+    admin: "ticketon.savedAdminId",
+};
+
 export async function logout() {
     if (refreshPromise) {
         try { await refreshPromise; } catch { /* 서버 로그아웃으로 쿠키를 정리한다. */ }
@@ -183,15 +196,20 @@ export async function logout() {
     try {
         await api.post("/auth/logout");
     } finally {
+        // 로그아웃하면 "아이디 저장"도 해제 (다음 로그인 화면은 빈 칸 · 체크 해제)
+        try {
+            Object.values(SAVED_ID_KEYS).forEach((key) => localStorage.removeItem(key));
+        } catch { /* 저장소를 쓸 수 없는 환경 */ }
         useAuth.getState().logout();
     }
 }
 
 /*
 로그인 유지: access_token(30분)이 끝나기 전에 미리 갱신해서 401 이 생기지 않게 한다.
-- 4분마다 /auth/refresh 호출 → 서버는 access 가 5분 넘게 남았으면 그대로 두고, 5분 이하일 때만 새로 발급한다.
+- 4분마다 /auth/refresh 호출 → 서버는 access 가 5분 넘게 남았으면 그대로 두고, 5분 이하일 때만 새로 발급한다
+  (TokenService.ROTATE_BEFORE). 그래서 만료 전에 반드시 한 번은 갱신된다.
 - 탭을 다시 열었을 때(절전·다른 탭에 오래 있다가 돌아온 경우)도 바로 한 번 확인한다.
-- 로그인 상태일 때만 동작한다.
+- 로그인 상태일 때만 동작하고, 로그아웃하면 멈춘다.
 */
 const KEEP_ALIVE_MS = 4 * 60 * 1000;
 let keepAliveTimer = null;
@@ -199,11 +217,12 @@ let keepAliveTimer = null;
 function keepAlive() {
     if (!useAuth.getState().user) return;
     refresh().catch((e) => {
-        // refresh 토큰도 끝났거나 다른 기기에서 로그인함 → 로그아웃 처리
+        // refresh 토큰도 끝났거나 다른 기기에서 같은 아이디로 로그인함 → 로그아웃 처리
         if (e.response?.status === 401) {
             useAuth.getState().logout();
             notifySessionEnded();
         }
+        // 그 밖의 오류(서버 꺼짐 등)는 다음 주기에 다시 시도한다
     });
 }
 

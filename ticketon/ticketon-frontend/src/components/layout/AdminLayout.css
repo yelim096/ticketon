@@ -101,6 +101,24 @@
 }
 
 /* ===================== 메뉴 영역 ===================== */
+.admin-sidebar-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .25) transparent;
+}
+
+.admin-sidebar-nav::-webkit-scrollbar {
+  width: 6px;
+}
+
+.admin-sidebar-nav::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgba(255, 255, 255, .25);
+}
 
 .admin-nav-group {
   margin-top: 12px;
@@ -436,29 +454,36 @@
   .admin-collapse-button {
     min-height: 38px;
   }
+  
 }
 
 /* ===================== 모바일 ===================== */
 
 @media (max-width: 760px) {
 
+  /* 모바일에서는 사이드바 접기 상태 무시 */
   .admin-shell,
   .admin-shell--collapsed {
     --admin-sidebar-width: 0px;
   }
 
+  /* 사이드바 */
   .admin-sidebar {
     width: 270px;
     max-width: calc(100vw - 48px);
     height: 100vh;
     height: 100dvh;
+    flex: 0 0 270px;
     transform: translateX(-100%);
+    scrollbar-color: rgba(255, 255, 255, .25) transparent;
   }
 
+  /* 사이드바 열림 */
   .admin-sidebar.admin-sidebar--open {
     transform: translateX(0);
   }
 
+  /* 로고 영역 */
   .admin-sidebar-brand {
     height: 82px;
     min-height: 82px;
@@ -466,6 +491,7 @@
     padding: 12px 18px;
   }
 
+  /* 메뉴 영역 */
   .admin-sidebar-nav {
     overflow-y: auto;
     overflow-x: hidden;
@@ -480,32 +506,57 @@
     min-height: 42px;
   }
 
+  /* PC 접힘 스타일이 모바일에 영향을 주지 않도록 복구 */
   .admin-shell--collapsed .admin-sidebar-brand {
     justify-content: space-between;
     padding: 12px 18px;
   }
 
-  .admin-shell--collapsed .admin-brand-name,
-  .admin-shell--collapsed .admin-nav-label,
-  .admin-shell--collapsed .admin-nav-group-title {
-    display: initial;
+  .admin-shell--collapsed .admin-brand-link {
+    justify-content: center;
   }
 
-  .admin-shell--collapsed .admin-nav-link,
-  .admin-shell--collapsed .admin-collapse-button {
-    justify-content: flex-start;
-    padding-inline: 13px;
+  .admin-shell--collapsed .admin-brand-name {
+    display: block;
+  }
+
+  .admin-shell--collapsed .admin-brand-info small {
+    display: block;
+  }
+
+  .admin-shell--collapsed .admin-nav-label {
+    display: block;
   }
 
   .admin-shell--collapsed .admin-nav-group-title {
     display: block;
   }
 
+  .admin-shell--collapsed .admin-nav-link {
+    justify-content: flex-start;
+    padding-inline: 13px;
+  }
+
+  .admin-shell--collapsed .admin-sidebar-nav {
+    padding: 10px 12px;
+  }
+
+  .admin-shell--collapsed .admin-sidebar-bottom {
+    padding: 12px;
+  }
+
+  /* 모바일에서는 메뉴 접기 버튼 숨김 */
+  .admin-collapse-button {
+    display: none;
+  }
+
+  /* 메인 콘텐츠 */
   .admin-main-column {
     width: 100%;
     margin-left: 0;
   }
 
+  /* 모바일 메뉴 열기 버튼 */
   .admin-mobile-menu-button {
     display: inline-flex;
     align-items: center;
@@ -514,6 +565,7 @@
     background-color: white;
   }
 
+  /* 상단바 */
   .admin-topbar {
     position: sticky;
     background-color: black;
@@ -539,10 +591,12 @@
     display: none;
   }
 
+  /* 모바일 닫기 버튼 */
   .admin-mobile-close {
     display: block;
   }
 
+  /* 사이드바 배경 */
   .admin-sidebar-backdrop {
     display: block;
     position: fixed;
@@ -552,6 +606,18 @@
     height: 100%;
     border: 0;
     background: rgba(0, 0, 0, .42);
+  }
+
+    /* 접힌 메뉴의 알림 표시: 모바일에서도 숫자 대신 빨간 점 (아이콘 오른쪽 위) */
+  .admin-shell--collapsed .admin-nav-badge {
+    position: absolute;
+    top: calc(50% - 14px);
+    left: 30px;
+    min-width: 8px;
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    font-size: 0;
   }
 }
 

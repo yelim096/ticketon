@@ -20,8 +20,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
-import org.springframework.web.multipart.MultipartException;
-import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -98,29 +96,6 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.INVALID_INPUT, null);
     }
 
-    /**
-     * 파일 업로드 요청 오류 → 400 (이전에는 500 "서버 오류"로 나가 원인을 알 수 없었다)
-     * - MissingServletRequestPartException: multipart 요청에 file 파트가 없음
-     * - MultipartException: multipart 형식이 아님·본문 파싱 실패 (크기 초과는 아래 handleFileTooLarge)
-     */
-    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
-    public ResponseEntity<ApiResponse<Object>> handleMultipart(Exception e) {
-        log.debug("업로드 요청 오류: {}", e.getMessage());
-        return build(ErrorCode.INVALID_INPUT, null);
-    }
-
-    /**
-     * 서비스가 입력 검증으로 던진 IllegalArgumentException → 400 + 그 메시지
-     * (예: "지원하지 않는 이미지 확장자입니다." — 이전에는 500 "서버 오류"로 나가 관리자가 이유를 볼 수 없었다)
-     */
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ApiResponse<Object>> handleIllegalArgument(IllegalArgumentException e) {
-        log.debug("잘못된 입력: {}", e.getMessage());
-        String message = e.getMessage() != null && !e.getMessage().isBlank()
-                ? e.getMessage() : messageResolver.resolve(ErrorCode.INVALID_INPUT);
-        return ResponseEntity.status(ErrorCode.INVALID_INPUT.getStatus())
-                .body(ApiResponse.error(ErrorCode.INVALID_INPUT.name(), message, null));
-    }
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ApiResponse<Object>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
         return build(ErrorCode.METHOD_NOT_ALLOWED, null);

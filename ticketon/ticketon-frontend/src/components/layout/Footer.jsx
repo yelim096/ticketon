@@ -47,6 +47,10 @@ export default function Footer() {
             <Link to="/ticket-sales" onClick={() => window.scrollTo(0, 0)}>
               티켓판매안내
             </Link>
+            
+            <Link to="/admin/login" onClick={() => window.scrollTo(0, 0)}>
+              관리자 로그인
+            </Link>
           </nav>
         </div>
 

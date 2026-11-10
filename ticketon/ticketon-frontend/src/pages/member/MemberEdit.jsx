@@ -581,6 +581,7 @@ function AdminEdit() {
     const [busy, setBusy] = useState(false);
     const [showTokens, setShowTokens] = useState(false); // 로그인 기기 목록 펼침 여부 (처음엔 접어 둠)
     const [loadError, setLoadError] = useState(null); // 회원 조회 실패 → 없는 회원·서버 오류면 에러 화면
+    const [reloadKey, setReloadKey] = useState(0); // 에러 화면 '다시 시도' → 회원 정보만 다시 불러온다
     const fieldErrors = useFieldErrors(); // 저장할 때 서버 검증 오류(INVALID_INPUT) 칸별 메시지
 
     useEffect(() => {
@@ -602,7 +603,7 @@ function AdminEdit() {
         return () => {
             live = false;
         };
-    }, [memberId]);
+    }, [memberId, reloadKey]);
 
     const change = (e) => {
         fieldErrors.clear(e.target.name);
@@ -784,6 +785,12 @@ function AdminEdit() {
                             <dd>{(form.pointBalance ?? 0).toLocaleString()} P</dd>
                             <dt>가입일</dt>
                             <dd>{formatDateTime(form.createdAt)}</dd>
+                            <dt>약관 동의</dt>
+                            <dd>
+                                {form.termsAgreedAt
+                                    ? `${formatDateTime(form.termsAgreedAt)} (이용약관·개인정보·만 14세 이상)`
+                                    : "기록 없음 (동의 이력 저장 전 가입)"}
+                            </dd>
                             <dt>최근 로그인</dt>
                             <dd>{formatDateTime(form.lastLoginAt)}</dd>
                             <dt>주소</dt>

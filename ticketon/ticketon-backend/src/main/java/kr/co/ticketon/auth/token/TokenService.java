@@ -10,7 +10,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import kr.co.ticketon.member.entity.Role;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -181,7 +180,7 @@ public class TokenService {
     }
 
     /** 매일 04:30 만료된 로그인 기록 정리 */
-    @Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")
+    /** 만료된 로그인 기록 정리. 매일 04:30 CleanupScheduler 가 서버 한 대에서만 부른다 */
     @Transactional
     public void deleteExpiredTokens() {
         int deleted = refreshTokenRepository.deleteExpired(LocalDateTime.now());
