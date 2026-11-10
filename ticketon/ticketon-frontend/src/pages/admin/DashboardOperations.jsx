@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { errorText, formatDateTime } from '../../api/api';
 import { getDashboardOperations } from '../../services/adminService';
 
@@ -22,6 +22,7 @@ const percent = (part, whole) => (whole > 0 ? Math.round((part * 100) / whole) :
 const PREVIEW_COUNT = 3;   // 오늘 회차를 처음에 몇 개까지 보여 줄지
 
 export default function DashboardOperations({ dashboard }) {
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -45,9 +46,9 @@ export default function DashboardOperations({ dashboard }) {
 
   // 처리할 일 (0건이면 회색, 1건 이상이면 빨간 강조)
   const todos = [
-    { label: '환불 대기', count: dashboard.cancelPendingCount, to: '/admin/bookings', hint: '취소됐는데 결제가 아직 환불되지 않음' },
+    { label: '환불 대기', count: dashboard.cancelPendingCount, to: '/admin/bookings?status=CANCELLED&paymentStatus=PAID', hint: '취소됐는데 결제가 아직 환불되지 않음' },
     { label: '답변 대기 문의', count: dashboard.waitingInquiryCount, to: '/admin/inquiries?status=WAITING' },
-    { label: '결제 대기 예매', count: data?.pendingPaymentCount, to: '/admin/bookings', hint: '결제 화면에 있거나 기한 만료 처리 전' },
+    { label: '결제 대기 예매', count: data?.pendingPaymentCount, to: '/admin/bookings?status=PENDING', hint: '결제 화면에 있거나 기한 만료 처리 전' },
     { label: '환불 미완료 취소 회차', count: data?.refundRemainingCount, hint: '아래 목록의 [회차]에서 [환불 확인]' },
     { label: '좌석 없는 회차 (14일 내)', count: data?.noSeatScheduleCount, hint: '회원이 예매할 수 없음' },
   ];
@@ -183,24 +184,34 @@ export default function DashboardOperations({ dashboard }) {
               확인이 필요한 회차 <small>(종류별 최대 5건)</small>
             </h2>
           </div>
+          <p className="sr-only">줄을 누르면 그 공연의 회차 관리로 이동합니다.</p>
           <ul className="dashboard-attention-list">
-            {attention.map((a) => (
-              <li key={`${a.type}-${a.scheduleId}`}>
-                <span className={`admin-badge ${a.type === 'REFUND_REMAINING' ? 'status-pending' : ''}`}>
-                  {ATTENTION_LABEL[a.type] ?? a.type}
-                </span>
-                <span className="dashboard-attention-title">
-                  {a.performanceTitle} <span className="cell-sub">· {formatDateTime(a.startAt)}</span>
-                </span>
-                <span className="cell-sub">
-                  {a.type === 'REFUND_REMAINING' ? `남은 확정 예매 ${a.count}건` : '좌석이 없어 예매 불가'}
-                </span>
-                <Link className="admin-link" to={`/admin/performances/${a.performanceId}/schedules`}>
-                  회차 관리 ›
-                </Link>
-              </li>
-            ))}
-          </ul>
+              {attention.map((a) => {
+                const label = ATTENTION_LABEL[a.type] ?? a.type;
+                const desc = a.type === 'REFUND_REMAINING' ? `남은 확정 예매 ${a.count}건` : '좌석이 없어 예매 불가';
+                const to = `/admin/performances/${a.performanceId}/schedules`;
+                return (
+                  // 줄 어디를 눌러도 이동 (마우스). 키보드·스크린리더는 오른쪽 [회차 관리 ›] 링크로 이동
+                  <li key={`${a.type}-${a.scheduleId}`} className="is-clickable" onClick={() => navigate(to)}>
+                    <span className={`admin-badge ${a.type === 'REFUND_REMAINING' ? 'status-pending' : ''}`}>
+                      {label}
+                    </span>
+                    <span className="dashboard-attention-title">
+                      {a.performanceTitle} <span className="cell-sub">· {formatDateTime(a.startAt)}</span>
+                    </span>
+                    <span className="cell-sub">{desc}</span>
+                    <Link
+                      className="admin-link"
+                      to={to}
+                      aria-label={`${label}: ${a.performanceTitle}, ${formatDateTime(a.startAt)} 회차, ${desc} — 회차 관리 열기`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      회차 관리 ›
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
         </div>
       )}
     </div>

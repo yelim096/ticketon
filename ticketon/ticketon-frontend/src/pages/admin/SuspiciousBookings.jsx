@@ -3,12 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { getSuspiciousMembers } from '../../services/adminService';
 import { errorText, formatDateTime } from '../../api/api';
 import useListParams from './useListParams';
+import SuspiciousRuleGuide from './SuspiciousRuleGuide';
+import { updateMember } from '../../services/memberService';   // 곽예림 님 회원 수정 API (권한·상태)
 import './Admin.css';
 
 /*
 관리자 의심 예매 모니터링
 - 기간 안에 매크로·되팔이로 의심되는 회원을 보여준다 (판단은 서버, 기준값도 서버가 내려줌)
-- 정지는 이 화면에서 하지 않고 [회원 상세](곽예림 님 화면)로 이동해서 한다
+- 정지·정지 해제는 목록에서 바로 (곽예림 님 회원 수정 API 사용), 회원 상세는 행을 누르면 이동
 - 사유 탭은 서버를 다시 부르지 않고, 받아 온 목록을 화면에서만 거른다
 - 기간·사유 탭은 주소에 저장 (?preset=30d&reason=BURST / 직접 고른 기간은 ?preset=custom&from=…&to=…)
   → 회원 상세·예매 내역에 갔다가 뒤로 가기해도 보던 기간·탭 그대로
@@ -60,8 +62,10 @@ export default function SuspiciousBookings() {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [changingId, setChangingId] = useState(null);   // 정지·해제 요청 중인 회원 (중복 클릭 방지)
   const reasonTab = params.reason;                           // '' = 전체, 아니면 사유 코드
   const setReasonTab = (value) => update({ reason: value });
+  const [isGuideOpen, setIsGuideOpen] = useState(false);   // 판단 기준 자세히 (모달)
 
   // 조회 기간이 바뀔 때마다 서버에서 다시 받기
   useEffect(() => {
@@ -83,6 +87,36 @@ export default function SuspiciousBookings() {
     () => Object.fromEntries((result?.rules ?? []).map((r) => [r.type, r.label])),
     [result],
   );
+
+    // ===== 정지 / 정지 해제 =====
+  // 의심 목록은 일반 회원(role = USER)만 나오므로 권한은 USER 그대로 보내고 상태만 바꾼다
+  const handleToggleSuspend = async (m) => {
+    const suspend = m.memberStatus === 'ACTIVE';
+    const reasonsText = m.reasons.map((r) => ruleLabel[r] ?? r).join(', ');
+    const message = suspend
+      ? `${m.loginId} (${m.name}) 회원을 정지하시겠습니까?\n\n` +
+        `의심 사유: ${reasonsText}\n\n` +
+        '· 정지하면 모든 기기에서 즉시 로그아웃되고, 다시 로그인할 수 없습니다.\n' +
+        '· 이미 한 예매는 취소되지 않습니다. 필요하면 [예매 내역]에서 따로 취소해 주세요.\n' +
+        '· 정지는 이 화면이나 회원 상세에서 언제든 해제할 수 있습니다.'
+      : `${m.loginId} (${m.name}) 회원의 정지를 해제하시겠습니까?\n해제하면 다시 로그인할 수 있습니다.`;
+    if (!window.confirm(message)) return;
+
+    const nextStatus = suspend ? 'SUSPENDED' : 'ACTIVE';
+    try {
+      setChangingId(m.memberId);
+      await updateMember(m.memberId, { role: 'USER', status: nextStatus });
+      // 목록을 다시 불러오지 않고 그 회원 상태만 바꿈 (스크롤 위치 유지)
+      setResult((prev) => ({
+        ...prev,
+        members: prev.members.map((x) => (x.memberId === m.memberId ? { ...x, memberStatus: nextStatus } : x)),
+      }));
+    } catch (e) {
+      alert(`${suspend ? '정지' : '정지 해제'}에 실패했습니다. ${errorText(e)}`);
+    } finally {
+      setChangingId(null);
+    }
+  };
 
   // 사유별 인원 수 (탭 옆 숫자)
   const reasonCounts = useMemo(() => {
@@ -175,7 +209,12 @@ export default function SuspiciousBookings() {
         <div className="admin-card">
           <div className="admin-card-header">
             <h2 className="admin-card-title">판단 기준</h2>
-            <span className="admin-card-hint">하나라도 해당하면 목록에 표시됩니다 · 관리자 계정은 제외</span>
+            <div className="admin-rule-guide-header">
+              <span className="admin-card-hint">선택한 기간에 만든 예매로 판단 · 하나라도 해당하면 표시</span>
+              <button type="button" className="admin-btn admin-btn-outline" onClick={() => setIsGuideOpen(true)}>
+                기준 자세히 보기
+              </button>
+            </div>
           </div>
           <ul className="admin-card-body admin-suspicious-rules">
             {result.rules.map((r) => (
@@ -229,16 +268,15 @@ export default function SuspiciousBookings() {
                   <th className="text-right">확정</th>
                   <th className="text-right">직접 취소</th>
                   <th className="text-right">미결제 만료</th>
-                  <th>한 회차 최대 좌석</th>
                   <th className="text-center">10분 내 최대</th>
                   <th className="text-center">마지막 예매</th>
-                  <th className="text-center">바로가기</th>
+                  <th className="text-center">관리</th>
                 </tr>
               </thead>
               <tbody>
                 {members.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="admin-empty">
+                    <td colSpan={9} className="admin-empty">
                       {reasonTab ? '이 사유에 해당하는 회원이 없습니다.' : '이 기간에 의심되는 예매가 없습니다.'}
                     </td>
                   </tr>
@@ -275,16 +313,6 @@ export default function SuspiciousBookings() {
                       <td className="text-right nowrap">{m.confirmedCount}건</td>
                       <td className="text-right nowrap">{m.memberCancelCount}건</td>
                       <td className="text-right nowrap">{m.expiredCount}건</td>
-                      <td>
-                        {m.maxSeatsInSchedule > 0 ? (
-                          <>
-                            <div className="cell-main">{m.maxSeatsInSchedule}석 · {m.maxSeatsPerformance ?? '-'}</div>
-                            <div className="cell-sub">{formatDateTime(m.maxSeatsStartAt)}</div>
-                          </>
-                        ) : (
-                          '-'
-                        )}
-                      </td>
                       <td className="text-center nowrap">{m.maxBurstCount > 0 ? `${m.maxBurstCount}건` : '-'}</td>
                       <td className="text-center nowrap">{formatDateTime(m.lastBookingAt)}</td>
                       <td className="text-center nowrap" onClick={(e) => e.stopPropagation()}>
@@ -295,9 +323,20 @@ export default function SuspiciousBookings() {
                         >
                           예매 내역
                         </Link>
-                        <Link className="admin-btn admin-btn-outline" to={`/admin/members/${m.memberId}`}>
-                          회원 상세
-                        </Link>
+                        {/* 회원 상세는 행을 누르면 이동 */}
+                        {m.memberStatus === 'WITHDRAWN' ? (
+                          <span className="admin-card-hint">-</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`admin-btn admin-btn-suspend ${m.memberStatus === 'ACTIVE' ? 'admin-btn-danger' : ''}`}
+                            onClick={() => handleToggleSuspend(m)}
+                            disabled={changingId === m.memberId}
+                            aria-label={`${m.loginId} 회원 ${m.memberStatus === 'ACTIVE' ? '정지' : '정지 해제'}`}
+                          >
+                            {changingId === m.memberId ? '처리 중...' : m.memberStatus === 'ACTIVE' ? '정지' : '정지 해제'}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -307,6 +346,14 @@ export default function SuspiciousBookings() {
           </div>
         )}
       </div>
+        {isGuideOpen && result?.rules && (
+        <SuspiciousRuleGuide
+          rules={result.rules}
+          from={result.from}
+          to={result.to}
+          onClose={() => setIsGuideOpen(false)}
+        />
+      )}
     </section>
   );
 }

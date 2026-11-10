@@ -140,6 +140,8 @@ public class AdminScheduleService {
             throw new BusinessException(ErrorCode.SCHEDULE_ALREADY_CANCELLED);
         }
 
+        scheduleSeatService.updatePrices(scheduleId, request.seatPrices());
+
         // clearAutomatically로 영속성 컨텍스트가 비워졌으니 다시 조회해서 응답
         return toResponse(findSchedule(scheduleId));
     }
@@ -241,5 +243,12 @@ public class AdminScheduleService {
         if (overlap) {
             throw new BusinessException(ErrorCode.SCHEDULE_TIME_OVERLAP);
         }
+    }
+
+    // ===================== 회차 수정 화면: 지금 좌석 가격 =====================
+
+    public AdminSeatPriceResponse getScheduleSeatPrices(Long scheduleId) {
+        PerformanceSchedule schedule = findSchedule(scheduleId); // 없는 회차면 404
+        return scheduleSeatService.currentPrices(scheduleId, schedule.getPerformance().getPcseguidance());
     }
 }

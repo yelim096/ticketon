@@ -9,10 +9,11 @@ import {
   cancelSchedule,
   getSeatPrices,
   getScheduleCancelPreview,
+  getScheduleSeatPrices,
 } from '../../services/adminService';
 import ScheduleCancelModal from './ScheduleCancelModal';
 import ScheduleBulkModal from './ScheduleBulkModal';
-import SeatPriceFields, { initialPrices, missingGrades, toSeatPriceRequest } from './SeatPriceFields';
+import SeatPriceFields, { initialPrices, missingGrades, toSeatPriceRequest, changedPrices } from './SeatPriceFields';
 import './Admin.css';
 
 // 폼의 빈 상태 (등록할 때 사용)
@@ -61,6 +62,11 @@ export default function ScheduleManage() {
   const [seatInfo, setSeatInfo] = useState(null);       // 서버가 알려준 홀·등급·자동 가격
   const [seatError, setSeatError] = useState('');       // 어느 홀인지 모를 때 등 (등록 불가)
   const [prices, setPrices] = useState({});             // 입력칸 값 { VIP: 150000 }
+    // 회차 수정 때: 이 회차 좌석의 지금 가격
+  const [editPriceInfo, setEditPriceInfo] = useState(null);
+  const [editPriceError, setEditPriceError] = useState('');
+  const [editPrices, setEditPrices] = useState({});
+  const editRequestRef = useRef(null);   // 수정 폼을 빠르게 바꿔 열 때 늦게 온 응답 무시
 
   // ===== 공연 정보 + 회차 목록 불러오기 =====
   // 다른 공연으로 빠르게 이동할 때 늦게 도착한 예전 응답이 화면을 덮어쓰지 않도록,
@@ -114,13 +120,26 @@ export default function ScheduleManage() {
     setIsFormOpen(true);
   };
 
-  const openEditForm = (schedule) => {
+    const openEditForm = (schedule) => {
     setEditingId(schedule.scheduleId);
     setForm({
       startAt: toInputValue(schedule.startAt),
       endAt: toInputValue(schedule.endAt),
     });
+    setEditPriceInfo(null);
+    setEditPriceError('');
+    setEditPrices({});
     setIsFormOpen(true);
+
+    // 가격을 못 불러와도 시간 수정은 할 수 있게 따로 처리
+    editRequestRef.current = schedule.scheduleId;
+    getScheduleSeatPrices(schedule.scheduleId)
+      .then((info) => {
+        if (editRequestRef.current !== schedule.scheduleId) return;
+        setEditPriceInfo(info);
+        setEditPrices(initialPrices(info));
+      })
+      .catch((e) => editRequestRef.current === schedule.scheduleId && setEditPriceError(errorText(e)));
   };
 
   const closeForm = () => {
@@ -134,11 +153,11 @@ export default function ScheduleManage() {
   };
 
   // ===== 등록 / 수정 저장 =====
-  const handleSubmit = async (e) => {
+    const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
 
-     if (!form.startAt || !form.endAt) {
+    if (!form.startAt || !form.endAt) {
       alert('공연 시작·종료 일시를 입력해 주세요.');
       return;
     }
@@ -159,14 +178,24 @@ export default function ScheduleManage() {
       if (editingId === null) {
         await createSchedule(performanceId, { ...form, seatPrices: toSeatPriceRequest(prices) });
       } else {
-        await updateSchedule(editingId, form);
+        // 지금 가격과 달라진 등급만 보냄 (하나도 없으면 seatPrices 자체를 안 보냄 → 시간만 수정)
+        const seatPrices = changedPrices(editPriceInfo, editPrices);
+        await updateSchedule(editingId, {
+          ...form,
+          ...(Object.keys(seatPrices).length > 0 && { seatPrices }),
+        });
       }
       setSaving(false);      // closeForm()이 막히지 않도록 먼저 해제
       setIsFormOpen(false);
       await loadAll();
     } catch (e) {
-      // 시간 순서·겹침·예매 존재 등은 서버가 이유를 message에 담아 준다
-      alert('저장에 실패했습니다. ' + (firstFieldError(e) ?? errorText(e)));
+      // 예매·선점이 있는 회차는 시간·가격 모두 수정 불가 → 이유를 분명하게 안내
+      if (e.response?.data?.code === 'SCHEDULE_HAS_RESERVATIONS') {
+        alert('예매되었거나 좌석을 선택 중인 회원이 있어 회차를 수정할 수 없습니다.\n(이미 결제된 금액과 달라지지 않도록 막고 있습니다)');
+      } else {
+        // 시간 순서·겹침·가격 범위 등은 서버가 이유를 message에 담아 준다
+        alert('저장에 실패했습니다. ' + (firstFieldError(e) ?? errorText(e)));
+      }
     } finally {
       setSaving(false);
     }
@@ -374,7 +403,7 @@ export default function ScheduleManage() {
         />
       )}
 
-      {/* 등록·수정 폼 (모달) */}
+       {/* 등록·수정 폼 (모달) */}
       {isFormOpen && (
         <div className="admin-modal-backdrop" onClick={closeForm}>
           <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
@@ -391,16 +420,27 @@ export default function ScheduleManage() {
                   <input type="datetime-local" name="endAt" value={form.endAt} onChange={handleChange} />
                 </label>
               </div>
-              
-              <p className="admin-form-help">등록하면 바로 예매가 열리고, 공연 당일 시작 전까지 예매할 수 있습니다.</p>
 
-              {/* 등록할 때만: 좌석 등급별 가격 (수정은 시간만 바꿈) */}
+              {/* 예매 안내는 등록할 때만 (수정에는 맞지 않는 문구) */}
               {editingId === null && (
+                <p className="admin-form-help">등록하면 바로 예매가 열리고, 공연 당일 시작 전까지 예매할 수 있습니다.</p>
+              )}
+
+              {/* 좌석 등급별 가격: 등록은 공연 가격 안내 기준, 수정은 이 회차의 지금 가격 (바꾼 등급만 저장) */}
+              {editingId === null ? (
                 <SeatPriceFields
                   info={seatInfo}
                   error={seatError}
                   prices={prices}
                   onChange={(grade, value) => setPrices((prev) => ({ ...prev, [grade]: value }))}
+                />
+              ) : (
+                <SeatPriceFields
+                  mode="edit"
+                  info={editPriceInfo}
+                  error={editPriceError}
+                  prices={editPrices}
+                  onChange={(grade, value) => setEditPrices((prev) => ({ ...prev, [grade]: value }))}
                 />
               )}
 

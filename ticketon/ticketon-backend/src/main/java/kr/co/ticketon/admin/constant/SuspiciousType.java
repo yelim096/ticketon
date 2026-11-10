@@ -7,10 +7,9 @@ package kr.co.ticketon.admin.constant;
  */
 public enum SuspiciousType {
 
-    MANY_BOOKINGS("다량 예매", 10, "조회 기간에 예매 시도가 {0}건 이상"),
+    MANY_BOOKINGS("다량 예매", 10, "선택한 기간 동안 예매 {0}건 이상 (취소·미결제 포함)"),
     REPEAT_CANCEL("취소·미결제 반복", 5, "회원이 직접 취소하거나 결제하지 않아 만료된 예매가 {0}건 이상"),
-    SEAT_OVER_LIMIT("한 회차 좌석 과다", 5, "한 회차에서 결제 대기·확정 좌석을 {0}석 이상 보유 (1회 예매 최대 4석)"),
-    BURST("짧은 시간 연속 예매", 4, "10분 안에 예매 시도가 {0}건 이상");
+    BURST("짧은 시간 연속 예매", 4, "10분 안에 예매를 {0}건 이상 만듦 (결제 여부와 관계없이)");
 
     private final String label;
     private final int threshold;

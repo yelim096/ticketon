@@ -21,7 +21,8 @@ import kr.co.ticketon.seat.entity.ScheduleSeatStatus;
 public interface AdminSeatStatusRepository extends JpaRepository<ScheduleSeat, Long> {
 
     /*
-     * 회차 좌석 전체 + 좌석을 가진 예매 번호 (결제 대기·확정).
+     * 회차 좌석 전체 + 좌석을 가진 예매 번호 (결제 대기·확정) + 판매 중지 사유 (관리자가 막은 좌석만).
+     * 사유·관리자는 연관관계 없이 ID 값으로 left join (AdminSeatBlock·Member 엔티티를 고치지 않음)
      * 좌석 번호(venue_seat_id) 순 → 배치도가 없을 때도 열 순서가 유지된다
      */
     @Query("""
@@ -41,10 +42,15 @@ public interface AdminSeatStatusRepository extends JpaRepository<ScheduleSeat, L
                 (select max(bs.booking.bookingId)
                    from BookingSeat bs
                   where bs.scheduleSeat = ss
-                    and bs.booking.status in :activeStatuses)
+                    and bs.booking.status in :activeStatuses),
+                blk.reason,
+                blocker.loginId,
+                blk.blockedAt
             )
             from ScheduleSeat ss
             join ss.venueSeat vs
+            left join AdminSeatBlock blk on blk.scheduleSeatId = ss.scheduleSeatId
+            left join Member blocker on blocker.id = blk.blockedBy
             where ss.schedule.scheduleId = :scheduleId
             order by vs.venueSeatId
             """)

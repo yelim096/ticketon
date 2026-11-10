@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getDashboard } from '../../services/adminService';
 import { api, errorText, formatDateTime } from '../../api/api';
 import { TrendChart, GenreChart } from './DashboardCharts';
@@ -28,6 +28,12 @@ const formatRate = (rate) => {
 const formatWon = (amount) =>
   `${Number(amount ?? 0).toLocaleString()}원`;
 
+// 오늘 날짜 'YYYY-MM-DD' (내 컴퓨터 시간 기준 — toISOString 은 UTC 라 오전 9시 전에 어제가 나와서 직접 만든다)
+const todayText = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export default function AdminDashboard() {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -36,6 +42,8 @@ export default function AdminDashboard() {
   const [kopisSyncing, setKopisSyncing] = useState(false);
   const [kopisResult, setKopisResult] = useState(null);
   const [kopisJobId, setKopisJobId] = useState(null);
+
+  const navigate = useNavigate();
 
   const pollingRef = useRef(false);
 
@@ -190,26 +198,43 @@ export default function AdminDashboard() {
     );
   }
 
+  const today = todayText();
+
+  // 요약 카드: 누르면 그 숫자의 상세 목록으로 이동
+  //   subTo 가 있으면 아래 작은 글자(환불 대기 등)도 따로 누를 수 있다
   const cards = [
-    {
-      label: '오늘 예매',
-      value: `${dashboard.todayBookingCount.toLocaleString()}건`,
-      sub: `전일 대비 ${formatRate(dashboard.bookingChangeRate)}`,
-    },
     {
       label: '오늘 매출 (환불 제외)',
       value: formatWon(dashboard.todayPaymentAmount),
       sub: `전일 대비 ${formatRate(dashboard.paymentChangeRate)}`,
+      to: '/admin/sales',
+      hint: '매출 통계 보기',
+    },
+    {
+      label: '오늘 예매 확정',
+      value: `${dashboard.todayBookingCount.toLocaleString()}건`,
+      sub: `전일 대비 ${formatRate(dashboard.bookingChangeRate)}`,
+      // 대시보드와 같은 기준: 오늘 만든 예매 중 확정
+      to: `/admin/bookings?status=CONFIRMED&from=${today}&to=${today}`,
+      hint: '오늘 확정된 예매 목록 보기',
     },
     {
       label: '오늘 취소',
       value: `${dashboard.cancelRequestCount.toLocaleString()}건`,
+      // 예매 관리 날짜 검색은 "예매일" 기준이라 날짜를 붙이면 어제 예매 → 오늘 취소 건이 빠짐 → 취소 목록 전체(최신순)
+      to: '/admin/bookings?status=CANCELLED',
+      hint: '취소된 예매 목록 보기',
       sub: `환불 대기 ${dashboard.cancelPendingCount.toLocaleString()}건`,
+      // 환불 대기 = 예매 취소 + 결제는 아직 완료 상태 (대시보드와 같은 기준)
+      subTo: '/admin/bookings?status=CANCELLED&paymentStatus=PAID',
+      subHint: '환불 대기 예매 목록 보기',
     },
     {
       label: '신규 가입',
       value: `${dashboard.todaySignupCount.toLocaleString()}명`,
       sub: `누적 ${dashboard.totalMemberCount.toLocaleString()}명`,
+      to: '/admin/members',
+      hint: '회원 관리 보기',
     },
   ];
 
@@ -260,16 +285,25 @@ export default function AdminDashboard() {
 
       <ul className="dashboard-cards">
         {cards.map((card) => (
-          <li key={card.label} className="dashboard-card">
-            <span className="dashboard-card-label">
-              {card.label}
-            </span>
-            <strong className="dashboard-card-value">
-              {card.value}
-            </strong>
-            <span className="dashboard-card-sub">
-              {card.sub}
-            </span>
+          <li key={card.label} className="dashboard-card is-link">
+            {/* 카드 전체가 눌리는 링크 (CSS ::after 로 카드 전체를 덮음) */}
+            <Link
+              className="dashboard-card-link"
+              to={card.to}
+              aria-label={`${card.label} ${card.value}, ${card.sub} — ${card.hint}`}
+            >
+              <span className="dashboard-card-label">{card.label}</span>
+            </Link>
+            <strong className="dashboard-card-value">{card.value}</strong>
+            {card.subTo ? (
+              // 카드 안의 작은 링크 (카드 링크보다 위에 떠서 따로 눌림)
+              <Link className="dashboard-card-sub dashboard-card-sublink" to={card.subTo} aria-label={`${card.sub} — ${card.subHint}`}>
+                {card.sub} ›
+              </Link>
+            ) : (
+              <span className="dashboard-card-sub">{card.sub}</span>
+            )}
+            <span className="dashboard-card-arrow" aria-hidden="true">›</span>
           </li>
         ))}
       </ul>
@@ -305,6 +339,7 @@ export default function AdminDashboard() {
 
           <div className="admin-table-wrap">
             <table className="admin-table">
+              <caption className="sr-only">최근 1:1 문의 목록 (제목을 누르면 답변 화면으로 이동)</caption>
               <thead>
                 <tr>
                   <th>제목</th>
@@ -321,32 +356,33 @@ export default function AdminDashboard() {
                     </td>
                   </tr>
                 ) : (
-                  recentInquiries.map((inquiry) => (
-                    <tr key={inquiry.id}>
-                      <td>
-                        <Link
-                          className="admin-link-btn"
-                          to={`/admin/inquiries?inquiryId=${inquiry.id}`}
-                        >
-                          {inquiry.title}
-                        </Link>
-                      </td>
-                      <td>
-                        {inquiry.loginId ?? inquiry.name}
-                      </td>
-                      <td className="nowrap">
-                        {formatDateTime(inquiry.createdAt)}
-                      </td>
-                      <td>
-                        <span
-                          className={`status-badge status-${inquiry.status.toLowerCase()}`}
-                        >
-                          {INQUIRY_STATUS_LABEL[inquiry.status] ??
-                            inquiry.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                  recentInquiries.map((inquiry) => {
+                    const statusText = INQUIRY_STATUS_LABEL[inquiry.status] ?? inquiry.status;
+                    const writer = inquiry.loginId ?? inquiry.name;
+                    const to = `/admin/inquiries?inquiryId=${inquiry.id}`;
+                    return (
+                      // 행 어디를 눌러도 이동 (마우스). 키보드·스크린리더는 아래 제목 링크로 이동
+                      <tr key={inquiry.id} className="is-clickable" onClick={() => navigate(to)}>
+                        <td>
+                          <Link
+                            className="admin-link-btn"
+                            to={to}
+                            aria-label={`${inquiry.title}, ${writer} 회원, ${statusText} — 문의 열기`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {inquiry.title}
+                          </Link>
+                        </td>
+                        <td>{writer}</td>
+                        <td className="nowrap">{formatDateTime(inquiry.createdAt)}</td>
+                        <td>
+                          <span className={`status-badge status-${inquiry.status.toLowerCase()}`}>
+                            {statusText}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -363,6 +399,7 @@ export default function AdminDashboard() {
 
           <div className="admin-table-wrap">
             <table className="admin-table">
+              <caption className="sr-only">최근 예매 목록 (예매번호를 누르면 예매 상세로 이동)</caption>
               <thead>
                 <tr>
                   <th>예매번호</th>
@@ -371,7 +408,7 @@ export default function AdminDashboard() {
                   <th>상태</th>
                 </tr>
               </thead>
-              <tbody>
+               <tbody>
                 {recentBookings.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="admin-empty">
@@ -379,27 +416,36 @@ export default function AdminDashboard() {
                     </td>
                   </tr>
                 ) : (
-                  recentBookings.map((booking) => (
-                    <tr key={booking.bookingId}>
-                      <td className="nowrap">
-                        {booking.bookingNumber}
-                      </td>
-                      <td>
-                        {booking.loginId ?? booking.name}
-                      </td>
-                      <td className="nowrap">
-                        {formatWon(booking.finalAmount)}
-                      </td>
-                      <td>
-                        <span
-                          className={`status-badge status-${booking.status.toLowerCase()}`}
-                        >
-                          {BOOKING_STATUS_LABEL[booking.status] ??
-                            booking.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                  recentBookings.map((booking) => {
+                    const statusText = BOOKING_STATUS_LABEL[booking.status] ?? booking.status;
+                    const member = booking.loginId ?? booking.name;
+                    // 예매 관리는 ?bookingId= 가 있으면 들어오자마자 그 예매 상세를 연다
+                    const to = `/admin/bookings?bookingId=${booking.bookingId}`;
+                    return (
+                      // 행 어디를 눌러도 이동 (마우스). 키보드·스크린리더는 예매번호 링크로 이동
+                      <tr key={booking.bookingId} className="is-clickable" onClick={() => navigate(to)}>
+                        <td className="nowrap">
+                          <Link
+                            className="admin-link-btn"
+                            to={to}
+                            aria-label={`예매번호 ${booking.bookingNumber}, ${member} 회원, ${formatWon(
+                              booking.finalAmount,
+                            )}, ${statusText} — 예매 상세 열기`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {booking.bookingNumber}
+                          </Link>
+                        </td>
+                        <td>{member}</td>
+                        <td className="nowrap">{formatWon(booking.finalAmount)}</td>
+                        <td>
+                          <span className={`status-badge status-${booking.status.toLowerCase()}`}>
+                            {statusText}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

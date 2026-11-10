@@ -5,6 +5,8 @@ import {
   getAdminPerformance,
   getAdminVenues,
   getAdminVenuePlaces,
+  getAdminPlaceGrades,
+  getAdminSchedules,
   createAdminPerformance,
   updateAdminPerformance,
   deleteAdminPerformance,
@@ -97,6 +99,17 @@ const firstFieldError = (e) => {
   return fields && typeof fields === 'object' && !Array.isArray(fields) ? Object.values(fields)[0] : null;
 };
 
+// 상세 패널 "회차 · 좌석"에 보여줄 다가오는 회차 수
+const UPCOMING_LIMIT = 5;
+
+// '2026-11-12T19:30:00' → '11/12 (목) 19:30'
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+const formatScheduleTime = (value) => {
+  const d = new Date(value);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getMonth() + 1}/${d.getDate()} (${WEEK[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 export default function PerformanceManage() {
   // 검색 조건·페이지는 주소에 저장 (?genre=뮤지컬&q=레미&page=3)
   // → 회차 관리에 갔다가 [공연 관리]로 돌아오거나 새로고침해도 보던 목록 그대로
@@ -113,6 +126,9 @@ export default function PerformanceManage() {
   const [error, setError] = useState('');
 
   const [detail, setDetail] = useState(null); // 선택한 공연 상세
+
+  // 상세 패널의 회차 목록 (좌석 관리 바로가기용). null = 불러오는 중
+  const [detailSchedules, setDetailSchedules] = useState(null);
 
   // 공연 등록·수정 (같은 모달). editingId 가 있으면 수정, null 이면 등록
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -159,6 +175,9 @@ export default function PerformanceManage() {
   const [places, setPlaces] = useState([]);   // 고른 공연장의 세부 공연장(홀) 목록 [{ placeId, name, seatCount }]
   const [placesLoading, setPlacesLoading] = useState(false);
   const placeRequestRef = useRef(0);          // 공연장을 빠르게 바꿀 때 늦게 온 예전 홀 목록 무시
+  const [placeGrades, setPlaceGrades] = useState(null);   // 고른 홀의 좌석 등급 [{ grade, seatCount }] (null = 홀 미선택 → 직접 입력)
+  const [gradesLoading, setGradesLoading] = useState(false);
+  const gradeRequestRef = useRef(0);          // 홀을 빠르게 바꿀 때 늦게 온 예전 등급 목록 무시
   const [saving, setSaving] = useState(false);
 
   // 페이지를 빠르게 넘길 때 늦게 도착한 예전 응답이 화면을 덮어쓰지 않도록 (다른 관리자 화면과 같은 방식)
@@ -220,6 +239,21 @@ export default function PerformanceManage() {
     setDetail(updated);
   };
 
+  // 상세를 열면 그 공연의 회차를 불러온다 (오른쪽 패널 "회차 · 좌석")
+  useEffect(() => {
+    const performanceId = detail?.performanceId;
+    if (!performanceId) {
+      setDetailSchedules(null);
+      return;
+    }
+    let ignore = false;   // 다른 공연을 빠르게 눌렀을 때 늦게 온 예전 회차가 덮어쓰지 않게
+    setDetailSchedules(null);
+    getAdminSchedules(performanceId)
+      .then((list) => !ignore && setDetailSchedules(list))
+      .catch(() => !ignore && setDetailSchedules([]));   // 실패해도 상세는 보이게 (회차 없음처럼)
+    return () => { ignore = true; };
+  }, [detail?.performanceId]);
+
   // 공연장 select 목록 (처음 한 번만 불러옴)
   const loadVenues = async () => {
     if (venues.length > 0) return;
@@ -258,6 +292,22 @@ export default function PerformanceManage() {
         if (requestId === placeRequestRef.current) setPlacesLoading(false);
       });
   }, [isCreateOpen, createForm.venueId]);
+
+  // 홀이 바뀌면 그 홀의 좌석 등급을 불러온다 (가격 안내 등급 select). 홀이 없거나 실패하면 직접 입력
+  useEffect(() => {
+    const placeId = createForm.placeId;
+    const requestId = ++gradeRequestRef.current;
+    if (!isCreateOpen || !placeId) {
+      setPlaceGrades(null);
+      setGradesLoading(false);
+      return;
+    }
+    setGradesLoading(true);
+    getAdminPlaceGrades(placeId)
+      .then((list) => requestId === gradeRequestRef.current && setPlaceGrades(list))
+      .catch(() => requestId === gradeRequestRef.current && setPlaceGrades(null))
+      .finally(() => requestId === gradeRequestRef.current && setGradesLoading(false));
+  }, [isCreateOpen, createForm.placeId]);
 
   // ===== 공연 등록 =====
   const openCreate = () => {
@@ -407,8 +457,8 @@ export default function PerformanceManage() {
       alert('공연 종료일은 시작일과 같거나 뒤여야 합니다.');
       return;
     }
-    // ↓ 추가 ①: 가격 안내 줄 확인
-    const priceError = validatePriceRows(f.priceRows);
+    // 가격 안내 줄 확인 (홀 좌석 등급을 불러왔으면 홀에 없는 등급도 막음)
+    const priceError = validatePriceRows(f.priceRows, placeGrades);
     if (priceError) {
       alert(priceError);
       return;
@@ -493,6 +543,12 @@ export default function PerformanceManage() {
     }
   };
 
+  // 상세 패널: 취소 안 된 회차 중 아직 시작 안 한 것, 가까운 순
+  const upcomingSchedules = (detailSchedules ?? [])
+    .filter((s) => s.status !== 'CANCELLED' && new Date(s.startAt) > new Date())
+    .sort((a, b) => new Date(a.startAt) - new Date(b.startAt));
+  const activeScheduleCount = (detailSchedules ?? []).filter((s) => s.status !== 'CANCELLED').length;
+
   const createState = previewState(createForm.startDate, createForm.endDate);
 
   const { content: performances, page: pageInfo } = result;
@@ -572,7 +628,9 @@ export default function PerformanceManage() {
         <div className="admin-card">
           <div className="admin-card-header">
             <h2 className="admin-card-title">총 {pageInfo.totalElements.toLocaleString()}건</h2>
-            <span className="admin-card-hint">줄을 누르면 오른쪽에 상세가 표시됩니다</span>
+            <span className="admin-card-hint perf-list-hint">
+              줄을 누르면 오른쪽에 상세가 표시됩니다. <br/> 좌석 관리는 상세의 [회차 · 좌석] 또는 [회차] 버튼에서 확인 할 수 있습니다.
+            </span>
           </div>
 
           {loading && <p className="admin-empty">불러오는 중...</p>}
@@ -671,6 +729,62 @@ export default function PerformanceManage() {
               <dd>{detail.priceGuidance ?? '-'}</dd>
             </dl>
 
+            {/* 회차 · 좌석 바로가기 (좌석 판매 중지·현황은 회차마다 따로) */}
+            <section className="perf-schedule-box" aria-labelledby="perf-schedule-title">
+              <div className="perf-schedule-head">
+                <h3 id="perf-schedule-title">회차 · 좌석</h3>
+                {detailSchedules && detailSchedules.length > 0 && (
+                  <Link
+                    className="admin-link"
+                    to={`/admin/performances/${detail.performanceId}/schedules`}
+                    state={listState}
+                  >
+                    전체 {activeScheduleCount}회차 ›
+                  </Link>
+                )}
+              </div>
+              <p className="admin-form-help">좌석 판매 중지·좌석 현황은 회차마다 따로 관리합니다.</p>
+
+              {detailSchedules === null ? (
+                <p className="admin-form-help">회차를 불러오는 중...</p>
+              ) : detailSchedules.length === 0 ? (
+                <p className="admin-form-help">
+                  등록된 회차가 없습니다.{' '}
+                  <Link to={`/admin/performances/${detail.performanceId}/schedules`} state={listState}>
+                    회차 등록하기 ›
+                  </Link>
+                </p>
+              ) : upcomingSchedules.length === 0 ? (
+                <p className="admin-form-help">다가오는 회차가 없습니다. (지난 회차는 [전체 회차]에서 볼 수 있습니다)</p>
+              ) : (
+                <ul className="perf-schedule-list">
+                  {upcomingSchedules.slice(0, UPCOMING_LIMIT).map((s) => (
+                    <li key={s.scheduleId}>
+                      <span className="perf-schedule-time">{formatScheduleTime(s.startAt)}</span>
+                      <span className="perf-schedule-seats">
+                        {s.totalSeats > 0
+                          ? `남은 ${s.availableSeats.toLocaleString()} / ${s.totalSeats.toLocaleString()}`
+                          : '좌석 없음'}
+                      </span>
+                      <Link
+                        className="admin-btn"
+                        to={`/admin/schedules/${s.scheduleId}/seats`}
+                        state={listState}
+                        aria-label={`${formatScheduleTime(s.startAt)} 회차 좌석 관리`}
+                      >
+                        좌석
+                      </Link>
+                    </li>
+                  ))}
+                  {upcomingSchedules.length > UPCOMING_LIMIT && (
+                    <li className="perf-schedule-more">
+                      외 {upcomingSchedules.length - UPCOMING_LIMIT}회차 — [전체 회차]에서 확인
+                    </li>
+                  )}
+                </ul>
+              )}
+            </section>
+
             {/* KOPIS 공연은 새벽 동기화가 덮어쓰므로 관리자 등록 공연(TO...)만 수정 */}
             {detail.editable ? (
               <div className="perf-edit-actions">
@@ -707,8 +821,25 @@ export default function PerformanceManage() {
           (입력 중에 바깥을 잘못 누르거나, 글자를 드래그하다 바깥에서 마우스를 떼면 입력한 내용이 날아가던 문제) */}
       {isCreateOpen && (
         <div className="admin-modal-backdrop">
-          <div className="admin-modal admin-modal-lg">
-            <h2>{editingId ? `공연 수정 (${editingId})` : '공연 등록'}</h2>
+          <div
+            className="admin-modal admin-modal-lg"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="perf-modal-title"
+          >
+            {/* 제목 + 닫기(✕): 스크롤해도 위에 붙어 있음 */}
+            <div className="admin-modal-header">
+              <h2 id="perf-modal-title">{editingId ? `공연 수정 (${editingId})` : '공연 등록'}</h2>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={closeCreate}
+                disabled={saving}
+                aria-label="닫기"
+              >
+                ✕
+              </button>
+            </div>
 
             <form onSubmit={handleCreate} className="admin-form">
               <label>
@@ -851,11 +982,13 @@ export default function PerformanceManage() {
                 </label>
               </div>
 
-              {/* 가격 안내: 등급 + 숫자 가격 줄 (저장할 때 "VIP석 150,000원, ..." 글자로 바뀜) */}
+              {/* 가격 안내: 홀을 고르면 그 홀의 좌석 등급에서 고름 (저장할 때 "VIP석 150,000원, ..." 글자로 바뀜) */}
               <PerformancePriceFields
                 rows={createForm.priceRows}
                 onChange={(priceRows) => setCreateForm((prev) => ({ ...prev, priceRows }))}
                 unreadableText={legacy.price}
+                gradeOptions={placeGrades}
+                gradesLoading={gradesLoading}
               />
 
               <label>

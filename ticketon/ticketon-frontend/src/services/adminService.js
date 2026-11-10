@@ -117,6 +117,12 @@ export const updateSchedule = async (scheduleId, schedule) => {
   return data.data;
 };
 
+// 회차 수정 폼용: 이 회차 좌석의 등급별 좌석 수 + 지금 가격 (getSeatPrices 와 같은 모양, autoPrice = 지금 가격)
+export const getScheduleSeatPrices = async (scheduleId) => {
+  const { data } = await api.get(`/admin/schedules/${scheduleId}/seat-prices`);
+  return data.data;
+};
+
 // 회차 취소
 export const cancelSchedule = async (scheduleId) => {
   const { data } = await api.patch(`/admin/schedules/${scheduleId}/cancel`);
@@ -170,6 +176,12 @@ export const getAdminVenues = async () => {
 export const getAdminVenuePlaces = async (venueId) => {
   const { data } = await api.get(`/admin/venues/${encodeURIComponent(venueId)}/places`);
   return data.data; // [{ placeId, name, seatCount }]
+};
+
+// 홀(세부 공연장)의 좌석 등급 + 좌석 수 → [{ grade, seatCount }] (좌석 정보 없는 홀이면 [])
+export const getAdminPlaceGrades = async (placeId) => {
+  const { data } = await api.get(`/admin/venues/places/${encodeURIComponent(placeId)}/grades`);
+  return data.data;
 };
 
 // 공연 등록 → 새 공연 ID (예: 'TO000001')
@@ -232,6 +244,13 @@ export const showNotice = async (id) => {
 // cancelFee 는 비우면 0원(전액 환불)
 export const cancelAdminBooking = async (bookingId, { reason, cancelFee = 0 }) => {
   const { data } = await api.post(`/admin/bookings/${bookingId}/cancel`, { reason, cancelFee });
+  return data.data;
+};
+
+// 환불 대기 정리 (예매 취소 + 결제 PAID) → 바뀐 예매 상세
+//   pgRefund: true = 포트원에 환불 다시 요청 / false = 이미 직접 환불함 (상태만 REFUNDED)
+export const resolveRefundPending = async (bookingId, { reason, pgRefund }) => {
+  const { data } = await api.post(`/admin/bookings/${bookingId}/refund-resolve`, { reason, pgRefund });
   return data.data;
 };
 
@@ -362,9 +381,9 @@ export const getScheduleSeats = async (scheduleId) => {
   return data.data;
 };
 
-// 판매 중지(AVAILABLE → BLOCKED) → { requested, changed, skipped }
-export const blockScheduleSeats = async (scheduleId, scheduleSeatIds) => {
-  const { data } = await api.post(`/admin/schedules/${scheduleId}/seats/block`, { scheduleSeatIds });
+// 판매 중지(AVAILABLE → BLOCKED, 사유 필수) → { requested, changed, skipped }
+export const blockScheduleSeats = async (scheduleId, scheduleSeatIds, reason) => {
+  const { data } = await api.post(`/admin/schedules/${scheduleId}/seats/block`, { scheduleSeatIds, reason });
   return data.data;
 };
 
@@ -392,8 +411,8 @@ export const compensateBooking = async (bookingId, { amount, reason, additional 
 // → { from, to,
 //     rules:   [{ type, label, threshold, description }],
 //     members: [{ memberId, loginId, nickname, memberStatus, bookingCount, confirmedCount, memberCancelCount,
-//                 expiredCount, maxSeatsInSchedule, maxSeatsPerformance, maxSeatsStartAt, maxBurstCount,
-//                 lastBookingAt, reasons: ['MANY_BOOKINGS' | 'REPEAT_CANCEL' | 'SEAT_OVER_LIMIT' | 'BURST'] }] }
+//                 expiredCount, maxBurstCount,
+//                 lastBookingAt, reasons: ['MANY_BOOKINGS' | 'REPEAT_CANCEL' | 'BURST'] }] }
 export const getSuspiciousMembers = async ({ from = '', to = '' } = {}) => {
   const params = {};
   if (from) params.from = from;

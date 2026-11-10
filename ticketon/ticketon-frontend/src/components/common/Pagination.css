@@ -1,0 +1,50 @@
+/* 사용자 화면 공용 페이지 이동 — 현재 페이지는 ticketOn 메인 빨강 */
+.to-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 28px;
+}
+
+.to-pagination button {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid #dedede;
+  border-radius: 5px;
+  background: #fff;
+  color: #444;
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.to-pagination button:hover:not(:disabled) {
+  border-color: #292b36;
+}
+
+.to-pagination button[aria-current='page'] {
+  border-color: var(--to-primary, #fb0929);
+  background: var(--to-primary, #fb0929);
+  color: #fff;
+  font-weight: 700;
+  cursor: default;
+}
+
+.to-pagination button:disabled {
+  background: #f8f8f8;
+  color: #bbb;
+  cursor: not-allowed;
+}
+
+.to-pagination-arrow {
+  font-size: 11px;
+}
+
+.to-pagination-gap {
+  min-width: 20px;
+  color: #999;
+  text-align: center;
+}

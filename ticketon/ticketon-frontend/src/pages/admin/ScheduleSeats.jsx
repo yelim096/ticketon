@@ -29,6 +29,17 @@ const ZOOMS = [1, 1.5, 2, 3];
 const CHUNK = 1000;           // 서버 한 번 요청 최대 좌석 수 (AdminSeatBlockRequest @Size(max = 1000))
 const DRAG_MIN = 4;           // 이만큼 움직여야 드래그 선택으로 본다 (그보다 적으면 클릭)
 
+// 판매 중지 사유 빠른 선택 (관리자가 자주 쓰는 이유). '기타'는 직접 입력
+const BLOCK_REASONS = ['시야 방해석', '음향·조명·촬영 장비석', '초대석·관계자석', '시설 점검·파손', '기타'];
+const REASON_MAX = 200;   // 백엔드 AdminSeatBlockCreateRequest @Size(max = 200)
+
+// 고른 사유 + 추가 설명 → 저장할 글자 ("시야 방해석 - 기둥 뒤")
+const toReasonText = ({ preset, detail }) => {
+  const extra = detail.trim();
+  if (preset === '기타') return extra;
+  return extra ? `${preset} - ${extra}` : preset;
+};
+
 const seatLabel = (s) =>
   [s.floor != null ? `${s.floor}층` : '', s.section, s.rowLabel ? `${s.rowLabel}열` : '', `${s.seatNumber}번`]
     .filter(Boolean)
@@ -137,6 +148,7 @@ export default function ScheduleSeats() {
 
   const [selected, setSelected] = useState(() => new Set());   // scheduleSeatId
   const [focusSeat, setFocusSeat] = useState(null);             // 마지막으로 클릭한 좌석 (정보 표시)
+  const [blockForm, setBlockForm] = useState(null);   // 판매 중지 사유 창 (null = 닫힘, { preset, detail })
   const [gradeFilter, setGradeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [zoom, setZoom] = useState(2);
@@ -423,22 +435,22 @@ export default function ScheduleSeats() {
   };
 
   // ----- 판매 중지 · 재개 -----
-  const runChange = async (list, action) => {
+  // 판매 중지는 사유 입력 창이 확인 역할을 하므로, 재개할 때만 확인창을 띄운다
+  const runChange = async (list, action, reason = null) => {
     if (busy || list.length === 0) return;
     const blocking = action === 'block';
-    const message = blocking
-      ? `선택한 판매 가능 좌석 ${list.length}석을 판매 중지할까요?\n회원 화면에서 바로 선택할 수 없게 됩니다.`
-      : `선택한 판매 중지 좌석 ${list.length}석을 다시 판매할까요?`;
-    if (!window.confirm(message)) return;
+    if (!blocking && !window.confirm(`선택한 판매 중지 좌석 ${list.length}석을 다시 판매할까요?`)) return;
 
-    const call = blocking ? blockScheduleSeats : unblockScheduleSeats;
     const ids = list.map((s) => s.scheduleSeatId);
     let changed = 0;
     let skipped = 0;
     try {
       setBusy(true);
       for (let i = 0; i < ids.length; i += CHUNK) {
-        const result = await call(scheduleId, ids.slice(i, i + CHUNK));
+        const chunk = ids.slice(i, i + CHUNK);
+        const result = blocking
+          ? await blockScheduleSeats(scheduleId, chunk, reason)
+          : await unblockScheduleSeats(scheduleId, chunk);
         changed += result.changed;
         skipped += result.skipped;
       }
@@ -456,6 +468,22 @@ export default function ScheduleSeats() {
       setFocusSeat(null);
       load();
     }
+  };
+
+  // 사유 창에서 [판매 중지]
+  const submitBlock = (e) => {
+    e.preventDefault();
+    const reason = toReasonText(blockForm);
+    if (!reason) {
+      alert('판매 중지 사유를 입력해 주세요.');
+      return;
+    }
+    if (reason.length > REASON_MAX) {
+      alert(`판매 중지 사유는 ${REASON_MAX}자까지 입력할 수 있습니다.`);
+      return;
+    }
+    setBlockForm(null);
+    runChange(toBlock, 'block', reason);
   };
 
   // ----- 화면 -----
@@ -784,7 +812,7 @@ export default function ScheduleSeats() {
                       <button
                         type="button"
                         className="admin-btn admin-btn-primary"
-                        onClick={() => runChange(toBlock, 'block')}
+                        onClick={() => setBlockForm({ preset: BLOCK_REASONS[0], detail: '' })}
                         disabled={busy || toBlock.length === 0}
                       >
                         {busy ? '처리 중...' : `판매 중지 (${toBlock.length})`}
@@ -819,6 +847,23 @@ export default function ScheduleSeats() {
                         <>
                           <dt>선점 만료</dt>
                           <dd>{formatDateTime(focusSeat.holdExpiresAt)}</dd>
+                        </>
+                      )}
+                      {focusSeat.status === 'BLOCKED' && (
+                        <>
+                          <dt>중지 사유</dt>
+                          <dd>
+                            {focusSeat.blockReason ??
+                              (editable ? '사유 없음 (사유 기능 추가 전에 중지된 좌석)' : '회차 취소로 판매 중지')}
+                          </dd>
+                          {focusSeat.blockReason && (
+                            <>
+                              <dt>중지한 관리자</dt>
+                              <dd>
+                                {focusSeat.blockedBy ?? '-'} · {formatDateTime(focusSeat.blockedAt)}
+                              </dd>
+                            </>
+                          )}
                         </>
                       )}
                       {focusSeat.bookingId && (
@@ -879,6 +924,68 @@ export default function ScheduleSeats() {
             </div>
           )}
         </>
+      )}
+            {/* 판매 중지 사유 (모달) */}
+      {blockForm && (
+        <div className="admin-modal-backdrop" onClick={() => setBlockForm(null)}>
+          <div
+            className="admin-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="block-reason-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="block-reason-title">판매 중지 · {toBlock.length.toLocaleString()}석</h2>
+
+            <form onSubmit={submitBlock} className="admin-form">
+              <fieldset className="admin-block-reason">
+                <legend>중지 사유</legend>
+                <div className="admin-block-reason-chips">
+                  {BLOCK_REASONS.map((r) => (
+                    <label key={r} className={blockForm.preset === r ? 'is-checked' : ''}>
+                      {/* 라디오는 숨기고 칩 모양으로 보여 줌 (키보드 ←→ 이동·스크린리더는 그대로 동작) */}
+                      <input
+                        type="radio"
+                        name="blockReason"
+                        value={r}
+                        checked={blockForm.preset === r}
+                        onChange={() => setBlockForm((prev) => ({ ...prev, preset: r }))}
+                      />
+                      <span>{r}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <label>
+                {blockForm.preset === '기타' ? '사유 (필수)' : '추가 설명 (선택)'}
+                <input
+                  type="text"
+                  value={blockForm.detail}
+                  maxLength={REASON_MAX}
+                  placeholder={blockForm.preset === '기타' ? '판매 중지 사유를 입력해 주세요' : '예: 기둥 뒤 시야 가림'}
+                  onChange={(e) => setBlockForm((prev) => ({ ...prev, detail: e.target.value }))}
+                  autoFocus={blockForm.preset === '기타'}
+                />
+              </label>
+
+              <p className="admin-form-help">
+                저장될 사유: <strong>{toReasonText(blockForm) || '-'}</strong>
+                <br />
+                판매 중지한 좌석은 회원 화면에서 바로 선택할 수 없게 됩니다.
+              </p>
+
+              <div className="admin-form-actions">
+                <button type="button" className="admin-btn" onClick={() => setBlockForm(null)}>
+                  닫기
+                </button>
+                <button type="submit" className="admin-btn admin-btn-primary">
+                  판매 중지
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </section>
   );

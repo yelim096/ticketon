@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorText } from '../../api/api';
+import AdminPagination from './AdminPagination';
 import {
   getAdminFaqs,
   createFaq,
@@ -11,6 +12,7 @@ import './Admin.css';
 
 // 폼의 빈 상태 (등록할 때 사용)
 const EMPTY_FORM = { category: '', question: '', answer: '', sortOrder: 0 };
+const PAGE_SIZE = 10;   // 한 페이지 FAQ 수 (목록은 한 번에 받고 화면에서 나눔)
 
 const ANSWER_MAX = 5000; // 백엔드 FaqRequest.answer @Size(max = 5000) 과 같게
 
@@ -47,6 +49,7 @@ export default function FaqManage() {
   // 검색: 카테고리·상태는 고르면 바로 반영, 질문 검색어는 [조회]를 눌렀을 때 반영
   const [filter, setFilter] = useState(EMPTY_FILTER);  // 실제로 적용된 조건
   const [keyword, setKeyword] = useState('');          // 입력 중인 검색어
+  const [page, setPage] = useState(0);   // 지금 보는 페이지 (0부터)
 
   // ===== 목록 불러오기 =====
   const loadFaqs = async () => {
@@ -165,8 +168,8 @@ export default function FaqManage() {
   // ===== 검색 =====
   const changeFilter = (name, value) => {
     setFilter((prev) => ({ ...prev, [name]: value }));
+    setPage(0);   // 조건이 바뀌면 1페이지부터
   };
-
   const handleSearch = (e) => {
     e.preventDefault();
     changeFilter('q', keyword.trim());
@@ -175,6 +178,7 @@ export default function FaqManage() {
   const handleReset = () => {
     setKeyword('');
     setFilter(EMPTY_FILTER);
+    setPage(0);
   };
 
   // 검색 select의 카테고리: 정해 둔 목록 + DB에만 있는 예전 카테고리도 보이게
@@ -196,6 +200,10 @@ export default function FaqManage() {
       (!q || faq.question.toLowerCase().includes(q))
   );
   const isFiltered = filter.category || filter.status || filter.q;
+  // 걸러낸 목록을 페이지로 (상태를 숨김으로 바꿔서 목록이 줄면 마지막 페이지로)
+  const totalPages = Math.ceil(filteredFaqs.length / PAGE_SIZE);
+  const currentPage = Math.min(page, Math.max(totalPages - 1, 0));
+  const pageFaqs = filteredFaqs.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   // ===== 화면 =====
   return (
@@ -277,7 +285,7 @@ export default function FaqManage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredFaqs.map((faq) => (
+                  pageFaqs.map((faq) => (
                     <tr key={faq.id} className={faq.status === 'HIDDEN' ? 'is-hidden' : ''}>
                       <td className="text-center">{faq.sortOrder}</td>
                       <td>{faq.category}</td>
@@ -299,8 +307,11 @@ export default function FaqManage() {
                   ))
                 )}
               </tbody>
-            </table>
+             </table>
           </div>
+        )}
+        {!loading && !error && (
+          <AdminPagination page={currentPage} totalPages={totalPages} onChange={setPage} />
         )}
       </div>
 
