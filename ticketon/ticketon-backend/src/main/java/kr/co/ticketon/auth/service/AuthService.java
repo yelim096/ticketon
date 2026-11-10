@@ -3,6 +3,7 @@ package kr.co.ticketon.auth.service;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import kr.co.ticketon.coupon.service.CouponService;
 import kr.co.ticketon.member.service.MemberPointService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,7 @@ public class AuthService {
     private final LoginAttemptService loginAttemptService;
     private final CaptchaService captchaService;
     private final MemberPointService memberPointService;
+    private final CouponService couponService;
 
     /**
      * 회원가입 (아이디). 본인 확인은 이메일 인증 또는 문자 인증 중 하나.
@@ -84,8 +86,17 @@ public class AuthService {
         member.agreeOnSignup(LocalDateTime.now(), Boolean.TRUE.equals(request.getMarketingAgreed()));
         applySignupAddress(member, request);
         Member saved = memberRepository.save(member);
-        // 가입 축하 포인트도 이력(point_history)에 남긴다 → 마이페이지 포인트 내역의 첫 줄
-        memberPointService.recordSignupBonus(saved.getId(), SIGNUP_POINT, saved.getPointBalance());
+
+// 가입 축하 포인트도 이력(point_history)에 남긴다 → 마이페이지 포인트 내역의 첫 줄
+        memberPointService.recordSignupBonus(
+                saved.getId(),
+                SIGNUP_POINT,
+                saved.getPointBalance()
+        );
+
+// 회원가입 감사 쿠폰 자동 발급 (coupon_id = 2)
+        couponService.issueSignupCoupon(2L, saved.getId());
+
         return MemberDto.from(saved);
     }
 
