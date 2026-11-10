@@ -22,7 +22,7 @@ import java.util.List;
 @RequestMapping("/api/schedules/{scheduleId}/seats")
 public class SeatController {
 
-    private static final int SEAT_MAP_LIMIT_PER_MINUTE = 120;
+    private static final int SEAT_MAP_LIMIT_PER_MINUTE = 70;
 
     private final SeatService seatService;
     private final SeatCaptchaService seatCaptchaService;

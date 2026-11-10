@@ -1096,3 +1096,10 @@
   line-height: 1.5;
   color: var(--seat-color-muted);
 }
+
+.to-seat__empty-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
