@@ -443,6 +443,18 @@ export const deactivateAdminCoupon = async (couponId) => {
   return data.data;
 };
 
+// 관리자 직접 쿠폰 발급
+export const issueAdminCoupon = async (couponId, memberInfo) => {
+    const { data } = await api.post(
+        `/admin/coupons/${couponId}/issue`,
+        {
+            loginId: memberInfo.loginId,
+            nickname: memberInfo.nickname,
+        }
+    );
+
+    return data.data;
+};
 // ==================== 이벤트 관리 ====================
 
 export const getAdminEvents = async () => {

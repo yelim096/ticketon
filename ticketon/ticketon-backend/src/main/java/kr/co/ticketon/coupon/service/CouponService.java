@@ -1,8 +1,10 @@
+
 package kr.co.ticketon.coupon.service;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+
 import kr.co.ticketon.coupon.dto.response.MemberCouponResponse;
 import kr.co.ticketon.coupon.entity.Coupon;
 import kr.co.ticketon.coupon.entity.MemberCoupon;
@@ -29,10 +31,33 @@ public class CouponService {
     private final MemberRepository memberRepository;
 
     /**
-     * 쿠폰 발급
+     * 일반 쿠폰 발급
+     * 이벤트에 연결된 쿠폰은 이벤트 기간도 확인한다.
      */
     @Transactional
     public MemberCouponResponse issueCoupon(Long couponId, Long memberId) {
+        return issueCouponInternal(couponId, memberId, true);
+    }
+
+    /**
+     * 회원가입 쿠폰 발급
+     * 이벤트 기간 검증은 제외하고 쿠폰 자체의 유효기간과 상태를 확인한다.
+     */
+    @Transactional
+    public MemberCouponResponse issueSignupCoupon(Long couponId, Long memberId) {
+        return issueCouponInternal(couponId, memberId, false);
+    }
+
+    /**
+     * 공통 쿠폰 발급 처리
+     *
+     * @param validateEventPeriod 이벤트 기간 검증 여부
+     */
+    private MemberCouponResponse issueCouponInternal(
+            Long couponId,
+            Long memberId,
+            boolean validateEventPeriod
+    ) {
 
         if (couponId == null || memberId == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -50,11 +75,13 @@ public class CouponService {
 
         LocalDateTime now = LocalDateTime.now(SEOUL_ZONE);
 
-        // 쿠폰 발급 조건 확인
+        // 쿠폰 상태 및 자체 유효기간 확인
         validateCoupon(coupon, now);
 
-        // 이벤트 기간 확인
-        validateEvent(coupon.getEvent(), now);
+        // 일반 발급일 때만 이벤트 기간 확인
+        if (validateEventPeriod) {
+            validateEvent(coupon.getEvent(), now);
+        }
 
         // 중복 발급 확인
         if (memberCouponRepository.existsByMember_IdAndCoupon_CouponId(
@@ -69,7 +96,6 @@ public class CouponService {
         MemberCoupon memberCoupon =
                 memberCouponRepository.save(new MemberCoupon(member, coupon));
 
-        // 트랜잭션 내부에서 DTO 변환
         return MemberCouponResponse.from(memberCoupon);
     }
 
@@ -90,7 +116,7 @@ public class CouponService {
     }
 
     /**
-     * 쿠폰 상태 및 유효기간 확인
+     * 쿠폰 상태 및 자체 유효기간 확인
      */
     private void validateCoupon(Coupon coupon, LocalDateTime now) {
 
@@ -122,10 +148,10 @@ public class CouponService {
 
     /**
      * 선착순 발급 수량 확인
+     * totalQuantity가 NULL이면 무제한 발급
      */
     private void validateQuantity(Coupon coupon) {
 
-        // NULL이면 무제한 발급
         if (coupon.getTotalQuantity() == null) {
             return;
         }

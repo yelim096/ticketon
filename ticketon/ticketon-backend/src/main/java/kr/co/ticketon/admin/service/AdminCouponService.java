@@ -7,13 +7,17 @@ import java.util.Locale;
 
 import kr.co.ticketon.admin.dto.request.CouponRequest;
 import kr.co.ticketon.admin.dto.response.CouponResponse;
+import kr.co.ticketon.coupon.dto.response.MemberCouponResponse;
 import kr.co.ticketon.coupon.entity.Coupon;
 import kr.co.ticketon.coupon.repository.CouponRepository;
 import kr.co.ticketon.coupon.repository.MemberCouponRepository;
+import kr.co.ticketon.coupon.service.CouponService;
 import kr.co.ticketon.event.entity.Event;
 import kr.co.ticketon.event.repository.EventRepository;
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
+import kr.co.ticketon.member.entity.Member;
+import kr.co.ticketon.member.repository.MemberRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +32,8 @@ public class AdminCouponService {
     private final CouponRepository couponRepository;
     private final MemberCouponRepository memberCouponRepository;
     private final EventRepository eventRepository;
+    private final MemberRepository memberRepository;
+    private final CouponService couponService;
 
     /*
      * 쿠폰 등록
@@ -183,6 +189,46 @@ public class AdminCouponService {
     }
 
     /*
+     * 관리자 회원 직접 쿠폰 발급
+     *
+     * 로그인 ID와 닉네임이 동일 회원의 정보인지 확인한 후 발급한다.
+     */
+    @Transactional
+    public MemberCouponResponse issueCouponToMember(
+            Long couponId,
+            String loginId,
+            String nickname
+    ) {
+
+        if (couponId == null || couponId <= 0
+                || loginId == null || loginId.isBlank()
+                || nickname == null || nickname.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        // 로그인 ID로 회원 조회
+        Member member = memberRepository.findByLoginId(loginId.trim())
+                .orElseThrow(() ->
+                        new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+
+        // 로그인 ID와 닉네임이 동일 회원의 정보인지 확인
+        if (!nickname.trim().equals(member.getName())) {
+            throw new BusinessException(ErrorCode.MEMBER_NOT_FOUND);
+        }
+
+        // 탈퇴 또는 정지 회원은 발급 대상에서 제외
+        if (!member.isActive()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        // 기존 쿠폰 발급 로직을 재사용
+        return couponService.issueCoupon(
+                couponId,
+                member.getId()
+        );
+    }
+
+    /*
      * 쿠폰 조회
      */
     private Coupon findCoupon(Long couponId) {
@@ -220,13 +266,6 @@ public class AdminCouponService {
      * FIXED와 RATE의 할인 조건을 명확하게 구분한다.
      */
     private String validateRequest(CouponRequest request) {
-
-        // 할인 값 검증
-        if (request.discountValue() == null
-                || request.discountValue().compareTo(BigDecimal.ZERO) <= 0
-                || request.discountValue().scale() > 0) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
 
         if (request == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -266,7 +305,8 @@ public class AdminCouponService {
 
         // 할인 값 검증
         if (request.discountValue() == null
-                || request.discountValue().compareTo(BigDecimal.ZERO) <= 0) {
+                || request.discountValue().compareTo(BigDecimal.ZERO) <= 0
+                || request.discountValue().scale() > 0) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
@@ -305,8 +345,9 @@ public class AdminCouponService {
         }
 
         // 발급 수량 검증
-        if (request.totalQuantity() == null
-                || request.totalQuantity() < 1) {
+        // NULL은 무제한, 1 이상의 정수는 제한 발급
+        if (request.totalQuantity() != null
+                && request.totalQuantity() < 1) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
@@ -347,15 +388,15 @@ public class AdminCouponService {
 
     /*
      * 발급 수량은 기존 발급 수량보다 작게 설정할 수 없다.
+     * NULL은 무제한이므로 허용한다.
      */
     private void validateQuantity(
             Integer totalQuantity,
-            long issuedCount
+            Long issuedCount
     ) {
 
-        if (totalQuantity == null
-                || totalQuantity < 1
-                || totalQuantity < issuedCount) {
+        if (totalQuantity != null
+                && (totalQuantity < 1 || totalQuantity < issuedCount)) {
             throw new BusinessException(ErrorCode.DATA_CONFLICT);
         }
     }

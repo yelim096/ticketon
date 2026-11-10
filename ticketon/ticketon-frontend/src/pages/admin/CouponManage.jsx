@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react';
 import {
     getAdminCoupons,
@@ -6,6 +5,7 @@ import {
     createAdminCoupon,
     updateAdminCoupon,
     deactivateAdminCoupon,
+    issueAdminCoupon,
 } from '../../services/adminService';
 import { getMemberEvents } from '../../services/eventService';
 import { useSearchParams } from 'react-router-dom';
@@ -21,6 +21,11 @@ const INITIAL_FORM = {
     validFrom: '',
     validUntil: '',
     totalQuantity: '',
+};
+
+const INITIAL_ISSUE_FORM = {
+    loginId: '',
+    nickname: '',
 };
 
 const STATUS_LABEL = {
@@ -53,6 +58,13 @@ function CouponManage() {
     const [editingCouponId, setEditingCouponId] = useState(null);
     const [issuedCount, setIssuedCount] = useState(0);
     const [form, setForm] = useState(INITIAL_FORM);
+    const [isUnlimitedQuantity, setIsUnlimitedQuantity] = useState(false);
+
+    // 직접 발급 모달 상태
+    const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
+    const [issueForm, setIssueForm] = useState(INITIAL_ISSUE_FORM);
+    const [issueCouponId, setIssueCouponId] = useState('');
+    const [issueSaving, setIssueSaving] = useState(false);
 
     const isEditing = editingCouponId !== null;
     const hasIssuedCoupons = issuedCount > 0;
@@ -89,11 +101,10 @@ function CouponManage() {
         loadEvents();
     }, [loadCoupons, loadEvents]);
 
-        /*
+    /*
      * 이벤트 관리에서 넘어온 경우 (/admin/coupons?eventId=3)
-     * - 그 이벤트 쿠폰이 이미 있으면 → 그 쿠폰 수정 폼
-     * - 없으면 → 이벤트 선택·쿠폰 이름·유효기간(=이벤트 기간)을 채운 등록 폼
-     * 쿠폰·이벤트 목록을 다 불러온 뒤 한 번만 처리하고, 주소의 eventId 는 지운다 (새로고침해도 다시 안 열리게)
+     * - 기존 이벤트 쿠폰이 있으면 수정 폼
+     * - 없으면 이벤트 정보를 채운 등록 폼
      */
     const [searchParams, setSearchParams] = useSearchParams();
     const fromEventId = searchParams.get('eventId');
@@ -127,10 +138,13 @@ function CouponManage() {
             validFrom: event?.startAt ? String(event.startAt).slice(0, 16) : '',
             validUntil: event?.endAt ? String(event.endAt).slice(0, 16) : '',
         });
+
         setEditingCouponId(null);
         setIssuedCount(0);
+        setIsUnlimitedQuantity(false);
         setError('');
         setIsFormOpen(true);
+
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fromEventId, loading, eventsLoading]);
 
@@ -175,6 +189,7 @@ function CouponManage() {
         setForm(INITIAL_FORM);
         setEditingCouponId(null);
         setIssuedCount(0);
+        setIsUnlimitedQuantity(false);
         setIsFormOpen(false);
         setError('');
     };
@@ -183,6 +198,7 @@ function CouponManage() {
         setForm(INITIAL_FORM);
         setEditingCouponId(null);
         setIssuedCount(0);
+        setIsUnlimitedQuantity(false);
         setError('');
         setIsFormOpen(true);
     };
@@ -200,6 +216,7 @@ function CouponManage() {
 
             setEditingCouponId(coupon.couponId);
             setIssuedCount(Number(coupon.issuedCount ?? 0));
+            setIsUnlimitedQuantity(coupon.totalQuantity == null);
 
             setForm({
                 eventId: coupon.eventId ?? '',
@@ -220,7 +237,6 @@ function CouponManage() {
 
             setIsFormOpen(true);
 
-            // 브라우저 최상단으로 부드럽게 이동
             window.scrollTo({
                 top: 0,
                 behavior: 'smooth',
@@ -279,19 +295,94 @@ function CouponManage() {
             return '쿠폰 유효기간을 올바르게 설정해 주세요.';
         }
 
-        if (
-            !form.totalQuantity ||
-            !Number.isInteger(Number(form.totalQuantity)) ||
-            Number(form.totalQuantity) < 1
-        ) {
-            return '총 발급 수량은 1 이상의 정수로 입력해 주세요.';
-        }
+        if (!isUnlimitedQuantity) {
+            if (
+                !form.totalQuantity ||
+                !Number.isInteger(Number(form.totalQuantity)) ||
+                Number(form.totalQuantity) < 1
+            ) {
+                return '총 발급 수량은 1 이상의 정수로 입력해 주세요.';
+            }
 
-        if (Number(form.totalQuantity) < issuedCount) {
-            return `총 발급 수량은 이미 발급된 ${issuedCount}개보다 적을 수 없습니다.`;
+            if (Number(form.totalQuantity) < issuedCount) {
+                return `총 발급 수량은 이미 발급된 ${issuedCount}개보다 적을 수 없습니다.`;
+            }
         }
 
         return '';
+    };
+
+    /*
+     * 정률 쿠폰 등록·수정 확인
+     */
+    const confirmCouponSubmission = () => {
+        if (form.discountType !== 'RATE') {
+            return window.confirm(
+                `"${form.name.trim()}" 쿠폰을 ${isEditing ? '수정' : '등록'}하시겠습니까?`
+            );
+        }
+
+        const rate = Number(form.discountValue);
+        const maxDiscount = Number(form.maxDiscountAmount);
+        const minOrder = Number(form.minOrderAmount || 0);
+
+        const exampleOrderAmount = Math.max(100000, minOrder);
+        const calculatedDiscount = Math.floor(
+            exampleOrderAmount * rate / 100
+        );
+        const actualDiscount = Math.min(
+            calculatedDiscount,
+            maxDiscount
+        );
+
+        let warningLevel = '일반 확인';
+        let warningMessage = '';
+
+        if (rate >= 50) {
+            warningLevel = '위험 경고';
+            warningMessage =
+                '50% 이상의 높은 할인율입니다. 쿠폰 비용과 수익성을 반드시 확인해 주세요.';
+        } else if (rate >= 30) {
+            warningLevel = '강한 경고';
+            warningMessage =
+                '30% 이상의 높은 할인율입니다. 예상 할인 비용을 충분히 검토해 주세요.';
+        } else if (rate >= 20) {
+            warningLevel = '주의';
+            warningMessage =
+                '20% 이상의 할인율입니다. 최대 할인 금액과 적용 조건을 확인해 주세요.';
+        } else {
+            warningMessage =
+                '할인율과 최대 할인 금액을 확인해 주세요.';
+        }
+
+        const warning = [
+            `[${warningLevel}]`,
+            '',
+            warningMessage,
+            '',
+            `쿠폰명: ${form.name.trim()}`,
+            `할인율: ${rate}%`,
+            `최대 할인 금액: ${maxDiscount.toLocaleString()}원`,
+            `최소 주문 금액: ${minOrder.toLocaleString()}원`,
+            '',
+            '[할인 계산 예시]',
+            `주문 금액: ${exampleOrderAmount.toLocaleString()}원`,
+            `계산상 할인액: ${calculatedDiscount.toLocaleString()}원`,
+            `실제 적용 할인액: ${actualDiscount.toLocaleString()}원`,
+            '',
+            `유효기간: ${formatDate(form.validFrom)} ~ ${formatDate(form.validUntil)}`,
+            `발급 수량: ${isUnlimitedQuantity ? '무제한' : `${Number(form.totalQuantity).toLocaleString()}개`}`,
+            '',
+            '위 조건으로 진행하시겠습니까?',
+        ].join('\n');
+
+        if (!window.confirm(warning)) {
+            return false;
+        }
+
+        return window.confirm(
+            `"${form.name.trim()}" 정률 쿠폰을 최종 ${isEditing ? '수정' : '등록'}하시겠습니까?`
+        );
     };
 
     const handleSubmit = async (event) => {
@@ -301,6 +392,11 @@ function CouponManage() {
 
         if (validationMessage) {
             setError(validationMessage);
+            return;
+        }
+
+        // 확인을 취소하면 API를 호출하지 않는다.
+        if (!confirmCouponSubmission()) {
             return;
         }
 
@@ -318,7 +414,9 @@ function CouponManage() {
                     : null,
             validFrom: form.validFrom,
             validUntil: form.validUntil,
-            totalQuantity: Number(form.totalQuantity),
+            totalQuantity: isUnlimitedQuantity
+                ? null
+                : Number(form.totalQuantity),
         };
 
         setSaving(true);
@@ -358,7 +456,11 @@ function CouponManage() {
     };
 
     const getRemainingQuantity = (coupon) => {
-        const total = Number(coupon.totalQuantity ?? 0);
+        if (coupon.totalQuantity == null) {
+            return null;
+        }
+
+        const total = Number(coupon.totalQuantity);
         const issued = Number(coupon.issuedCount ?? 0);
 
         return Math.max(0, total - issued);
@@ -377,6 +479,99 @@ function CouponManage() {
         }
     };
 
+    /*
+     * 직접 발급 모달 열기
+     */
+    const openIssueModal = () => {
+        setIssueForm(INITIAL_ISSUE_FORM);
+        setIssueCouponId('');
+        setError('');
+        setIsIssueModalOpen(true);
+    };
+
+    /*
+     * 직접 발급 모달 닫기
+     */
+    const closeIssueModal = () => {
+        if (issueSaving) return;
+
+        setIsIssueModalOpen(false);
+        setIssueForm(INITIAL_ISSUE_FORM);
+        setIssueCouponId('');
+    };
+
+    /*
+     * 직접 발급 입력값 변경
+     */
+    const handleIssueChange = (event) => {
+        const { name, value } = event.target;
+
+        setIssueForm((prev) => ({
+            ...prev,
+            [name]: value,
+        }));
+    };
+
+    /*
+     * 회원에게 쿠폰 직접 발급
+     */
+    const handleDirectIssue = async (event) => {
+        event.preventDefault();
+
+        if (!issueCouponId) {
+            setError('발급할 쿠폰을 선택해 주세요.');
+            return;
+        }
+
+        if (!issueForm.loginId.trim()) {
+            setError('회원 로그인 ID를 입력해 주세요.');
+            return;
+        }
+
+        if (!issueForm.nickname.trim()) {
+            setError('회원 닉네임을 입력해 주세요.');
+            return;
+        }
+
+        const selectedCoupon = coupons.find(
+            (coupon) => Number(coupon.couponId) === Number(issueCouponId)
+        );
+
+        if (!selectedCoupon) {
+            setError('선택한 쿠폰 정보를 찾을 수 없습니다.');
+            return;
+        }
+
+        const confirmed = window.confirm(
+            `다음 회원에게 쿠폰을 발급하시겠습니까?\n\n` +
+            `쿠폰: ${selectedCoupon.name}\n` +
+            `로그인 ID: ${issueForm.loginId.trim()}\n` +
+            `닉네임: ${issueForm.nickname.trim()}\n\n` +
+            '로그인 ID와 닉네임이 동일 회원의 정보인지 확인한 후 발급됩니다.'
+        );
+
+        if (!confirmed) return;
+
+        setIssueSaving(true);
+        setError('');
+
+        try {
+            await issueAdminCoupon(Number(issueCouponId), {
+                loginId: issueForm.loginId.trim(),
+                nickname: issueForm.nickname.trim(),
+            });
+
+            window.alert('쿠폰이 정상적으로 발급되었습니다.');
+
+            closeIssueModal();
+            await loadCoupons();
+        } catch (err) {
+            setError(getErrorMessage(err));
+        } finally {
+            setIssueSaving(false);
+        }
+    };
+
     return (
         <div className="admin-page">
             <div className="admin-page-header">
@@ -388,16 +583,26 @@ function CouponManage() {
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    className="admin-btn admin-btn-primary admin-btn-lg"
-                    onClick={openCreateForm}
-                >
-                    + 쿠폰 등록
-                </button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <button
+                        type="button"
+                        className="admin-btn admin-btn-outline admin-btn-lg"
+                        onClick={openIssueModal}
+                    >
+                        회원 쿠폰 직접 발급
+                    </button>
+
+                    <button
+                        type="button"
+                        className="admin-btn admin-btn-primary admin-btn-lg"
+                        onClick={openCreateForm}
+                    >
+                        + 쿠폰 등록
+                    </button>
+                </div>
             </div>
 
-            {error && (
+            {error && !isIssueModalOpen && (
                 <div className="admin-message admin-error" role="alert">
                     {error}
                 </div>
@@ -603,8 +808,37 @@ function CouponManage() {
 
                             <div className="admin-field">
                                 <label htmlFor="coupon-total-quantity">
-                                    총 발급 수량 *
+                                    총 발급 수량
                                 </label>
+
+                                <label
+                                    htmlFor="coupon-unlimited-quantity"
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '8px',
+                                        margin: '8px 0',
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    <input
+                                        id="coupon-unlimited-quantity"
+                                        type="checkbox"
+                                        checked={isUnlimitedQuantity}
+                                        onChange={(e) => {
+                                            setIsUnlimitedQuantity(e.target.checked);
+
+                                            if (e.target.checked) {
+                                                setForm((prev) => ({
+                                                    ...prev,
+                                                    totalQuantity: '',
+                                                }));
+                                            }
+                                        }}
+                                    />
+                                    무제한 발급
+                                </label>
+
                                 <input
                                     id="coupon-total-quantity"
                                     name="totalQuantity"
@@ -613,10 +847,17 @@ function CouponManage() {
                                     pattern="[0-9]*"
                                     value={form.totalQuantity}
                                     onChange={handleChange}
-                                    required
+                                    disabled={isUnlimitedQuantity}
+                                    required={!isUnlimitedQuantity}
                                 />
 
-                                {hasIssuedCoupons && (
+                                {isUnlimitedQuantity && (
+                                    <p className="admin-form-help">
+                                        발급 수량 제한 없이 쿠폰을 발급합니다.
+                                    </p>
+                                )}
+
+                                {hasIssuedCoupons && !isUnlimitedQuantity && (
                                     <p className="admin-form-help">
                                         최소 {issuedCount}개 이상 입력해야 합니다.
                                     </p>
@@ -691,19 +932,26 @@ function CouponManage() {
 
                             <tbody>
                                 {coupons.map((coupon) => {
-                                    const total = Number(coupon.totalQuantity ?? 0);
+                                    const total = coupon.totalQuantity == null
+                                        ? null
+                                        : Number(coupon.totalQuantity);
+
                                     const issued = Number(coupon.issuedCount ?? 0);
                                     const remaining = getRemainingQuantity(coupon);
 
                                     return (
-                                        // 행을 누르면 [수정]과 같은 상세·수정 폼이 열린다
                                         <tr
                                             key={coupon.couponId}
                                             className={`is-clickable ${editingCouponId === coupon.couponId ? 'is-selected' : ''}`}
                                             onClick={() => openEditForm(coupon.couponId)}
                                             tabIndex={0}
                                             onKeyDown={(e) => {
-                                                if (e.key === 'Enter' && e.target === e.currentTarget) openEditForm(coupon.couponId);
+                                                if (
+                                                    e.key === 'Enter' &&
+                                                    e.target === e.currentTarget
+                                                ) {
+                                                    openEditForm(coupon.couponId);
+                                                }
                                             }}
                                         >
                                             <td>
@@ -713,6 +961,7 @@ function CouponManage() {
                                                     <span style={{ margin: '0 15px' }}>|</span>
                                                     {getEventTitle(coupon.eventId)}
                                                 </div>
+
                                                 {coupon.description && (
                                                     <div className="cell-sub">
                                                         {coupon.description}
@@ -741,7 +990,7 @@ function CouponManage() {
                                                     )}
                                             </td>
 
-                                           <td className="nowrap text-center">
+                                            <td className="nowrap text-center">
                                                 <div>{formatDate(coupon.validFrom)}</div>
                                                 <div className="cell-sub">
                                                     ~ {formatDate(coupon.validUntil)}
@@ -751,10 +1000,16 @@ function CouponManage() {
                                             <td className="nowrap text-center">
                                                 <strong>
                                                     {issued.toLocaleString()} /{' '}
-                                                    {total.toLocaleString()}개
+                                                    {total == null
+                                                        ? '무제한'
+                                                        : `${total.toLocaleString()}개`}
                                                 </strong>
+
                                                 <div className="cell-sub">
-                                                    잔여 {remaining.toLocaleString()}개
+                                                    잔여{' '}
+                                                    {remaining == null
+                                                        ? '무제한'
+                                                        : `${remaining.toLocaleString()}개`}
                                                 </div>
                                             </td>
 
@@ -766,7 +1021,10 @@ function CouponManage() {
                                                 </span>
                                             </td>
 
-                                             <td className="nowrap text-center" onClick={(e) => e.stopPropagation()}>
+                                            <td
+                                                className="nowrap text-center"
+                                                onClick={(e) => e.stopPropagation()}
+                                            >
                                                 <button
                                                     type="button"
                                                     className="admin-btn"
@@ -793,6 +1051,150 @@ function CouponManage() {
                     </div>
                 )}
             </section>
+
+            {/* 회원 쿠폰 직접 발급 모달 */}
+            {isIssueModalOpen && (
+                <div
+                    className="admin-modal-backdrop"
+                    onClick={closeIssueModal}
+                >
+                    <div
+                        className="admin-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="direct-coupon-issue-title"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="admin-card-header">
+                            <h2
+                                className="admin-card-title"
+                                id="direct-coupon-issue-title"
+                            >
+                                회원 쿠폰 직접 발급
+                            </h2>
+
+                            <button
+                                type="button"
+                                className="admin-btn admin-btn-text"
+                                onClick={closeIssueModal}
+                                disabled={issueSaving}
+                            >
+                                닫기
+                            </button>
+                        </div>
+
+                        <div className="admin-card-body">
+                            {error && (
+                                <div className="admin-message admin-error" role="alert">
+                                    {error}
+                                </div>
+                            )}
+
+                            <p className="admin-card-hint">
+                                회원의 로그인 ID와 닉네임을 모두 입력해야 합니다.
+                                두 정보가 동일 회원의 정보인지 서버에서 확인합니다.
+                            </p>
+
+                            <form
+                                className="admin-form"
+                                onSubmit={handleDirectIssue}
+                            >
+                                <div className="admin-field">
+                                    <label htmlFor="direct-issue-coupon">
+                                        발급 쿠폰 *
+                                    </label>
+
+                                    <select
+                                        id="direct-issue-coupon"
+                                        value={issueCouponId}
+                                        onChange={(e) => setIssueCouponId(e.target.value)}
+                                        required
+                                    >
+                                        <option value="">쿠폰을 선택해 주세요.</option>
+
+                                        {coupons
+                                            .filter((coupon) => coupon.status === 'ACTIVE')
+                                            .map((coupon) => (
+                                                <option
+                                                    key={coupon.couponId}
+                                                    value={coupon.couponId}
+                                                >
+                                                    {coupon.name}
+                                                    {' / '}
+                                                    {coupon.discountType === 'RATE'
+                                                        ? `${coupon.discountValue}%`
+                                                        : `${Number(coupon.discountValue).toLocaleString()}원`}
+                                                    {' / '}
+                                                    {coupon.totalQuantity == null
+                                                        ? '무제한'
+                                                        : `${coupon.issuedCount ?? 0}/${coupon.totalQuantity}개`}
+                                                </option>
+                                            ))}
+                                    </select>
+                                </div>
+
+                                <div className="admin-field">
+                                    <label htmlFor="direct-issue-login-id">
+                                        회원 로그인 ID *
+                                    </label>
+
+                                    <input
+                                        id="direct-issue-login-id"
+                                        name="loginId"
+                                        value={issueForm.loginId}
+                                        onChange={handleIssueChange}
+                                        placeholder="회원 로그인 ID"
+                                        maxLength={255}
+                                        autoComplete="off"
+                                        required
+                                    />
+                                </div>
+
+                                <div className="admin-field">
+                                    <label htmlFor="direct-issue-nickname">
+                                        회원 닉네임 *
+                                    </label>
+
+                                    <input
+                                        id="direct-issue-nickname"
+                                        name="nickname"
+                                        value={issueForm.nickname}
+                                        onChange={handleIssueChange}
+                                        placeholder="회원 닉네임"
+                                        maxLength={50}
+                                        autoComplete="off"
+                                        required
+                                    />
+                                </div>
+
+                                <div className="admin-form-help">
+                                    이미 발급된 쿠폰은 중복 발급되지 않습니다.
+                                    쿠폰의 유효기간과 발급 가능 수량도 확인합니다.
+                                </div>
+
+                                <div className="admin-form-actions">
+                                    <button
+                                        type="button"
+                                        className="admin-btn admin-btn-outline"
+                                        onClick={closeIssueModal}
+                                        disabled={issueSaving}
+                                    >
+                                        취소
+                                    </button>
+
+                                    <button
+                                        type="submit"
+                                        className="admin-btn admin-btn-primary"
+                                        disabled={issueSaving}
+                                    >
+                                        {issueSaving ? '발급 중...' : '쿠폰 발급'}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
