@@ -20,6 +20,7 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
     DATA_CONFLICT(HttpStatus.CONFLICT),
     CONCURRENT_UPDATE(HttpStatus.CONFLICT),          // 같은 데이터를 동시에 고쳐 잠금·버전 충돌 (좌석 선점 경쟁 등) → 새로고침 후 재시도
+    REQUEST_BUSY(HttpStatus.SERVICE_UNAVAILABLE),    // 행 잠금 대기 시간 초과 (MariaDB 1205, FOR UPDATE WAIT) → 잠시 후 재시도
  	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS), // 같은 IP 에서 짧은 시간에 너무 많이 요청 (RateLimitFilter, {0} = 다시 시도까지 초)
     FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),    // 업로드 파일이 최대 크기(10MB)를 넘음
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE), // 요청 형식(Content-Type)이 맞지 않음

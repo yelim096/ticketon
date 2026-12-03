@@ -333,28 +333,53 @@ public class VerificationService {
      * 인증번호 발송 예약. 실제 발송(Gmail SMTP·솔라피)은 DB 저장이 끝난(커밋) 뒤 별도 스레드에서 한다.
      * → 메일·문자 서버가 느려도 '인증번호 받기' 응답은 바로 나가고, 발송 실패는 VerificationCodeDelivery 가 재시도·기록한다.
      * 문자 하루 상한은 여기서 바로 확인한다 (넘으면 SMS_DAILY_LIMIT 응답).
+     * 미리 센 1건은 커밋되지 않으면(롤백 등) 되돌린다 → 보내지도 않은 문자가 하루 상한을 깎지 않는다.
      */
     private void deliver(VerificationType type, String target, String code) {
-        if (type == VerificationType.SMS) {
-            reserveSmsQuota();
-        }
+        LocalDate smsReservedOn = type == VerificationType.SMS ? reserveSmsQuota() : null;
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             // 커밋 전에 보내면, 저장이 실패(롤백)했을 때 쓸 수 없는 번호가 사용자에게 가 버린다
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    codeDelivery.deliverAsync(type, target, code);
+                    requestDelivery(type, target, code);
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    // 롤백(또는 커밋 결과를 알 수 없음)이면 afterCommit 이 불리지 않아 문자도 나가지 않았다
+                    if (status != STATUS_COMMITTED && smsReservedOn != null) {
+                        releaseSmsQuota(smsReservedOn);
+                    }
                 }
             });
         } else {
-            codeDelivery.deliverAsync(type, target, code);
+            requestDelivery(type, target, code);
         }
     }
 
-    /** 오늘 문자 발송 한 건을 센다. 상한에 닿으면 SMS_DAILY_LIMIT (프런트는 이메일 인증을 안내) */
-    private synchronized void reserveSmsQuota() {
+    /**
+     * 발송 스레드에 넘긴다. 커밋 뒤라 여기서 예외가 나도 저장은 이미 끝났으므로 응답은 정상으로 두고 로그만 남긴다.
+     * (발송 풀이 가득 차면 AsyncConfig 의 CallerRunsPolicy 로 요청 스레드에서 직접 보내므로 보통은 예외가 나지 않는다.
+     *  그래도 못 보냈다면 사용자는 재전송 대기시간 뒤 '다시 받기'로 새 번호를 받는다)
+     */
+    private void requestDelivery(VerificationType type, String target, String code) {
+        try {
+            codeDelivery.deliverAsync(type, target, code);
+        } catch (RuntimeException e) {
+            // 받는 사람 주소·번호는 개인정보라 로그에 남기지 않는다
+            log.error("[AUDIT] 인증번호 발송 요청 실패 (저장은 완료, 응답은 정상): type={}, 원인={}", type, e.toString());
+        }
+    }
+
+    /**
+     * 오늘 문자 발송 한 건을 센다. 상한에 닿으면 SMS_DAILY_LIMIT (프런트는 이메일 인증을 안내)
+     *
+     * @return 센 날짜 (되돌릴 때 사용). 상한이 없으면(0) 세지 않으므로 null
+     */
+    private synchronized LocalDate reserveSmsQuota() {
         if (smsDailyLimit <= 0) {
-            return;
+            return null;
         }
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         if (!today.equals(smsCountDate)) {
@@ -366,6 +391,17 @@ public class VerificationService {
             throw new BusinessException(ErrorCode.SMS_DAILY_LIMIT);
         }
         smsCountToday++;
+        return today;
+    }
+
+    /**
+     * reserveSmsQuota 로 센 1건을 되돌린다 (저장이 롤백돼 문자를 보내지 않은 경우).
+     * 그사이 날짜가 바뀌어 카운터가 이미 0부터 다시 세고 있으면 되돌리지 않는다.
+     */
+    private synchronized void releaseSmsQuota(LocalDate reservedOn) {
+        if (reservedOn.equals(smsCountDate) && smsCountToday > 0) {
+            smsCountToday--;
+        }
     }
 
     /** 대상까지 섞어서 해시 (같은 번호라도 대상마다 해시가 다름) */

@@ -5,12 +5,9 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
-import jakarta.persistence.LockModeType;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
 
@@ -24,9 +21,12 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
      * 동시성 제어: 같은 로그인 기록을 여러 요청이 동시에 바꾸지 못하도록 행에 쓰기 잠금을 건다.
      * (SELECT ... FOR UPDATE) 먼저 잠근 트랜잭션이 끝날 때까지 다른 요청은 기다리며, 트랜잭션 종료 시 자동 해제.
      * 토큰 재발급·로그아웃처럼 같은 리프레시 토큰으로 두 번 처리되면 안 되는 곳에서 쓴다.
+     *
+     * 잠금 대기는 최대 3초 (WAIT 3). 넘으면 MariaDB 1205 → CannotAcquireLockException → 503 REQUEST_BUSY.
+     * (기본값 innodb_lock_wait_timeout 50초까지 요청 스레드·커넥션이 묶이지 않게)
+     * jakarta.persistence.lock.timeout 힌트는 Hibernate 7.4 MariaDBDialect 가 무시하므로(WAIT 절을 만들지 않음) 네이티브 SQL 로 직접 쓴다.
      */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select r from RefreshToken r where r.id = :id")
+    @Query(value = "SELECT * FROM refresh_token WHERE refresh_token_id = :id FOR UPDATE WAIT 3", nativeQuery = true)
     Optional<RefreshToken> lock(@Param("id") Long id);
 
     @Query("select r from RefreshToken r where r.member.id = :memberId and r.expiresAt > :now order by r.id desc")

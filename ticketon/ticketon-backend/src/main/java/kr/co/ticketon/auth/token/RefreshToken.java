@@ -11,6 +11,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -31,7 +32,8 @@ import lombok.NoArgsConstructor;
  *   행이 없어지면 같은 sid 를 가진 액세스 토큰도 즉시 거절된다. (TokenService.authenticate)
  */
 @Entity
-@Table(name = "refresh_token")
+// indexes 는 문서화용 (ddl-auto=none 이라 DB 에 적용되지 않음). 실제 생성: sql/2026-12-auth-indexes.sql
+@Table(name = "refresh_token", indexes = @Index(name = "idx_refresh_token_expires", columnList = "expires_at"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RefreshToken {
