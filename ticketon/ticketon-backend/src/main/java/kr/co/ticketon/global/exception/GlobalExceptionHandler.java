@@ -1,5 +1,6 @@
 package kr.co.ticketon.global.exception;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,6 +36,9 @@ import lombok.extern.slf4j.Slf4j;
 @RestControllerAdvice
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
+
+    /** MariaDB ER_LOCK_WAIT_TIMEOUT */
+    private static final int MARIADB_LOCK_WAIT_TIMEOUT = 1205;
 
     private final ErrorMessageResolver messageResolver;
 
@@ -139,11 +143,35 @@ public class GlobalExceptionHandler {
      * - PessimisticLockingFailureException: 비관적 잠금(SELECT ... FOR UPDATE) 대기 시간 초과·교착 상태
      *                                       (CannotAcquireLockException 포함)
      * 좌석 선점 경쟁처럼 사용자 잘못이 아닌 경쟁 상황이므로 "새로고침 후 다시 시도"만 안내하고 원인은 로그로 남긴다.
+     *
+     * 단, 잠금 대기 시간 초과(MariaDB 1205: FOR UPDATE WAIT n · innodb_lock_wait_timeout)는 충돌이 아니라
+     * 요청이 몰린 것이므로 503 REQUEST_BUSY 로 "잠시 후 다시 시도"를 안내한다.
+     * (Spring 은 대기 초과와 교착 상태를 모두 CannotAcquireLockException 으로 바꾸므로 원인의 오류 번호로 구분한다.
+     *  교착 상태 등 나머지는 지금처럼 409 — 좌석 쪽 응답은 바뀌지 않는다)
      */
-    @ExceptionHandler({OptimisticLockingFailureException.class, PessimisticLockingFailureException.class})
+    @ExceptionHandler({OptimisticLockingFailureException.class, PessimisticLockingFailureException.class,
+            jakarta.persistence.LockTimeoutException.class})
     public ResponseEntity<ApiResponse<Object>> handleConcurrentUpdate(RuntimeException e) {
+        if (isLockWaitTimeout(e)) {
+            log.warn("잠금 대기 시간 초과: {}", e.getMessage());
+            return build(ErrorCode.REQUEST_BUSY, null);
+        }
         log.warn("동시 수정 충돌: {}", e.getMessage());
         return build(ErrorCode.CONCURRENT_UPDATE, null);
+    }
+
+    /** 원인 중에 잠금 대기 시간 초과(JPA·Hibernate LockTimeoutException 또는 SQL 오류 1205)가 있는지 */
+    static boolean isLockWaitTimeout(Throwable e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            if (cause instanceof jakarta.persistence.LockTimeoutException
+                    || cause instanceof org.hibernate.exception.LockTimeoutException) {
+                return true;
+            }
+            if (cause instanceof SQLException sqlException && sqlException.getErrorCode() == MARIADB_LOCK_WAIT_TIMEOUT) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(Exception.class)

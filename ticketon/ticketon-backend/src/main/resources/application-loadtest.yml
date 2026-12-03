@@ -1,0 +1,8 @@
+# ----- 부하 테스트 전용 프로필 (loadtest/README.md) -----
+# 로컬에서 k6 로 로그인·재발급을 몰아서 보낼 때만 켠다. 운영·개발 서버에서는 쓰지 않는다.
+# 켜는 법: SPRING_PROFILES_ACTIVE=windows,loadtest (application.properties 의 spring.profiles.active 를 덮어쓴다)
+app:
+  rate-limit:
+    # 같은 PC(같은 IP)에서 수십 VU 가 로그인하므로 IP 별 요청 제한을 끈다 (429 가 측정을 가리지 않게)
+    # 요청 제한 자체를 확인할 때(loadtest/ratelimit.js)는 이 프로필 없이 띄운다
+    enabled: false

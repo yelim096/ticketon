@@ -4,14 +4,12 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import kr.co.ticketon.member.entity.Verification;
 import kr.co.ticketon.member.entity.VerificationType;
-import jakarta.persistence.LockModeType;
 
 public interface VerificationRepository extends JpaRepository<Verification, Long> {
 
@@ -23,10 +21,27 @@ public interface VerificationRepository extends JpaRepository<Verification, Long
      * 같은 행을 잠그고 조회 (SELECT ... ORDER BY id DESC LIMIT 1 FOR UPDATE).
      * 인증번호 발송·확인·사용 처리에서 쓴다 → 같은 대상에 대한 동시 요청이 한 줄로 처리돼
      * 실패 횟수·재전송 횟수가 빠지지 않고(제한 우회 방지), 인증 1건으로 두 번 가입하지 못한다.
+     *
+     * 잠금 대기는 최대 3초 (WAIT 3, lockLatest 참고). 이름은 예전 파생 쿼리 이름을 그대로 두어 호출부를 바꾸지 않았다.
      */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Verification> findFirstByVerificationTypeAndVerificationTargetOrderByIdDesc(
-            VerificationType verificationType, String verificationTarget);
+    default Optional<Verification> findFirstByVerificationTypeAndVerificationTargetOrderByIdDesc(
+            VerificationType verificationType, String verificationTarget) {
+        return lockLatest(verificationType.name(), verificationTarget);
+    }
+
+    /**
+     * 대상의 가장 최근 인증 행을 잠금 대기 최대 3초로 잠그고 조회.
+     * 넘으면 MariaDB 1205 → CannotAcquireLockException → 503 REQUEST_BUSY.
+     * jakarta.persistence.lock.timeout 힌트는 Hibernate 7.4 MariaDBDialect 가 무시하므로(WAIT 절을 만들지 않음) 네이티브 SQL 로 직접 쓴다.
+     */
+    @Query(value = """
+            SELECT * FROM verification
+            WHERE verification_type = :type AND verification_target = :target
+            ORDER BY verification_id DESC
+            LIMIT 1
+            FOR UPDATE WAIT 3
+            """, nativeQuery = true)
+    Optional<Verification> lockLatest(@Param("type") String verificationType, @Param("target") String verificationTarget);
 
     @Modifying(flushAutomatically = true)
     @Query("delete from Verification v where v.verificationType = :type and v.verificationTarget = :target")

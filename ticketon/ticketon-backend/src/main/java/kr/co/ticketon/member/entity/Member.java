@@ -15,6 +15,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -33,7 +34,11 @@ import lombok.NoArgsConstructor;
  */
 @DynamicUpdate
 @Entity
-@Table(name = "member")
+// indexes 는 문서화용 (ddl-auto=none 이라 DB 에 적용되지 않음). 실제 생성: sql/2026-12-auth-indexes.sql
+@Table(name = "member", indexes = {
+        @Index(name = "idx_member_phone", columnList = "phone"),
+        @Index(name = "idx_member_status_withdrawn", columnList = "status, withdrawn_at")
+})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member {
