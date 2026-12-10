@@ -32,7 +32,8 @@ public interface VerificationRepository extends JpaRepository<Verification, Long
     /**
      * 대상의 가장 최근 인증 행을 잠금 대기 최대 3초로 잠그고 조회.
      * 넘으면 MariaDB 1205 → CannotAcquireLockException → 503 REQUEST_BUSY.
-     * jakarta.persistence.lock.timeout 힌트는 Hibernate 7.4 MariaDBDialect 가 무시하므로(WAIT 절을 만들지 않음) 네이티브 SQL 로 직접 쓴다.
+     * 네이티브 SQL 로 WAIT 3 을 직접 써서 잠금 대기 시간을 SQL 에서 바로 보이게 한다.
+     * (Hibernate 7.4.5 는 jakarta.persistence.lock.timeout 힌트도 WAIT 로 바꿔 준다 — 2026-12-10 SQL 로그로 확인)
      */
     @Query(value = """
             SELECT * FROM verification

@@ -11,7 +11,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.lang.reflect.Constructor;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -87,6 +86,25 @@ class TokenServiceTest {
         assertThat(third).isNotBlank();
         assertThat(store).containsKey(SID);
         verify(repository, never()).delete(any(RefreshToken.class));
+    }
+
+    @Test
+    @DisplayName("같은 토큰으로 연타 3회 이상 → 모두 성공, 어느 응답의 토큰이 쿠키에 남아도 다음 재발급 성공")
+    void sameTokenBurst_allAccepted() {
+        String first = login();
+        String second = refresh(first);
+        // 2번째 요청이 다시 교체해도 first 의 유예가 덮어써지지 않아야 한다
+        String third = refresh(first);
+        String fourth = refresh(first);
+        String fifth = refresh(first);
+
+        assertThat(store).containsKey(SID);
+        verify(repository, never()).delete(any(RefreshToken.class));
+        // 브라우저에는 응답 도착 순서에 따라 아무 토큰이나 남을 수 있다
+        for (String cookie : List.of(second, third, fourth, fifth)) {
+            assertThat(refresh(cookie)).isNotBlank();
+        }
+        assertThat(store).containsKey(SID);
     }
 
     @Test
@@ -184,7 +202,7 @@ class TokenServiceTest {
     void rotationRolledBack_restoresPreviousGrace() {
         String first = login();
         String second = refresh(first);
-        Object before = recentlyRotated().get(SID);
+        Map<String, Instant> before = Map.copyOf(recentlyRotated().get(SID));
 
         inTransaction(TransactionSynchronization.STATUS_ROLLED_BACK, () -> refresh(second));
 
@@ -209,8 +227,8 @@ class TokenServiceTest {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<Long, Object> recentlyRotated() {
-        return (Map<Long, Object>) ReflectionTestUtils.getField(tokenService, "recentlyRotated");
+    private Map<Long, Map<String, Instant>> recentlyRotated() {
+        return (Map<Long, Map<String, Instant>>) ReflectionTestUtils.getField(tokenService, "recentlyRotated");
     }
 
     private String login() {
@@ -236,17 +254,10 @@ class TokenServiceTest {
     }
 
     /** 유예 기록의 마감 시각을 과거로 바꿔 30초가 지난 상황을 만든다 */
-    @SuppressWarnings("unchecked")
-    private void expireGrace() throws Exception {
-        Map<Long, Object> recentlyRotated = (Map<Long, Object>) ReflectionTestUtils.getField(tokenService, "recentlyRotated");
-        Object rotated = recentlyRotated.get(SID);
-        assertThat(rotated).as("교체 직후에는 유예 기록이 있어야 한다").isNotNull();
-        String previousHash = (String) ReflectionTestUtils.invokeMethod(rotated, "previousHash");
-
-        Class<?> type = Class.forName(TokenService.class.getName() + "$RotatedToken");
-        Constructor<?> constructor = type.getDeclaredConstructor(String.class, Instant.class);
-        constructor.setAccessible(true);
-        recentlyRotated.put(SID, constructor.newInstance(previousHash, Instant.now().minusSeconds(1)));
+    private void expireGrace() {
+        Map<String, Instant> hashes = recentlyRotated().get(SID);
+        assertThat(hashes).as("교체 직후에는 유예 기록이 있어야 한다").isNotEmpty();
+        hashes.replaceAll((hash, until) -> Instant.now().minusSeconds(1));
     }
 
     private static void assertInvalid(Runnable call) {

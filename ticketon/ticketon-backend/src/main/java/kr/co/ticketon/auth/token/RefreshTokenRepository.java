@@ -24,7 +24,8 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
      *
      * 잠금 대기는 최대 3초 (WAIT 3). 넘으면 MariaDB 1205 → CannotAcquireLockException → 503 REQUEST_BUSY.
      * (기본값 innodb_lock_wait_timeout 50초까지 요청 스레드·커넥션이 묶이지 않게)
-     * jakarta.persistence.lock.timeout 힌트는 Hibernate 7.4 MariaDBDialect 가 무시하므로(WAIT 절을 만들지 않음) 네이티브 SQL 로 직접 쓴다.
+     * 네이티브 SQL 로 WAIT 3 을 직접 써서 잠금 대기 시간을 SQL 에서 바로 보이게 한다.
+     * (Hibernate 7.4.5 는 jakarta.persistence.lock.timeout 힌트도 WAIT 로 바꿔 준다 — 2026-12-10 SQL 로그로 확인)
      */
     @Query(value = "SELECT * FROM refresh_token WHERE refresh_token_id = :id FOR UPDATE WAIT 3", nativeQuery = true)
     Optional<RefreshToken> lock(@Param("id") Long id);
