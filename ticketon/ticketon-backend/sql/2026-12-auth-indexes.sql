@@ -24,8 +24,8 @@ CREATE INDEX IF NOT EXISTS idx_member_status_withdrawn ON member (status, withdr
 
 -- 4) login_id·email 중복 UNIQUE 정리 — SHOW INDEX 결과를 본 뒤에 주석을 풀고 실행한다.
 --    같은 컬럼에 UNIQUE 인덱스가 두 개씩 있으면 쓰기마다 인덱스를 두 번 갱신한다.
---    남길 쪽: 아래 이름 중 '실제로 존재하는 것 하나'. 지울 쪽: 같은 컬럼의 나머지 UNIQUE.
+-- 남길 쪽: uq_membr_login_id, uq_member_email / 지울 쪽: 자동 생성된 login_id, email
 --    (ddl-auto=none 이라 엔티티의 unique = true 는 DB 에 아무것도 만들지 않는다 — 이름은 DB 실제 값 기준으로 정한다)
---    login_id 를 지우면 UNIQUE 가 사라지므로, 반드시 같은 컬럼의 UNIQUE 가 하나 남는지 확인한 뒤 실행한다.
--- DROP INDEX IF EXISTS uq_membr_login_id ON member;
--- DROP INDEX IF EXISTS uq_member_email ON member;
+--    로컬(2026-12-10): login_id·uq_membr_login_id / email·uq_member_email 중 자동 생성된 login_id·email 을 지웠다.
+--    다른 DB 에서는 SHOW INDEX 로 uq_membr_login_id·uq_member_email 이 있는지 먼저 확인한 뒤 주석을 풀고 실행한다.
+-- ALTER TABLE member DROP INDEX IF EXISTS login_id, DROP INDEX IF EXISTS email;

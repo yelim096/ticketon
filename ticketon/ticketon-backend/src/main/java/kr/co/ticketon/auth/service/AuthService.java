@@ -7,6 +7,7 @@ import kr.co.ticketon.coupon.service.CouponService;
 import kr.co.ticketon.member.service.MemberPointService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -143,8 +144,12 @@ public class AuthService {
      * @param request       id, password
      * @param captchaId     보안문자가 필요할 때만 (X-Captcha-Id 헤더)
      * @param captchaAnswer 보안문자가 필요할 때만 (X-Captcha-Answer 헤더)
+     *
+     * READ_COMMITTED: 로그인은 refresh_token 을 member_id 로 지운 뒤 INSERT 한다. 기본(REPEATABLE READ)에서는
+     * 지울 행이 없어도 member_id 인덱스에 간격(gap) 잠금이 걸려, 인접한 회원끼리 동시에 로그인하면 서로의 INSERT 를 막아 데드락(409)이 난다.
+     * READ_COMMITTED 는 이 간격 잠금을 걸지 않는다. (binlog_format=STATEMENT 인 DB 에서는 쓰기가 거부되므로 MIXED/ROW 여야 한다)
      */
-    @Transactional(noRollbackFor = BusinessException.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BusinessException.class)
     public MemberDto login(MemberDto request, String captchaId, String captchaAnswer,
                            HttpServletResponse response) {
         return login(request, captchaId, captchaAnswer, false, response);
@@ -153,7 +158,7 @@ public class AuthService {
     /**
      * @param adminLogin true = 관리자 로그인 화면에서 온 요청 (ADMIN 계정만 통과)
      */
-    @Transactional(noRollbackFor = BusinessException.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BusinessException.class)
     public MemberDto login(MemberDto request, String captchaId, String captchaAnswer, boolean adminLogin,
                            HttpServletResponse response) {
         String loginId = NormalizeUtil.loginId(request.getId());

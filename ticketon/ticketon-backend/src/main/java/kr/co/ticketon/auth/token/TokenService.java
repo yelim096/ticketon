@@ -46,7 +46,7 @@ import lombok.extern.slf4j.Slf4j;
  *   1) access 토큰이 아직 넉넉히 남았으면(ROTATE_BEFORE 보다 많이) refresh 토큰을 교체하지 않고 그대로 둔다
  *      → 새로고침할 때마다 토큰이 바뀌지 않는다
  *   2) 교체 응답을 브라우저가 받기 전에 새로고침하면 서버만 새 토큰으로 바뀌고 브라우저에는 이전 토큰이 남는다.
- *      바로 직전 토큰은 REUSE_GRACE 동안 한 번 더 받아 주고 새 토큰을 다시 내려 준다 → 로그아웃되지 않는다
+ *      교체된 이전 토큰은 각각 REUSE_GRACE 동안 더 받아 주고 새 토큰을 다시 내려 준다 → 로그아웃되지 않는다
  *      (직전 토큰은 서버 메모리에만 잠깐 보관. 서버를 재시작하면 사라질 뿐 보안상 문제는 없다)
  */
 @Slf4j
@@ -67,11 +67,11 @@ public class TokenService {
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenRepository refreshTokenRepository;
 
-    /** 로그인 기록 번호(sid) → 바로 직전 refresh 토큰 해시와 받아 줄 마감 시각 */
-    private final Map<Long, RotatedToken> recentlyRotated = new ConcurrentHashMap<>();
-
-    private record RotatedToken(String previousHash, Instant until) {
-    }
+    /**
+     * 로그인 기록 번호(sid) → 유예 중인 이전 refresh 토큰 해시 → 받아 줄 마감 시각.
+     * 직전 하나만 두면 연타 3개 이상에서 2번째 요청의 재교체가 원래 토큰의 유예를 덮어써 3번째가 재사용으로 오판된다.
+     */
+    private final Map<Long, Map<String, Instant>> recentlyRotated = new ConcurrentHashMap<>();
 
     /** HTTPS 에서만 쿠키 전송 (로컬 http 개발 시 false) */
     @Value("${app.cookie.secure}")
@@ -207,12 +207,12 @@ public class TokenService {
         String accessToken = jwtTokenProvider.issue(memberId, record.getId(), JwtTokenProvider.TYPE_ACCESS, accessExpiresAt);
         String refreshToken = jwtTokenProvider.issue(memberId, record.getId(), JwtTokenProvider.TYPE_REFRESH, refreshExpiresAt);
 
-        // 바로 직전 토큰은 REUSE_GRACE 동안만 한 번 더 받아 준다 (응답을 못 받고 새로고침한 경우 대비)
+        // 교체되는 토큰은 REUSE_GRACE 동안만 더 받아 준다 (응답을 못 받고 새로고침한 경우 대비)
         Instant now = Instant.now();
-        recentlyRotated.values().removeIf(rotated -> rotated.until().isBefore(now));
+        removeExpiredGrace(now);
         String previousHash = record.getTokenValue();
         if (previousHash != null && !previousHash.startsWith("pending:")) {
-            rememberRotated(record.getId(), new RotatedToken(previousHash, now.plus(REUSE_GRACE)));
+            rememberRotated(record.getId(), previousHash, now.plus(REUSE_GRACE));
         }
 
         // 토큰 원문 대신 해시를 저장 → 이전 refresh 토큰은 (위 짧은 유예 뒤) 사용 불가
@@ -231,8 +231,12 @@ public class TokenService {
      * 그 사이에 같은 이전 토큰으로 기다리던 요청(새로고침 연타)이 잠금을 잡으면 유예 기록이 아직 없어
      * '재사용'으로 판단되고 정상 사용자의 로그인 기록이 지워진다. 잠금이 풀리기 전에 등록해 두면 이 틈이 없다.
      */
-    private void rememberRotated(Long sid, RotatedToken rotated) {
-        RotatedToken replaced = recentlyRotated.put(sid, rotated);
+    private void rememberRotated(Long sid, String previousHash, Instant until) {
+        recentlyRotated.compute(sid, (key, hashes) -> {
+            Map<String, Instant> target = hashes != null ? hashes : new ConcurrentHashMap<>();
+            target.put(previousHash, until);
+            return target;
+        });
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             return;
         }
@@ -242,14 +246,23 @@ public class TokenService {
                 if (status == STATUS_COMMITTED) {
                     return;
                 }
-                // 이 트랜잭션이 넣은 값이 그대로 있을 때만 이전 상태로 되돌린다
-                if (replaced == null) {
-                    recentlyRotated.remove(sid, rotated);
-                } else {
-                    recentlyRotated.replace(sid, rotated, replaced);
-                }
+                // 이 트랜잭션이 넣은 값만 지운다 (다른 이전 토큰의 유예는 그대로)
+                recentlyRotated.computeIfPresent(sid, (key, hashes) -> {
+                    hashes.remove(previousHash, until);
+                    return hashes.isEmpty() ? null : hashes;
+                });
             }
         });
+    }
+
+    /** 마감이 지난 유예 기록 정리. 키별 compute 로 지워 같은 sid 에 동시에 등록되는 값을 잃지 않는다 */
+    private void removeExpiredGrace(Instant now) {
+        for (Long sid : recentlyRotated.keySet()) {
+            recentlyRotated.computeIfPresent(sid, (key, hashes) -> {
+                hashes.values().removeIf(until -> until.isBefore(now));
+                return hashes.isEmpty() ? null : hashes;
+            });
+        }
     }
 
     /**
@@ -292,12 +305,20 @@ public class TokenService {
         throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
     }
 
-    /** 방금(REUSE_GRACE 이내) 교체되어 브라우저가 아직 새 토큰을 못 받았을 수 있는 직전 토큰인지 */
+    /** 방금(REUSE_GRACE 이내) 교체되어 브라우저가 아직 새 토큰을 못 받았을 수 있는 이전 토큰인지 */
     private boolean isJustRotated(Long sid, String tokenHash) {
-        RotatedToken rotated = recentlyRotated.get(sid);
-        return rotated != null
-                && rotated.until().isAfter(Instant.now())
-                && HashUtil.constantTimeEquals(rotated.previousHash(), tokenHash);
+        Map<String, Instant> hashes = recentlyRotated.get(sid);
+        if (hashes == null) {
+            return false;
+        }
+        Instant now = Instant.now();
+        boolean matched = false;
+        for (Map.Entry<String, Instant> entry : hashes.entrySet()) {
+            if (entry.getValue().isAfter(now) && HashUtil.constantTimeEquals(entry.getKey(), tokenHash)) {
+                matched = true;
+            }
+        }
+        return matched;
     }
 
     /** 같은 로그인 기록의 access 토큰이 ROTATE_BEFORE 보다 오래 남아 있는지 (만료·위조·다른 기록이면 false) */
