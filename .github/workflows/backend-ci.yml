@@ -1,0 +1,53 @@
+# 백엔드 테스트 자동 실행. 테스트가 실패하면 PR 에 실패(✗)로 표시된다.
+# 테스트는 DB·.env 없이 돈다 (단위 테스트 + SecurityFlowIntegrationTest 는 Spring Boot 전체를 띄우지 않음).
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ticketon/ticketon-backend/**'
+      - '.github/workflows/backend-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ticketon/ticketon-backend/**'
+      - '.github/workflows/backend-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ticketon/ticketon-backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Gradle 의존성 캐시
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test
+        run: ./gradlew test --no-daemon
+
+      # 실패했을 때 원인을 볼 수 있게 테스트 리포트를 올린다 (Actions 실행 화면 → Artifacts)
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-report
+          path: ticketon/ticketon-backend/build/reports/tests/test
+          retention-days: 7
