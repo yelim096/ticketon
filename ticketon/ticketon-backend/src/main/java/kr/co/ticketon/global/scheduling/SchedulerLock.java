@@ -9,6 +9,8 @@ import javax.sql.DataSource;
 
 import org.springframework.stereotype.Component;
 
+import com.zaxxer.hikari.HikariDataSource;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -21,8 +23,12 @@ import lombok.extern.slf4j.Slf4j;
  *  - 잠금은 잡은 연결이 끊기면 DB 가 자동으로 푼다 → 실행 중 서버가 죽어도 잠금이 남지 않는다
  *  - 대기하지 않는다(timeout 0): 이미 누가 실행 중이면 바로 건너뛴다
  *
+ * 사용 규칙: 트랜잭션은 반드시 task 안에서 열고 커밋한다 (잠금 → 트랜잭션 → 커밋 → 잠금 해제).
+ * runExclusively 를 부르는 메서드에 @Transactional 을 붙이면 커밋 전에 잠금이 풀려 다른 서버가 끼어들 수 있다.
+ *
  * 작업이 금방 끝나면 시계가 몇 초 늦은 다른 서버가 뒤이어 한 번 더 실행할 수 있다.
- * 지금 작업들(만료 기록 삭제·개인정보 파기)은 두 번 실행돼도 결과가 같아서 문제없다.
+ * 그래서 작업은 두 번 실행돼도 결과가 같아야 한다. 지금 작업들(만료 기록 삭제·개인정보 파기·공연 전날 알림)은
+ * 이미 처리한 것을 제외하므로 두 번 실행돼도 결과가 같아서 문제없다.
  */
 @Slf4j
 @Component
@@ -73,8 +79,17 @@ public class SchedulerLock {
             statement.setString(1, lockName);
             statement.executeQuery().close();
         } catch (SQLException e) {
-            // 풀지 못해도 연결을 닫으면 DB 가 풀어 준다
-            log.warn("[스케줄] 잠금 해제 실패 (연결 종료 시 자동 해제): {}", lockName, e);
+            // close() 는 연결을 풀에 돌려놓을 뿐이라 잠금이 남는다 → 풀에서 빼고 실제로 끊어 DB 가 풀게 한다
+            log.warn("[스케줄] 잠금 해제 실패 — 연결을 폐기한다: {}", lockName, e);
+            evict(connection);
+        }
+    }
+
+    private void evict(Connection connection) {
+        try {
+            dataSource.unwrap(HikariDataSource.class).evictConnection(connection);
+        } catch (SQLException e) {
+            log.error("[스케줄] 연결 폐기 실패 — 연결이 교체될 때까지 잠금이 남을 수 있다", e);
         }
     }
 }

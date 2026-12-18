@@ -5,11 +5,11 @@ import java.time.ZoneId;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import kr.co.ticketon.global.scheduling.SchedulerLock;
 import kr.co.ticketon.notification.repository.NotificationRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /*
@@ -19,24 +19,30 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class PerformanceReminderScheduler {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
 
     private final NotificationRepository notificationRepository;
     private final SchedulerLock schedulerLock;
+    private final TransactionTemplate transactionTemplate;
+
+    public PerformanceReminderScheduler(NotificationRepository notificationRepository, SchedulerLock schedulerLock,
+                                        PlatformTransactionManager transactionManager) {
+        this.notificationRepository = notificationRepository;
+        this.schedulerLock = schedulerLock;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
 
     @Scheduled(cron = "0 0 10 * * *", zone = "Asia/Seoul")
-    @Transactional
     public void sendTomorrowReminders() {
-        // 잠금 안에서 실행 (트랜잭션은 이 메서드의 @Transactional 이 그대로 감싼다)
+        // 잠금 안에서 트랜잭션을 열고 커밋까지 끝낸다 (@Transactional 을 붙이면 커밋 전에 잠금이 풀린다)
         schedulerLock.runExclusively("performance-reminder", () -> {
             LocalDate today = LocalDate.now(ZONE);
-            int sent = notificationRepository.insertPerformanceReminders(
+            Integer sent = transactionTemplate.execute(status -> notificationRepository.insertPerformanceReminders(
                     today.plusDays(1).atStartOfDay(),   // 내일 0시부터
                     today.plusDays(2).atStartOfDay(),   // 모레 0시 전까지
-                    today.atStartOfDay());              // 오늘 이미 보낸 건 제외
+                    today.atStartOfDay()));             // 오늘 이미 보낸 건 제외
             log.info("공연 전날 안내 알림 {}건", sent);
         });
     }
