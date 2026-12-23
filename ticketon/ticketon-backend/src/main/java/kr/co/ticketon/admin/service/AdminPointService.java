@@ -41,7 +41,7 @@ public class AdminPointService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
 
         Page<AdminPointHistoryResponse> histories = historyRepository
-                .findByMemberIdOrderByPointHistoryIdDesc(memberId, PageRequest.of(page, size))
+                .findByMemberIdOrderByCreatedAtDescPointHistoryIdDesc(memberId, PageRequest.of(page, size))
                 .map(AdminPointHistoryResponse::from);
 
         return new AdminMemberPointResponse(memberId, balanceOf(member), new PagedModel<>(histories));

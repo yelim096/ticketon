@@ -13,8 +13,8 @@ import kr.co.ticketon.admin.entity.PointHistory;
  */
 public interface AdminPointHistoryRepository extends JpaRepository<PointHistory, Long> {
 
-    /* 회원의 포인트 이력 (최신순) */
-    Page<PointHistory> findByMemberIdOrderByPointHistoryIdDesc(Long memberId, Pageable pageable);
+    /* 회원의 포인트 이력 (날짜 최신순. 나중에 채운 과거 이력은 ID 가 커서 ID 순으로는 맨 위에 나온다) */
+    Page<PointHistory> findByMemberIdOrderByCreatedAtDescPointHistoryIdDesc(Long memberId, Pageable pageable);
 
     /* 예매 건 보상 이력 (관리자 지급 + booking_id) — 예매 상세에 표시 */
     List<PointHistory> findByBookingIdAndTypeOrderByPointHistoryIdDesc(Long bookingId, String type);

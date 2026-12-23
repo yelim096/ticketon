@@ -201,7 +201,7 @@ public class MemberPointService {
                 FROM point_history
                 """ + where + """
 
-                ORDER BY point_history_id DESC
+                ORDER BY created_at DESC, point_history_id DESC
                 LIMIT ? OFFSET ?
                 """, (rs, rowNum) -> {
             String type = rs.getString("type");
