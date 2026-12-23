@@ -557,6 +557,11 @@ public class JdbcBookingAdapter implements BookingPort {
 
         if (updated != 1) return false;
 
+        // 잔액은 위에서 이미 차감했으므로 이력(USE)만 남긴다. 확정에 실패한 예매의 이력이 남지 않게 확정 뒤에 호출한다
+        if (points > 0) {
+            memberPointService.recordUse(memberId, bookingId, points, "예매 결제 포인트 사용");
+        }
+
         if (couponDiscount.compareTo(BigDecimal.ZERO) > 0) {
             int used = jdbcTemplate.update("""
                     UPDATE member_coupon
