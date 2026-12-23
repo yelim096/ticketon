@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.inOrder;
@@ -95,6 +96,33 @@ class JdbcBookingAdapterPointHistoryTest {
         assertThat(adapter.markPaid(BOOKING_ID)).isFalse();
 
         verifyNoUseRecorded();
+    }
+
+    @Test
+    @DisplayName("포인트를 쓴 확정 예매를 환불하면 복구를 한 번 요청한다")
+    void restoreUsedPoints_restores_whenPointsUsed() throws Exception {
+        givenBooking(3000);
+
+        adapter.restoreUsedPoints(BOOKING_ID);
+
+        verify(jdbcTemplate).query(contains("status = 'CONFIRMED' AND point_used > 0"),
+                any(RowMapper.class), any(Object[].class));
+        verify(memberPointService, times(1))
+                .restore(eq(MEMBER_ID), eq(BOOKING_ID), eq(3000L), anyString());
+        // 잔액은 restore() 만 바꾼다. 여기서 직접 더하면 두 번 복구된다
+        verify(jdbcTemplate, never()).update(startsWith("UPDATE member "), any(Object[].class));
+        verify(jdbcTemplate, never()).update(startsWith(DEDUCT_POINTS), any(Object[].class));
+    }
+
+    @Test
+    @DisplayName("복구할 포인트가 없으면(미사용·이미 취소) 쿠폰만 돌려준다")
+    void restoreUsedPoints_returnsCouponOnly_whenNothingToRestore() {
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class))).thenReturn(List.of());
+
+        adapter.restoreUsedPoints(BOOKING_ID);
+
+        verify(memberPointService, never()).restore(any(), any(), anyLong(), any());
+        verify(jdbcTemplate, times(1)).update(startsWith("UPDATE member_coupon"), any(Object[].class));
     }
 
     /** 예매 조회 결과 한 줄. 실제 RowMapper 를 거치게 해서 컬럼 이름·타입 변환까지 확인한다 */

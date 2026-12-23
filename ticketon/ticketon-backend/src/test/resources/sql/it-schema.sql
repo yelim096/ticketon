@@ -67,3 +67,42 @@ CREATE TABLE `verification` (
   CONSTRAINT `chk_verification_resend` CHECK (`resend_count` >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- point_history 가 참조하므로 함께 만든다. 덤프와 다른 점: fk_booking_schedule 은 뺐다 (공연·공연장 테이블까지 필요해져서)
+CREATE TABLE `booking` (
+  `booking_id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '예약 ID',
+  `booking_number` varchar(50) NOT NULL COMMENT '예약 번호',
+  `member_id` bigint(20) NOT NULL COMMENT '회원 ID',
+  `schedule_id` bigint(20) NOT NULL COMMENT '공연 일정 ID',
+  `status` varchar(20) NOT NULL DEFAULT 'PENDING' COMMENT '예약 상태',
+  `payment_due_at` datetime(3) DEFAULT NULL COMMENT '결제 기한 일시',
+  `total_amount` decimal(12,0) NOT NULL COMMENT '총 예매 금액 (할인 전)',
+  `coupon_discount` decimal(12,0) NOT NULL DEFAULT 0 COMMENT '쿠폰 할인 금액',
+  `point_used` decimal(12,0) NOT NULL DEFAULT 0 COMMENT '사용 포인트',
+  `final_amount` decimal(12,0) NOT NULL COMMENT '최종 결제 금액 (총 금액 - 할인 - 포인트)',
+  `cancelled_by` varchar(20) DEFAULT NULL COMMENT '취소 주체',
+  `cancel_fee` decimal(12,0) NOT NULL DEFAULT 0 COMMENT '취소 수수료',
+  `cancelled_at` datetime(3) DEFAULT NULL COMMENT '예약 취소 일시',
+  `created_at` datetime(3) NOT NULL COMMENT '생성 일시',
+  `updated_at` datetime(3) NOT NULL COMMENT '수정 일시',
+  PRIMARY KEY (`booking_id`),
+  UNIQUE KEY `booking_number` (`booking_number`),
+  KEY `fk_booking_schedule` (`schedule_id`),
+  KEY `idx_booking_member` (`member_id`,`created_at`),
+  CONSTRAINT `fk_booking_member` FOREIGN KEY (`member_id`) REFERENCES `member` (`member_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `point_history` (
+  `point_history_id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `member_id` bigint(20) NOT NULL,
+  `booking_id` bigint(20) DEFAULT NULL,
+  `type` varchar(20) NOT NULL,
+  `amount` bigint(20) NOT NULL,
+  `balance_after` bigint(20) NOT NULL,
+  `description` varchar(300) DEFAULT NULL,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  PRIMARY KEY (`point_history_id`),
+  KEY `fk_point_history_booking` (`booking_id`),
+  KEY `idx_point_history_member` (`member_id`,`created_at`),
+  CONSTRAINT `fk_point_history_booking` FOREIGN KEY (`booking_id`) REFERENCES `booking` (`booking_id`),
+  CONSTRAINT `fk_point_history_member` FOREIGN KEY (`member_id`) REFERENCES `member` (`member_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

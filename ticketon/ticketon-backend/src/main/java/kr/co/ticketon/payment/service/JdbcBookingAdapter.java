@@ -16,12 +16,16 @@ import java.util.Map;
 import kr.co.ticketon.global.exception.BusinessException;
 import kr.co.ticketon.global.exception.ErrorCode;
 import kr.co.ticketon.member.service.MemberPointService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class JdbcBookingAdapter implements BookingPort {
+
+    private static final Logger log = LoggerFactory.getLogger(JdbcBookingAdapter.class);
 
     private static final DateTimeFormatter START_AT_FORMAT =
             DateTimeFormatter.ofPattern("yyyy.MM.dd (E) HH:mm", Locale.KOREAN);
@@ -588,15 +592,19 @@ public class JdbcBookingAdapter implements BookingPort {
 
     @Override
     public void restoreUsedPoints(Long bookingId) {
-        jdbcTemplate.update("""
-            UPDATE member m
-            JOIN booking b ON b.member_id = m.member_id
-            SET m.point_balance = m.point_balance + b.point_used,
-                m.updated_at = NOW()
-            WHERE b.booking_id = ?
-              AND b.status = 'CONFIRMED'
-              AND b.point_used > 0
-            """, bookingId);
+        var rows = jdbcTemplate.query("""
+                SELECT member_id, point_used
+                FROM booking
+                WHERE booking_id = ? AND status = 'CONFIRMED' AND point_used > 0
+                """, (rs, rowNum) -> new long[] {
+                rs.getLong("member_id"),
+                nz(rs.getBigDecimal("point_used")).longValue()
+        }, bookingId);
+
+        if (!rows.isEmpty()) {
+            // 잔액 복구 + 이력(REFUND)을 함께 남긴다. 같은 예매는 두 번 복구하지 않는다 (재시도·중복 호출 안전)
+            memberPointService.restore(rows.get(0)[0], bookingId, rows.get(0)[1], "예매 취소 포인트 복구");
+        }
 
         int restored = jdbcTemplate.update("""
             UPDATE member_coupon
@@ -607,10 +615,7 @@ public class JdbcBookingAdapter implements BookingPort {
               AND status = 'USED'
             """, bookingId);
 
-        System.out.println(
-                "[쿠폰 반환 확인] bookingId=" + bookingId
-                        + ", 변경된 쿠폰 수=" + restored
-        );
+        log.info("[쿠폰 반환 확인] bookingId={}, 변경된 쿠폰 수={}", bookingId, restored);
     }
 
     @Override
