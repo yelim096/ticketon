@@ -28,7 +28,8 @@ import lombok.RequiredArgsConstructor;
  *  - UPDATE 가 회원 행을 잠그므로, 같은 트랜잭션 안에서 다시 읽은 잔액이 곧 이력의 balance_after 다.
  *
  * 결제·환불(payment 패키지)에서 쓰는 방법 — 예매 결제 트랜잭션 안에서 호출하면 함께 커밋·롤백된다.
- *   결제 확정 : memberPointService.use(memberId, bookingId, pointUsed, "예매 결제 포인트 사용")
+ *   결제 확정 : memberPointService.recordUse(memberId, bookingId, pointUsed, "예매 결제 포인트 사용")
+ *               → 잔액은 JdbcBookingAdapter.markPaid 가 차감하므로 이력만 남긴다 (use 를 쓰면 두 번 차감)
  *   취소·환불 : memberPointService.restore(memberId, bookingId, pointUsed, "예매 취소 포인트 복구")
  *               → 같은 예매를 두 번 복구하지 않는다 (재시도·중복 호출 안전)
  *
