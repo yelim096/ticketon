@@ -7,6 +7,7 @@
 |---|---|---|---|
 | `login.js` | `POST /api/auth/login` 을 VU 10 → 25 → 50 으로 늘리며 단계마다 1분 | `windows,loadtest` (요청 제한 끔) | 약 3분 40초 |
 | `refresh.js` | 같은 refresh 토큰으로 `POST /api/auth/refresh` 를 동시에 BURST 개 (새로고침 연타 재현) | `windows,loadtest` | `DURATION` (기본 1분) |
+| `first-login.js` | 서로 다른 계정 20개로 `POST /api/auth/login` 을 동시에 한 번씩, 재시도 없음 (첫 로그인 데드락 재현) | `windows,loadtest` | 몇 초 |
 | `ratelimit.js` | 같은 IP 에서 로그인 11회/분 → 11번째가 429 인지 | `windows` (요청 제한 켬, 기본값 10회/분) | 몇 초 |
 
 모든 상태 변경 요청은 `GET /api/auth/csrf` 로 받은 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보낸다 (`lib/common.js`).
@@ -18,6 +19,7 @@ loadtest/
 ├─ README.md        이 문서
 ├─ login.js         로그인 단계별 부하
 ├─ refresh.js       재발급 연타
+├─ first-login.js   동시 첫 로그인
 ├─ ratelimit.js     요청 제한 확인
 ├─ lib/
 │  ├─ common.js     BASE_URL·계정 선택·CSRF·로그인 공통 함수
@@ -223,7 +225,27 @@ DELETE FROM member WHERE login_id LIKE 'loadtest%';
 
 - 수정 전 401: 같은 토큰으로 동시 3건 이상이면 재사용 감지 오판 (동시 2건 0%, 3건 33%, 5건 60%). 회귀 테스트 `TokenServiceTest.sameTokenBurst_allAccepted`
 - 수정 후 p95 가 크게 낮은 주된 이유는 401 → 재로그인(BCrypt) 반복이 사라진 것이다. 재발급 자체가 50배 빨라진 것은 아니다
-- 수정 전에는 시작 시 VU 20개 동시 첫 로그인 39건 중 19건이 데드락 409, 수정 후 20/20 성공 (회귀 단위 테스트 없음, k6 로만 확인)
+- 수정 전에는 시작 시 VU 20개 동시 첫 로그인 39건 중 19건이 데드락 409, 수정 후 20/20 성공. `refresh.js` 는 로그인에 실패하면 다시 시도하므로 39건은 20명이 모두 성공할 때까지의 시도 횟수다. 회귀 테스트 `LoginDeadlockTest`
+
+### 동시 첫 로그인 재측정 (`first-login.js`)
+
+2026-12-24 에 위 표와 다른 장비에서 따로 쟀다. 위 표의 수치와 직접 비교하지 않는다.
+
+- 실행 환경: 클라우드 리눅스 컨테이너, Intel Xeon 2.30GHz 4코어 / 15GB / MariaDB 10.11.20 / JDK 17 / k6 v2.4.0 / 서버·DB·k6 같은 장비. Claude Code 로 실행했다
+- 비교한 코드: `f0b7452` 와, 같은 코드에서 로그인 트랜잭션의 `READ_COMMITTED` 만 뺀 것
+- 방법: 회차마다 `refresh_token` 을 비우고, 서로 다른 계정 20개로 동시에 한 번씩 로그인한다 (재시도 없음)
+
+| 조건 | 로그인 | 수정 전 실패 (409) | 수정 후 실패 |
+|---|---|---|---|
+| 서버를 다시 켠 직후, 5회 | 100건 | 75건 (16, 10, 16, 17, 16) | 0건 |
+| 켜 둔 채 이어서, 10회 | 200건 | 13건 (4, 1, 3, 2, 1, 1, 0, 0, 1, 0) | 0건 |
+
+- 이어서 반복하기 전 준비 실행 1회(수정 전 17건, 수정 후 0건 실패)는 합계에서 뺐다
+- 켠 직후에 실패가 더 많은 이유는 수정 전 코드에 MariaDB 일반 로그를 켜고 따로 확인했다. 기존 기록 DELETE 부터 새 기록 INSERT 까지의 중앙값이 켠 직후 14.8~26.4ms, 이후 1.0~3.5ms 였고, 동시에 겹친 트랜잭션은 최대 10개와 3~5개였다. 잠금을 오래 쥘수록 더 많이 겹쳐 서로 막는다
+
+```powershell
+k6 run -e LOADTEST_PASSWORD=$env:LOADTEST_PASSWORD first-login.js
+```
 
 ### 요청 제한 (`ratelimit.js`)
 
