@@ -6,9 +6,6 @@ name: Backend CI
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'ticketon/ticketon-backend/**'
-      - '.github/workflows/backend-ci.yml'
   push:
     branches: [main]
     paths:
