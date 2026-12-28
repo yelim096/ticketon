@@ -64,11 +64,6 @@ public class EmailVerificationSender {
             log.error("[메일 발송 실패] MAIL_USERNAME 이 비어 있습니다. 실행 설정의 환경변수(MAIL_USERNAME, MAIL_PASSWORD)가 적용됐는지 확인하세요.");
             throw new BusinessException(ErrorCode.VERIFICATION_SEND_FAILED);
         }
-        System.out.println("이메일 from : " +from);
-        System.out.println("이메일 target : " +target);
-        System.out.println("이메일 username : " +username);
-        System.out.println("이메일 password : " +password);
-
 
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
